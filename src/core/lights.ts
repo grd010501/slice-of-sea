@@ -8,13 +8,13 @@ export function createLights() {
   const sun = new THREE.DirectionalLight(0xffe6c0, 2.8);
   sun.position.set(-9, 17, 5);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.radius = 5;
+  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.radius = 4;
   sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.03;
+  sun.shadow.normalBias = 0.012;
   const cam = sun.shadow.camera;
-  cam.left = cam.bottom = -16;
-  cam.right = cam.top = 16;
+  cam.left = cam.bottom = -11.5;
+  cam.right = cam.top = 11.5;
   cam.near = 1;
   cam.far = 45;
 

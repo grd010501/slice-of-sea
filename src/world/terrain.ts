@@ -3,8 +3,8 @@ import { BLOCK, SEGMENTS } from '../config';
 import { fbm } from './noise';
 import { applyUnderwater } from './underwater';
 
-/** 섬 중심(뒤쪽 모서리). 앞쪽은 수상 오두막이 들어갈 얕은 석호다. */
-export const ISLAND = { x: -2.1, z: -2.2, shore: 2.3, radius: 4.1 };
+/** 섬 중심(뒤쪽 모서리). 가운데는 집이 앉을 평평한 땅이고 앞쪽은 얕은 석호다. */
+export const ISLAND = { x: -2.1, z: -2.2, shore: 2.8, radius: 4.3 };
 const DEEP = { x: 3.6, z: -1.2, radius: 3.6 };
 
 const smooth = THREE.MathUtils.smoothstep;
@@ -16,7 +16,7 @@ export function terrainHeight(x: number, z: number): number {
   // 완만한 언덕 → 물가의 해변 → 물속 경사로 이어지는 모래섬
   const wobble = (fbm(x * 0.55 + 3, z * 0.55 + 9) - 0.5) * 1.5;
   const d = Math.hypot(x - ISLAND.x, z - ISLAND.z) + wobble;
-  const land = 0.1 + 0.5 * (1 - smooth(d, 0, ISLAND.shore)) + (fbm(x * 1.1, z * 1.1) - 0.5) * 0.1;
+  const land = 0.1 + 0.36 * (1 - smooth(d, ISLAND.shore * 0.45, ISLAND.shore)) + (fbm(x * 1.1, z * 1.1) - 0.5) * 0.08;
   return THREE.MathUtils.lerp(land, h, smooth(d, ISLAND.shore * 0.85, ISLAND.radius));
 }
 
@@ -39,7 +39,9 @@ export function createTerrain(): THREE.Mesh {
     pos.setY(i, h);
     c.lerpColors(deep, shallow, smooth(h, -1.9, -0.7));
     c.lerp(dry, smooth(h, -0.15, 0.2));
-    c.lerp(grass, smooth(h + (fbm(x * 2.4, z * 2.4) - 0.5) * 0.3, 0.27, 0.42) * 0.9);
+    // 풀밭은 집 뒤쪽에만. 앞쪽은 모래 해변으로 남긴다
+    const back = -((x - ISLAND.x) * 0.53 + (z - ISLAND.z) * 0.85) + (fbm(x * 2.4, z * 2.4) - 0.5) * 2.2;
+    c.lerp(grass, smooth(h, 0.22, 0.34) * smooth(back, 0.5, 1.5) * 0.85);
     c.multiplyScalar(0.95 + fbm(x * 5, z * 5) * 0.1); // 모래 얼룩
     c.toArray(colors, i * 3);
   }

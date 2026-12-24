@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BLOCK, SEGMENTS as SEG, WATER_COLORS, type WaterColor } from '../config';
+import { waterlineDistance } from '../props/layout';
 import { Ripples } from './ripples';
 import { terrainHeight } from './terrain';
 import { seaUniforms } from './underwater';
@@ -29,8 +30,8 @@ const vertexShader = /* glsl */ `
 `;
 
 const fragmentShader = /* glsl */ `
-  uniform sampler2D uScene, uDepth, uField, uHeight;
-  uniform mat4 uInvViewProj, projectionMatrix;
+  uniform sampler2D uScene, uDepth, uField, uHeight, uMirror;
+  uniform mat4 uInvViewProj, uMirrorMatrix, projectionMatrix;
   uniform vec2 uResolution;
   uniform vec3 uAbsorb, uDeep, uSun;
   uniform float uTime;
@@ -145,6 +146,8 @@ const fragmentShader = /* glsl */ `
       float foam = 0.8 * smoothstep(swash + 0.03, swash - 0.03, depth); // 물가를 덮는 얇은 거품
       float ring = (depth - swash - 0.12 - 0.05 * sin(uTime * 0.7 + drift * 4.0)) / 0.03;
       foam += 0.22 * exp(-ring * ring) * smoothstep(0.35, 0.75, drift); // 물러나며 남긴 옅은 띠
+      float hull = texture2D(uHeight, muv).g - 0.02 * sin(uTime * 1.6 + drift * 9.0); // 기둥과 선체 둘레
+      foam += (0.25 + 0.4 * drift) * smoothstep(0.075, 0.0, hull);
       color = mix(color, vec3(0.93, 0.95, 0.93), clamp(foam, 0.0, 0.9));
     }
 
@@ -153,7 +156,14 @@ const fragmentShader = /* glsl */ `
     float F = 0.025 + 0.975 * pow(1.0 - cosV, 5.0);
     vec3 r = reflect(rd, n);
     r.y = abs(r.y);
-    color = mix(color, studio(r), min(F, 0.65) * (top ? 1.0 : 0.6));
+    vec3 sky = studio(r);
+    if (top) {
+      // 섬과 배가 비친 모습. 물결 기울기만큼 흔들리고, 거칠수록 하늘빛에 묻힌다
+      vec4 m = uMirrorMatrix * vec4(xz.x + n.x * 0.35, 0.0, xz.y + n.z * 0.35, 1.0);
+      vec4 image = texture2D(uMirror, m.xy / m.w);
+      sky = sky * (1.0 - image.a) + image.rgb;
+    }
+    color = mix(color, sky, min(F, 0.65) * (top ? 1.0 : 0.6));
     float spec = highlight(n, normalize(uSun - rd), rough) * 0.03;
     if (top) {
       // 스튜디오 뒤쪽 조명: 어느 방향에서 봐도 마루가 은은하게 빛난다
@@ -170,14 +180,15 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-/** 바닥 높이를 텍스처로 구워 해안선과 파동 계산에 쓴다. */
+/** 바닥 높이(r)와 물에 잠긴 물체까지의 거리(g)를 텍스처로 굽는다. 해안선, 파동, 거품에 쓴다. */
 function bakeHeightMap(): THREE.DataTexture {
-  const n = 256;
+  const n = 384;
   const data = new Uint16Array(n * n * 4);
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
-      const h = terrainHeight(((i + 0.5) / n - 0.5) * BLOCK.size, ((j + 0.5) / n - 0.5) * BLOCK.size);
-      data[(j * n + i) * 4] = THREE.DataUtils.toHalfFloat(h);
+      const x = ((i + 0.5) / n - 0.5) * BLOCK.size, z = ((j + 0.5) / n - 0.5) * BLOCK.size;
+      data[(j * n + i) * 4] = THREE.DataUtils.toHalfFloat(terrainHeight(x, z));
+      data[(j * n + i) * 4 + 1] = THREE.DataUtils.toHalfFloat(Math.min(waterlineDistance(x, z), 9));
     }
   }
   const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -223,10 +234,14 @@ export class Water {
   /** 목표 파도 세기 0~1. 부드럽게 따라간다. */
   wave = 0.45;
   private target: WaterColor = 'mint';
-  private absorb = new THREE.Vector3(...WATER_COLORS.mint.absorb);
+  private absorb = seaUniforms.uAbsorb.value;
   private deep = new THREE.Vector3(...WATER_COLORS.mint.deep);
   private tmp = new THREE.Vector3();
   private behind: THREE.WebGLRenderTarget;
+  private mirror: THREE.WebGLRenderTarget;
+  private mirrorCamera = new THREE.PerspectiveCamera();
+  /** 수면에 비치지 않는 것 (배경 그림자 등) */
+  readonly unreflected: THREE.Object3D[] = [];
   private uniforms;
 
   constructor(renderer: THREE.WebGLRenderer, sun: THREE.DirectionalLight) {
@@ -238,14 +253,16 @@ export class Water {
     seaUniforms.uCaustics.value = this.field.caustics;
     this.behind = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.behind.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+    this.mirror = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.uniforms = {
       ...seaUniforms,
       uScene: { value: this.behind.texture },
       uDepth: { value: this.behind.depthTexture },
       uHeight: { value: heightMap },
+      uMirror: { value: this.mirror.texture },
+      uMirrorMatrix: { value: new THREE.Matrix4() },
       uInvViewProj: { value: new THREE.Matrix4() },
       uResolution: { value: new THREE.Vector2() },
-      uAbsorb: { value: this.absorb },
       uDeep: { value: this.deep },
       uSun: { value: this.sunDirection },
     };
@@ -262,6 +279,9 @@ export class Water {
   }
 
   readonly sunDirection: THREE.Vector3;
+
+  /** 물에 뜬 물체를 움직이기 위한 수면 높이 */
+  heightAt = (x: number, z: number): number => this.field.heightAt(x, z);
 
   /** 물 색에 맞춰 옅게 물드는 그림자 등에서 참조한다. */
   get color(): THREE.Vector3 {
@@ -288,7 +308,42 @@ export class Water {
     this.group.visible = false;
     renderer.setRenderTarget(this.behind);
     renderer.render(scene, camera);
+    this.reflect(renderer, scene, camera, size);
     renderer.setRenderTarget(null);
     this.group.visible = true;
+  }
+
+  /** 수면 아래로 뒤집은 카메라로 물 위 장면만 반 해상도로 그린다. */
+  private reflect(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, size: THREE.Vector2): void {
+    const w = Math.ceil(size.x / 2), h = Math.ceil(size.y / 2);
+    if (this.mirror.width !== w || this.mirror.height !== h) this.mirror.setSize(w, h);
+    const cam = this.mirrorCamera, e = camera.matrixWorld.elements;
+    cam.position.set(e[12], -e[13], e[14]);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(e[12] - e[8], -(e[13] - e[9]), e[14] - e[10]);
+    cam.updateMatrixWorld();
+    const P = cam.projectionMatrix.copy(camera.projectionMatrix);
+    this.uniforms.uMirrorMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(P).multiply(cam.matrixWorldInverse);
+
+    // 가까운 면을 수면에 맞춰 기울여 물속 물체를 잘라 낸다 (Lengyel, Oblique View Frustum)
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.01).applyMatrix4(cam.matrixWorldInverse);
+    const c = new THREE.Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
+    const p = P.elements;
+    const q = new THREE.Vector4((Math.sign(c.x) + p[8]) / p[0], (Math.sign(c.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]);
+    c.multiplyScalar(2 / c.dot(q));
+    p[2] = c.x; p[6] = c.y; p[10] = c.z + 1; p[14] = c.w;
+    cam.projectionMatrixInverse.copy(P).invert();
+
+    const background = scene.background, alpha = renderer.getClearAlpha();
+    const color = renderer.getClearColor(new THREE.Color());
+    scene.background = null;
+    renderer.setClearColor(0x000000, 0);
+    for (const o of this.unreflected) o.visible = false;
+    renderer.setRenderTarget(this.mirror);
+    renderer.clear();
+    renderer.render(scene, cam);
+    for (const o of this.unreflected) o.visible = true;
+    renderer.setClearColor(color, alpha);
+    scene.background = background;
   }
 }

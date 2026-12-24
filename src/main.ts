@@ -3,6 +3,13 @@ import { type WaterColor } from './config';
 import { createCamera } from './core/camera';
 import { createLights } from './core/lights';
 import { createRenderer } from './core/renderer';
+import { createBoat } from './props/boat';
+import { createDock } from './props/dock';
+import { createFish } from './props/fish';
+import { createFoliage } from './props/foliage';
+import { createHouse } from './props/house';
+import { createReef } from './props/reef';
+import { createSeaplane } from './props/seaplane';
 import { createBackdrop } from './world/backdrop';
 import { createBlock } from './world/block';
 import { createRocks } from './world/rocks';
@@ -13,9 +20,17 @@ const renderer = createRenderer();
 const scene = new THREE.Scene();
 const lights = createLights();
 const water = new Water(renderer, lights.sun);
-scene.add(lights.group, createBackdrop(water), createBlock(), createTerrain(), createRocks(), water.group);
+const backdrop = createBackdrop(water);
+const boat = createBoat(water.heightAt);
+const seaplane = createSeaplane(water.heightAt, water.ripples);
+const fish = createFish();
+scene.add(
+  lights.group, backdrop, createBlock(), createTerrain(), createRocks(), createReef(),
+  createHouse(), createDock(), createFoliage(), boat.group, seaplane.group, fish.group, water.group,
+);
+water.unreflected.push(backdrop);
 
-const { camera, controls, reset, resize } = createCamera(renderer.domElement);
+const { camera, reset, resize, update: updateCamera } = createCamera(renderer.domElement);
 
 window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -50,7 +65,10 @@ renderer.shadowMap.autoUpdate = false; // 장면을 두 번 그려도 그림자�
 renderer.setAnimationLoop((now) => {
   timer.update(now);
   const dt = Math.min(timer.getDelta(), 0.1);
-  controls.update();
+  updateCamera();
+  boat.update(dt);
+  seaplane.update(dt);
+  fish.update(timer.getElapsed());
   renderer.shadowMap.needsUpdate = true;
   water.update(renderer, scene, camera, dt);
   renderer.render(scene, camera);

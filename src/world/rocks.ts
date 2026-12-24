@@ -1,12 +1,19 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BLOCK } from '../config';
 import { noise } from './noise';
 import { terrainHeight } from './terrain';
-import { applyUnderwater } from './underwater';
+import { vivid } from '../props/materials';
+
+/** 바위 무리의 위치. 산호도 이 둘레에 자란다. */
+export const CLUSTERS = [[3.6, -1.6], [2.6, 2.9], [-3.9, 3.6], [0.9, 0.9], [4.7, 4.4], [-0.6, 4.6], [1.6, -4.3]];
 
 /** 물속과 물가의 둥근 바위. 투명도와 굴절을 가늠하는 기준도 된다. */
 export function createRocks(): THREE.InstancedMesh {
-  const geo = new THREE.IcosahedronGeometry(1, 4);
+  const shell = new THREE.IcosahedronGeometry(1, 6);
+  shell.deleteAttribute('normal');
+  shell.deleteAttribute('uv');
+  const geo = mergeVertices(shell); // 꼭짓점을 합쳐야 면이 각져 보이지 않는다
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const v = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
@@ -16,9 +23,8 @@ export function createRocks(): THREE.InstancedMesh {
   }
   geo.computeVertexNormals();
 
-  const clusters = [[3.6, -1.6], [2.6, 2.9], [-3.9, 3.6], [0.9, 0.9], [4.7, 4.4], [-0.6, 4.6], [1.6, -4.3]];
   const list: { x: number; z: number; s: number; r: number }[] = [];
-  clusters.forEach(([cx, cz], c) => {
+  CLUSTERS.forEach(([cx, cz], c) => {
     const count = 3 + (c % 3);
     for (let i = 0; i < count; i++) {
       const a = noise(c * 7.7 + i * 3.1, 1.5) * Math.PI * 4, d = i === 0 ? 0 : 0.35 + 0.35 * noise(i * 5.3, c * 2.9);
@@ -27,7 +33,7 @@ export function createRocks(): THREE.InstancedMesh {
   });
 
   const mesh = new THREE.InstancedMesh(
-    geo, applyUnderwater(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 })), list.length,
+    geo, vivid(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), 0.22), list.length,
   );
   const m = new THREE.Object3D();
   const color = new THREE.Color();

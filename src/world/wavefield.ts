@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { BLOCK } from '../config';
+import { random } from './noise';
 
 export const FIELD_SIZE = 1024;
 const CAUSTIC_SIZE = 1024;
@@ -10,16 +11,6 @@ const FOCUS = 18; // 바닥에 빛을 모으는 중간 길이 파도 수
 const GRAVITY = 2.6; // 클수록 물이 가볍고 경쾌하게 찰랑인다
 
 interface Wave { kx: number; kz: number; k: number; omega: number; phase: number; weight: number }
-
-/** 항상 같은 바다가 나오도록 하는 난수 */
-function random(seed: number): () => number {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** 길이와 방향이 모두 다른 파도 묶음. 겹치는 방향이 없어 격자무늬가 생기지 않는다. */
 function spectrum(count: number, longest: number, shortest: number, seed: number): Wave[] {
@@ -158,6 +149,13 @@ export class WaveField {
       this.quad.render(renderer);
     }
     renderer.setRenderTarget(null);
+  }
+
+  /** 물에 뜬 물체를 움직이기 위한 수면 높이. 긴 물결만 따라간다. */
+  heightAt(x: number, z: number): number {
+    let h = 0;
+    for (const w of this.fieldPass.uniforms.uWaves.value.slice(0, 26) as THREE.Vector4[]) h += w.z * Math.cos(w.x * x + w.y * z + w.w);
+    return h;
   }
 
   /** amplitude가 정한 비율을 유지하면서, 전체 제곱평균이 목표에 맞게 정규화한다. */

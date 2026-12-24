@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { BLOCK } from '../config';
+import { patch } from '../props/patch';
+import { BLOCK, WATER_COLORS } from '../config';
 
 /** 물속 재질과 물 표면이 공유하는 값 */
 export const seaUniforms = {
   uTime: { value: 0 },
   uWave: { value: 0.45 }, // 파도 세기 0~1
+  uAbsorb: { value: new THREE.Vector3(...WATER_COLORS.mint.absorb) }, // 거리마다 물이 흡수하는 색
   uField: { value: null as THREE.Texture | null }, // 수면 (wavefield.ts)
   uCaustics: { value: null as THREE.Texture | null }, // 바닥 빛무늬
 };
@@ -14,7 +16,7 @@ export const seaUniforms = {
  * 직사광에만 곱해 그림자 속에는 빛무늬가 생기지 않는다.
  */
 export function applyUnderwater<T extends THREE.MeshStandardMaterial>(material: T): T {
-  material.onBeforeCompile = (shader) => {
+  return patch(material, 'underwater', (shader) => {
     Object.assign(shader.uniforms, seaUniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSea;')
@@ -37,6 +39,5 @@ export function applyUnderwater<T extends THREE.MeshStandardMaterial>(material: 
           float light = texture2D(uCaustics, sunShift / ${BLOCK.size.toFixed(1)} + 0.5).r - 1.0;
           reflectedLight.directDiffuse *= 1.0 + clamp(light * 0.75, -0.5, 1.7) * smoothstep(0.0, 0.3, seaDepth);
         }`);
-  };
-  return material;
+  });
 }
