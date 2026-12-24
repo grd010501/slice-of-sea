@@ -40,14 +40,23 @@ export function seabedHeight(x: number, z: number): number {
     - 3.4 * (1 - smooth(within(x, z, 'deep'), 0.35, 1.15)) + 6 * smooth(d, 34, 50) * (0.5 + noise(x * 0.12, z * 0.12));
 }
 
-/** 화면이 바라보는 자리 */
-const lookAt = { value: new THREE.Vector3() };
+/** 헤엄치는 사람의 눈이 바닥과 바위 속으로 들어가지 않게 밀어낸다 */
+export function keepClear(eye: THREE.Vector3): void {
+  for (const [x, z, r, h] of ROCKS) {
+    const w = r + 0.8, t = h + 0.7, dx = (eye.x - x) / w, dz = (eye.z - z) / w;
+    if (dx * dx + dz * dz >= 1) continue;
+    const y = seabedHeight(x, z), dy = Math.max(0, eye.y - y) / t, d = Math.hypot(dx, dy, dz);
+    if (d >= 1) continue;
+    const k = 1 / Math.max(d, 0.05); // 둥근 겉면을 따라 미끄러진다
+    eye.set(x + dx * k * w, y + dy * k * t, z + dz * k * w);
+  }
+  eye.y = Math.min(9, Math.max(eye.y, seabedHeight(eye.x, eye.z) + 1.2));
+}
 
 /** 물속 빛: 바닥에 일렁이는 빛무늬와, 밤에 스스로 은은히 빛나는 색 */
 export function seabedLight<T extends THREE.MeshStandardMaterial>(material: T, glow = 0.12, cut = false): T {
   material.transparent ||= cut;
   return patch(material, `seabed${glow}${cut}`, (shader) => {
-    shader.uniforms.uFocus = lookAt;
     shader.uniforms.uTime = seaUniforms.uTime;
     shader.uniforms.uNight = seaUniforms.uNight;
     if (!shader.vertexShader.includes('uniform float uTime;')) shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;');
@@ -63,7 +72,6 @@ export function seabedLight<T extends THREE.MeshStandardMaterial>(material: T, g
       .replace('#include <common>', /* glsl */ `#include <common>
         varying vec3 vBed;
         uniform float uTime, uNight;
-        uniform vec3 uFocus;
         // 흔들리는 두 겹의 그물무늬에서 가장 밝은 선만 남긴다
         float web(vec2 p, float t) {
           for (int i = 1; i < 4; i++) {
@@ -74,10 +82,8 @@ export function seabedLight<T extends THREE.MeshStandardMaterial>(material: T, g
           return pow(1.0 - a, 7.0);
         }`)
       .replace('#include <opaque_fragment>', cut ? /* glsl */ `
-        { // 보는 곳과 눈 사이를 가로막는 바위와 해초는 비쳐 보이게 한다
-          vec3 toEye = cameraPosition - uFocus;
-          float along = clamp(dot(vBed - uFocus, toEye) / dot(toEye, toEye), 0.0, 1.0);
-          diffuseColor.a = 1.0 - 0.86 * smoothstep(3.4, 1.4, length(vBed - uFocus - toEye * along)) * smoothstep(0.12, 0.4, along);
+        { // 눈앞에 바짝 붙은 바위와 해초는 시야를 막지 않게 비쳐 보인다
+          diffuseColor.a = 1.0 - 0.93 * smoothstep(4.4, 1.7, distance(vBed, cameraPosition));
         }
         #include <opaque_fragment>` : '#include <opaque_fragment>')
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
@@ -324,18 +330,18 @@ export async function createSeabed() {
       const cell = 30 / 2048 * 8, fx = Math.round(focus.x / cell) * cell, fz = Math.round(focus.z / cell) * cell;
       sun.target.position.set(fx, 0, fz);
       sun.position.set(fx - 7, 20, fz + 5);
+      const level = THREE.MathUtils.clamp(focus.y, 0, 7); // 위아래를 봐도 빛줄기와 부유물은 물속에 머문다
       far.position.copy(focus);
-      lookAt.value.copy(focus);
       for (const c of chunks) {
         const d = c.center.distanceTo(focus) - c.radius;
         c.mesh.visible = d < 30;
         c.mesh.castShadow = c.casts && d < 14;
       }
-      shafts.material.uniforms.uCenter.value.copy(focus);
+      shafts.material.uniforms.uCenter.value.set(focus.x, 0, focus.z);
       const wrap = (v: number, c: number) => c + THREE.MathUtils.euclideanModulo(v - c + 12, 24) - 12;
       specks.forEach((d, i) => {
         const rise = d.bubble ? 0.55 : 0.03;
-        p.set(wrap(d.x, focus.x) + 0.25 * Math.sin(time * 0.4 + d.s), focus.y - 1 + ((d.y + time * rise) % 7.5), wrap(d.z, focus.z) + 0.25 * Math.cos(time * 0.33 + d.s * 2));
+        p.set(wrap(d.x, focus.x) + 0.25 * Math.sin(time * 0.4 + d.s), level - 1 + ((d.y + time * rise) % 7.5), wrap(d.z, focus.z) + 0.25 * Math.cos(time * 0.33 + d.s * 2));
         dust.set(i, p, white, d.bubble ? 0.1 : 0.05);
       });
       dust.refresh();

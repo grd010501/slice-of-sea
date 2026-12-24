@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { stage } from './stage';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BLOCK } from '../config';
-import { seabedHeight } from '../dive/seabed';
+import { keepClear } from '../dive/seabed';
 
 const AZIMUTH = THREE.MathUtils.degToRad(32);
 
@@ -13,12 +13,12 @@ interface View {
   target: THREE.Vector3;
   reach: number; // 시선을 옮길 수 있는 거리
   nearest: number; // 가장 가까이 갔을 때의 거리 비율
-  ground?: (x: number, z: number) => number; // 있으면 땅의 높낮이를 따라간다
+  swim?: (eye: THREE.Vector3) => void; // 있으면 눈을 중심으로 둘러보고, 바라보는 쪽으로 헤엄친다. 눈이 갈 수 없는 곳에서 밀어낸다
 }
 
 /** 낮은 화각 = 아이소메트릭에 가까운 미니어처 느낌 */
 export const ISLAND_VIEW: View = { fov: 24, radius: BLOCK.size * 0.74, polar: 59, target: new THREE.Vector3(0, 0.1, 0), reach: 5, nearest: 0.2 };
-export const DIVE_VIEW: View = { fov: 46, radius: 4.4, polar: 77, target: new THREE.Vector3(0, 1.3, 1), reach: 33, nearest: 0.35, ground: seabedHeight };
+export const DIVE_VIEW: View = { fov: 46, radius: 4.4, polar: 81, target: new THREE.Vector3(0, 1.9, 1), reach: 33, nearest: 0.35, swim: keepClear };
 
 const shift2 = new THREE.Vector2();
 
@@ -35,15 +35,16 @@ export function createCamera(dom: HTMLElement, view: View) {
   // 섬: 한 손가락·왼쪽 드래그는 이동, 두 손가락·오른쪽 드래그는 각도 조절
   controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
-  if (view.ground) { // 바닷속: 드래그는 모두 각도 조절이고, 이동은 방향키가 맡는다
+  if (view.swim) { // 바닷속: 드래그는 모두 각도 조절이고, 이동은 방향키가 맡는다
     controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
     controls.touches.ONE = THREE.TOUCH.ROTATE;
     controls.enablePan = false;
+    controls.rotateSpeed = 0.36;
   }
-  controls.zoomToCursor = !view.ground; // 가리킨 곳으로 확대
+  controls.zoomToCursor = !view.swim; // 가리킨 곳으로 확대
   controls.zoomSpeed = 2.2; // 휠 14칸 정도면 집 바로 앞까지 간다
   controls.minPolarAngle = THREE.MathUtils.degToRad(18);
-  controls.maxPolarAngle = THREE.MathUtils.degToRad(view.ground ? 97 : 80); // 섬에서는 바닥 아래로 내려가지 않고, 바닷속에서는 위를 올려다볼 수 있다
+  controls.maxPolarAngle = THREE.MathUtils.degToRad(view.swim ? 150 : 80); // 섬에서는 바닥 아래로 내려가지 않고, 바닷속에서는 위를 올려다볼 수 있다
   // 이동은 바닥을 따라, 확대는 시선 방향으로 (OrbitControls가 한 값을 함께 쓴다)
   let fingers = 0;
   const count = (d: number) => () => { fingers = Math.max(0, fingers + d); controls.screenSpacePanning = fingers > 1; };
@@ -52,10 +53,14 @@ export function createCamera(dom: HTMLElement, view: View) {
   dom.addEventListener('wheel', () => { controls.screenSpacePanning = true; }, { capture: true, passive: true });
 
   let base = fitDistance(camera.aspect);
+  const eye = new THREE.Vector3(); // 헤엄치는 사람의 눈이 있던 자리
+  let length = 0;
+  const settle = () => { eye.copy(camera.position); length = eye.distanceTo(controls.target); };
   const reset = () => {
     controls.target.copy(TARGET);
     camera.position.setFromSphericalCoords(base, POLAR, AZIMUTH).add(TARGET);
     controls.update();
+    settle();
     camera.updateMatrixWorld();
   };
   const limits = () => {
@@ -73,13 +78,33 @@ export function createCamera(dom: HTMLElement, view: View) {
     base = next;
     limits();
     camera.position.sub(controls.target).setLength(base * zoom).add(controls.target);
+    settle();
   };
 
   /** 시선이 장면 밖으로 벗어나지 않게 붙잡는다 */
   const offset = new THREE.Vector3(), shift = new THREE.Vector3(), speed = new THREE.Vector2(), ahead = new THREE.Vector3();
+  /** 바닷속: 고개는 제자리에서 돌리고, 앞으로 가면 위아래까지 바라보는 방향 그대로 나아간다 */
+  const swim = (dt: number, push: THREE.Vector2, clear: (eye: THREE.Vector3) => void) => {
+    controls.update(); // 앞쪽 점을 중심으로 돈 결과에서 방향과 거리만 가져온다
+    offset.copy(camera.position).sub(controls.target);
+    const far = offset.length();
+    ahead.copy(offset).divideScalar(-far);
+    eye.addScaledVector(ahead, length - far); // 확대한 만큼은 다가간다
+    speed.lerp(shift2.copy(push).clampLength(0, 1).multiplyScalar(base * 0.55), 1 - Math.exp(-dt * 4));
+    shift.set(-ahead.z, 0, ahead.x).normalize();
+    eye.addScaledVector(ahead, speed.y * dt).addScaledVector(shift, speed.x * dt);
+    const out = Math.hypot(eye.x, eye.z) / view.reach;
+    if (out > 1) { eye.x /= out; eye.z /= out; }
+    clear(eye);
+    camera.position.copy(eye);
+    controls.target.copy(eye).sub(offset);
+    length = far;
+    camera.updateMatrixWorld();
+  };
   /** dt 동안 키보드 방향(x 오른쪽, y 앞)으로 미끄러지듯 움직인다 */
   const update = (dt: number, push: THREE.Vector2) => {
     if (!controls.enabled) return;
+    if (view.swim) return swim(dt, push, view.swim);
     controls.update();
     speed.lerp(shift2.copy(push).clampLength(0, 1).multiplyScalar(camera.position.distanceTo(controls.target) * 0.55), 1 - Math.exp(-dt * 4));
     if (speed.lengthSq() > 1e-6) {
@@ -89,16 +114,13 @@ export function createCamera(dom: HTMLElement, view: View) {
       camera.position.add(shift);
     }
     offset.copy(controls.target).sub(TARGET);
-    const y = view.ground
-      ? THREE.MathUtils.damp(offset.y, view.ground(controls.target.x, controls.target.z), 3, dt)
-      : THREE.MathUtils.clamp(offset.y, -1.2, 2.5);
+    const y = THREE.MathUtils.clamp(offset.y, -1.2, 2.5);
     offset.setY(0).clampLength(0, view.reach).setY(y);
     shift.copy(TARGET).add(offset).sub(controls.target);
     controls.target.add(shift);
     camera.position.add(shift);
-    if (view.ground) camera.position.y = Math.max(camera.position.y, view.ground(camera.position.x, camera.position.z) + 0.7);
     camera.updateMatrixWorld(); // 다음 휠 입력이 현재 시점을 기준으로 계산되게 한다
   };
 
-  return { camera, controls, reset, resize, update };
+  return { camera, controls, reset, settle, resize, update };
 }
