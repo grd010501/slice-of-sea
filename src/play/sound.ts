@@ -187,6 +187,23 @@ export function buildSound(ctx: BaseAudioContext) {
       [6, 4, 2, 0].forEach((n, i) => bell(note(n) / 2, now + 0.25 + i * 0.5, 0.1 - i * 0.015));
       sweep(150, 42, 0.3, 2.4, now);
     },
+    /** 조리하는 소리: 지글거림과 보글거림 */
+    sizzle(seconds: number): void {
+      const now = ctx.currentTime, s = ctx.createBufferSource(), f = filter('highpass', 3400, 0.7), g = gain(0);
+      s.buffer = noise;
+      g.gain.setValueAtTime(0.0001, now);
+      for (let t = 0.05; t < seconds; t += 0.06) g.gain.linearRampToValueAtTime(0.05 + Math.random() * 0.09, now + t); // 기름이 튀듯 들쭉날쭉하게
+      g.gain.linearRampToValueAtTime(0.0001, now + seconds);
+      s.connect(f).connect(g).connect(master);
+      s.start(now, Math.random() * 5);
+      s.stop(now + seconds + 0.05);
+      for (let t = 0.2; t < seconds; t += 0.13 + Math.random() * 0.12) { const base = 170 + Math.random() * 130; sweep(base, base * 1.9, 0.07, 0.07, now + t); }
+    },
+    /** 요리 완성 */
+    dish(first: boolean): void {
+      const now = ctx.currentTime;
+      (first ? [2, 4, 5, 7] : [4, 7]).forEach((n, i) => bell(note(n), now + i * 0.11, 0.14));
+    },
     /** 물에 들어가거나 나올 때의 물살 */
     plunge(): void {
       const now = ctx.currentTime, s = ctx.createBufferSource(), f = filter('lowpass', 2600, 0.6), g = gain(0);
@@ -252,6 +269,8 @@ export class Sound {
   growl(): void { this.graph?.growl(); }
   yelp(size: number): void { this.graph?.yelp(size); }
   faint(): void { this.graph?.faint(); }
+  sizzle(seconds: number): void { this.graph?.sizzle(seconds); }
+  dish(first: boolean): void { this.graph?.dish(first); }
   bump(): void { this.graph?.bump(); }
   drop(): void { this.graph?.drop(); }
 

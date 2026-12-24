@@ -9,8 +9,10 @@ import { createRenderer } from './core/renderer';
 import { createLife } from './dive/life';
 import { createSeabed } from './dive/seabed';
 import { createCodex } from './play/codex';
-import { createHud } from './play/hud';
+import { type Spot, createHud } from './play/hud';
+import { createKitchen } from './play/kitchen';
 import { createPanel, toggleFullscreen } from './play/panel';
+import { createAlbum } from './play/photo';
 import { LIVES, loadGame, saveGame } from './play/save';
 import { type Level, QUALITY, loadSettings, pixelRatio, saveSettings } from './play/settings';
 import { Sound } from './play/sound';
@@ -19,7 +21,7 @@ import { createDock } from './props/dock';
 import { createFish } from './props/fish';
 import { createFoliage } from './props/foliage';
 import { createHouse } from './props/house';
-import { BOAT, DOCK, dockToWorld } from './props/layout';
+import { BOAT, DOCK, dockToWorld, houseFrame, houseToWorld } from './props/layout';
 import { createLamps } from './props/lamps';
 import { createReef } from './props/reef';
 import { createBackdrop } from './world/backdrop';
@@ -73,8 +75,8 @@ const hurt = () => {
 };
 
 const travel = (dive: boolean) => {
-  if (hud.busy || codex.open || dive === diving) return;
-  hud.ask(false);
+  if (hud.busy || reading() || dive === diving) return;
+  hud.ask(null);
   sound.plunge();
   const enter = () => moveTo(dive);
   hud.curtain.start(dive, () => {
@@ -145,8 +147,14 @@ const openSea = async () => {
 
 const save = () => { game.time = daylight.now; saveGame(game); };
 window.addEventListener('pagehide', save);
-const codex = createCodex(renderer, game.owned, game.seen);
-const openCodex = () => { panel.toggle(false); game.fresh = false; codex.toggle(daylight.night > 0.5); };
+const album = createAlbum(renderer);
+const codex = createCodex(album, game.owned, game.seen, game.dishes);
+const kitchen = createKitchen(album, game, { start: (seconds) => { sound.sizzle(seconds); save(); }, done: (first) => sound.dish(first) });
+const reading = () => codex.open || kitchen.open;
+const openCodex = () => { if (kitchen.open) kitchen.toggle(false); if (kitchen.open) return; panel.toggle(false); game.fresh = false; codex.toggle(daylight.night > 0.5); };
+
+/** 주방은 메인섬의 집에 있다 */
+const openKitchen = () => { if (diving || hud.busy) return; if (codex.open) openCodex(); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
 
 /** 설정을 게임에 적용하고 저장한다 */
 let level: Level | null = null;
@@ -173,7 +181,8 @@ const hud = createHud({
   sail: () => travel(true),
   home: () => travel(false),
   codex: openCodex,
-}, codex, panel);
+  cook: openKitchen,
+}, codex, kitchen, panel);
 const block = createBlock(), coral = createReef(), house = createHouse(), foliage = createFoliage();
 scene.add(
   lights.group, backdrop.group, block, createTerrain(), createRocks(), coral,
@@ -204,13 +213,13 @@ const push = new THREE.Vector2();
 /** WASD와 방향키 */
 const steer = () => {
   const on = (...keys: string[]) => (keys.some((k) => held.has(k)) ? 1 : 0);
-  return codex.open || hud.asleep ? push.set(0, 0) : push.set(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown')).add(hud.steer);
+  return reading() || hud.asleep ? push.set(0, 0) : push.set(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown')).add(hud.steer);
 };
 window.addEventListener('wheel', (e) => {
   if (panel.contains(e.clientX, e.clientY)) e.stopPropagation();
-  if (!codex.open) return;
+  if (!reading()) return;
   e.stopPropagation(); // 도감을 보는 동안에는 확대 대신 책장을 넘긴다
-  if (Math.abs(e.deltaY) > 20) codex.turn(Math.sign(e.deltaY));
+  if (Math.abs(e.deltaY) > 20) (codex.open ? codex : kitchen).turn(Math.sign(e.deltaY));
 }, true);
 window.addEventListener('keydown', (e) => {
   sound.wake();
@@ -220,10 +229,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') view().reset();
   if (e.code === 'Escape') {
     if (codex.open) openCodex();
+    else if (kitchen.open) openKitchen();
     else if (hud.hidden) hud.hidden = false;
-    else if (!hud.busy) { hud.ask(false); panel.toggle(); }
+    else if (!hud.busy) { hud.ask(null); panel.toggle(); }
   }
   if (e.code === 'KeyB' && !hud.busy) openCodex();
+  if (e.code === 'KeyC') openKitchen();
   if (e.code === 'KeyN' && !hud.asleep) daylight.nextDay();
   if (e.code === 'KeyM') mute();
   if (e.code === 'KeyF') toggleFullscreen();
@@ -251,9 +262,13 @@ const harbor = [
   },
 ];
 const ray = new THREE.Ray();
-const onHarbor = (e: PointerEvent) => {
+const home = { inverse: houseFrame.clone().invert(), box: new THREE.Box3(new THREE.Vector3(-1, -0.1, -1), new THREE.Vector3(1.1, 1.5, 1.4)) };
+const spots: Record<Spot, THREE.Vector3> = { dock: dockSpot, house: houseToWorld(0.1, 1.3, 0.3) };
+/** 가리킨 것: 선착장과 돛단배, 또는 집 */
+const pointed = (e: PointerEvent): Spot | null => {
   aim(e);
-  return harbor.some(({ inverse, box }) => ray.copy(raycaster.ray).applyMatrix4(inverse).intersectsBox(box));
+  const on = ({ inverse, box }: typeof home) => ray.copy(raycaster.ray).applyMatrix4(inverse).intersectsBox(box);
+  return harbor.some(on) ? 'dock' : on(home) ? 'house' : null;
 };
 const LOOK = 1.5; // 화면 높이만큼 움직였을 때 도는 각도(라디안)
 let touches = 0; // 두 손가락 조작 뒤 떼는 손가락이 클릭이 되지 않게 한다
@@ -307,9 +322,9 @@ canvas.addEventListener('pointerup', (e) => {
     sea!.life.strike(stage.w / 2, stage.h / 2, reef.camera, raycaster.ray);
     return;
   }
-  const harborHit = onHarbor(e);
-  hud.ask(harborHit);
-  if (harborHit) return;
+  const spot = pointed(e);
+  hud.ask(spot);
+  if (spot) return;
   if (!raycaster.ray.intersectPlane(surface, hit)) return;
   const half = BLOCK.size / 2;
   if (Math.abs(hit.x) > half || Math.abs(hit.z) > half || terrainHeight(hit.x, hit.z) > 0) return;
@@ -342,7 +357,7 @@ canvas.addEventListener('pointermove', (e) => {
     canvas.style.cursor = active ? 'pointer' : 'default';
     return;
   }
-  active ||= onHarbor(e);
+  active ||= !!pointed(e);
   canvas.style.cursor = active ? 'pointer' : 'grab';
 });
 
@@ -368,7 +383,7 @@ renderer.setAnimationLoop((now) => {
   daylight.update(dt);
   sound.update(water.wave, daylight.night, diving);
   hud.update(dt, {
-    night: daylight.night, day: daylight.day, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, lives: lives(), dock: dockSpot, view: view().camera,
+    night: daylight.night, day: daylight.day, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, lives: lives(), spots, view: view().camera,
     aimed: diving && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera),
     wounded: diving ? sea!.life.wounded : [], attacker: (diving && /warn|charge/.test(sea!.life.attacker?.phase ?? '') && sea!.life.attacker?.u) || null,
   });
@@ -377,7 +392,7 @@ renderer.setAnimationLoop((now) => {
     if (warmUp?.()) warmUp = null;
   } else if (diving && sea) {
     seaUniforms.uTime.value += dt;
-    if (!codex.open) sea.life.update(time, hud.asleep ? dt * 0.35 : dt, reef.camera, reef.controls.target); // 도감을 보는 동안 바다는 멈춘다
+    if (!reading()) sea.life.update(time, hud.asleep ? dt * 0.35 : dt, reef.camera, reef.controls.target); // 도감을 보는 동안 바다는 멈춘다
     sea.seabed.update(time, daylight.night, daylight.dusk, reef.camera, reef.controls.target);
     shake = Math.max(0, shake - dt * 1.6);
     const jolt = 0.22 * shake * shake;

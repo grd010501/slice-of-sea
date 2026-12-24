@@ -87,3 +87,15 @@ export function cross(c: C, x: number, y: number, color: string): void {
   c.moveTo(x + 6, y - 6); c.lineTo(x - 6, y + 6);
   c.stroke();
 }
+
+/** 쪽 번호와 양옆 화살표. 누를 자리를 돌려준다 */
+export function pager(c: C, mid: number, y: number, page: number, pages: number, t: Tone): { d: number; x: number; y: number; w: number; h: number }[] {
+  write(c, `${page + 1} / ${pages}`, mid, y, 14, t.soft, 'center');
+  return [-1, 1].map((d) => {
+    c.strokeStyle = page + d >= 0 && page + d < pages ? t.ink : 'rgba(128,128,140,0.35)';
+    c.lineWidth = 2.6;
+    c.lineCap = c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(mid + d * 49, y - 12); c.lineTo(mid + d * 56, y - 5); c.lineTo(mid + d * 49, y + 2); c.stroke();
+    return { d, x: mid + d * 52 - 28, y: y - 28, w: 56, h: 46 };
+  });
+}

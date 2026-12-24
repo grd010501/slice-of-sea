@@ -1,0 +1,212 @@
+import * as THREE from 'three';
+import { stage } from '../core/stage';
+import { SPECIES } from '../dive/species';
+import { MENUS, canCook } from './menus';
+import type { Album } from './photo';
+import { Plate } from './plate';
+import { cross, framed, pager, tone, write } from './skin';
+
+const COOK = 1.9; // 조리하는 시간(초)
+const clamp = THREE.MathUtils.clamp;
+
+interface Store { owned: Record<string, number>; seen: Set<string>; dishes: Record<string, number> }
+interface Events { start: (seconds: number) => void; done: (first: boolean) => void }
+
+/** 주방: 잡아 온 해산물로 도감의 메뉴를 만든다 */
+export function createKitchen(album: Album, store: Store, on: Events) {
+  const plate = new Plate(100, 100), pan = new Plate(200, 200); // pan: 조리하는 모습만 따로 그려 가볍게 움직인다
+  plate.mesh.visible = pan.mesh.visible = false;
+  plate.mesh.renderOrder = 5;
+  pan.mesh.renderOrder = 6;
+  let open = false, page = 0, pages = 1, chosen = 0, dark = false, all = false, list: number[] = [];
+  let cooking = -1, first = false; // cooking: 조리를 시작한 뒤 흐른 시간
+  let zones: { x: number; y: number; w: number; h: number; act: () => void }[] = [];
+
+  const known = (i: number) => store.seen.has(MENUS[i].main.id);
+  const ready = () => MENUS.map((_, i) => i).filter((i) => canCook(MENUS[i], store.owned));
+  /** 목록은 펼치거나 탭을 누를 때만 다시 정한다. 만들 때마다 자리가 바뀌면 누르기 어렵다 */
+  const sort = (everything: boolean) => {
+    const now = ready();
+    all = everything;
+    page = 0;
+    list = all ? [...now, ...MENUS.map((_, i) => i).filter((i) => known(i) && !now.includes(i)), ...MENUS.map((_, i) => i).filter((i) => !known(i) && !now.includes(i))] : now;
+    if (list.length && !list.includes(chosen)) chosen = list[0];
+  };
+  const cook = () => {
+    const m = MENUS[chosen];
+    if (cooking >= 0 || !canCook(m, store.owned)) return;
+    for (const { s, n } of m.needs) store.owned[s.id] -= n;
+    first = !store.dishes[m.name];
+    store.dishes[m.name] = (store.dishes[m.name] ?? 0) + m.makes; // 도중에 꺼도 잃지 않게 바로 적는다
+    cooking = 0;
+    on.start(COOK);
+  };
+
+  const draw = () => {
+    const W = plate.w, H = plate.h, wide = W > 640, tall = wide && H > 520;
+    const look = tone(dark), { ink, soft, card, accent } = look;
+    const side = wide ? (tall ? 316 : 290) : W - 40, below = wide ? 0 : 250;
+    const gx = 20, gy = H < 520 ? 58 : 68, gw = wide ? W - side - 60 : W - 40, gh = H - gy - below - (H < 520 ? 44 : 54);
+    const cols = Math.max(3, Math.floor(gw / 122)), rows = Math.max(1, Math.floor(gh / 122)), cw = gw / cols, ch = gh / rows, per = cols * rows;
+    pages = Math.max(1, Math.ceil(list.length / per));
+    page = Math.min(page, pages - 1);
+    const shown = list.slice(page * per, page * per + per);
+    album.prepare([...shown, chosen].filter(known));
+    zones = [];
+    plate.draw((c) => {
+      const box = (x: number, y: number, w: number, h: number, r: number, fill: string) => { c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = fill; c.fill(); };
+      /** 폭을 넘는 이름은 글씨를 줄인다 */
+      const fit = (t: string, x: number, y: number, size: number, width: number, color: string, align: CanvasTextAlign) => {
+        write(c, '', x, y, size, color, align);
+        write(c, t, x, y, size * Math.min(1, width / c.measureText(t).width), color, align);
+      };
+      framed(c, 1, 1, W - 2, H - 2, 26, look, 9);
+      write(c, '주방', 28, 44, 24, ink);
+      cross(c, W - 40, 36, ink);
+      zones.push({ x: W - 60, y: 8, w: 52, h: 52, act: () => { open = false; } });
+      const now = ready();
+      let tx = 88;
+      for (const [label, everything] of [[`만들 수 있는 요리 ${now.length}`, false], [`전체 ${MENUS.length}`, true]] as const) {
+        write(c, '', 0, 0, 14.5, ink);
+        const w = c.measureText(label).width + 28, on = all === everything;
+        box(tx, 21, w, 32, 16, on ? accent : card);
+        write(c, label, tx + w / 2, 42, 14.5, on ? look.onAccent : ink, 'center');
+        zones.push({ x: tx, y: 14, w, h: 46, act: () => sort(everything) });
+        tx += w + 8;
+      }
+
+      shown.forEach((i, k) => {
+        const m = MENUS[i], x = gx + (k % cols) * cw + 3, y = gy + Math.floor(k / cols) * ch + 3, w = cw - 6, h = ch - 6, size = Math.min(w - 8, h - 28), can = canCook(m, store.owned), n = store.dishes[m.name] ?? 0;
+        box(x, y, w, h, 14, card);
+        if (i === chosen) { c.strokeStyle = accent; c.lineWidth = 2; c.stroke(); }
+        if (known(i)) album.dish(c, i, x + (w - size) / 2, y + 3, size, can ? 1 : 0.4);
+        else album.creature(c, SPECIES.indexOf(m.main), x + (w - size) / 2, y + 3, size, false);
+        fit(known(i) ? m.name : '???', x + w / 2, y + h - 10, 13.5, w - 12, can ? ink : soft, 'center');
+        if (n) {
+          const label = String(n), bw = 15 + label.length * 7;
+          box(x + w - bw - 5, y + 5, bw, 20, 10, accent);
+          write(c, label, x + w - 5 - bw / 2, y + 19.5, 12, look.onAccent, 'center');
+        }
+        zones.push({ x, y, w, h, act: () => { chosen = i; } });
+      });
+      if (!list.length) {
+        write(c, '아직 만들 수 있는 요리가 없어요', gx + gw / 2, gy + gh / 2 - 6, 18, ink, 'center');
+        write(c, '바다에서 재료를 잡아 오세요', gx + gw / 2, gy + gh / 2 + 22, 15, soft, 'center');
+      }
+      if (pages > 1) for (const { d, ...zone } of pager(c, gx + gw / 2, gy + gh + 28, page, pages, look)) zones.push({ ...zone, act: () => { page = clamp(page + d, 0, pages - 1); } });
+
+      // 고른 요리: 그림, 재료, 만들기
+      const m = MENUS[chosen], seen = known(chosen), can = canCook(m, store.owned), made = store.dishes[m.name] ?? 0;
+      const dx = wide ? W - side - 20 : 20, dy = wide ? gy + 3 : H - below - 2, dh = wide ? H - gy - 23 : below - 16, art = tall ? 200 : 92;
+      box(dx, dy, side, dh, 18, card);
+      const ax = tall ? dx + (side - art) / 2 : dx + 12, ay = dy + (tall ? 8 : 6);
+      pan.resize(art, art);
+      pan.mesh.position.set(plate.mesh.position.x - W / 2 + ax + art / 2, plate.mesh.position.y + H / 2 - ay - art / 2, 0);
+      if (cooking < 0) { if (seen) album.dish(c, chosen, ax, ay, art, can || made ? 1 : 0.4); else album.creature(c, SPECIES.indexOf(m.main), ax, ay, art, false); }
+      const nx = tall ? dx + side / 2 : dx + art + 24, align = tall ? 'center' : 'left', room = tall ? side - 30 : side - art - 36;
+      let y = tall ? dy + art + 34 : dy + 40;
+      fit(seen ? m.name : '???', nx, y, 22, room, ink, align);
+      write(c, made ? `만들어 둔 요리 ${made}접시` : m.makes > 1 && seen ? `한 번에 ${m.makes}접시` : seen ? '아직 만들어 보지 않았어요' : '재료를 먼저 찾아야 해요', nx, (y += 25), 14, made ? accent : soft, align);
+
+      const button = tall ? 52 : 42, bottom = dy + dh - button - 12, top = tall ? y + 22 : dy + art + 10, lines = m.needs.length;
+      const pair = !tall && lines > 2, step = Math.min(tall ? 52 : 40, (bottom - top - 4) / (pair ? Math.ceil(lines / 2) : lines));
+      m.needs.forEach(({ s, n }, k) => {
+        const have = store.owned[s.id] ?? 0, ok = have >= n, met = store.seen.has(s.id), size = Math.min(step - 2, 46), half = side / 2 - 8;
+        const x = dx + 14 + (pair ? (k % 2) * half : 0), yy = top + (pair ? Math.floor(k / 2) : k) * step, end = pair ? x + half - 10 : dx + side - 20;
+        album.creature(c, SPECIES.indexOf(s), x, yy, size, met);
+        fit(met ? s.name : '???', x + size + 8, yy + size / 2 + 5, tall ? 16 : 14, end - x - size - 60, ink, 'left');
+        write(c, `${have} / ${n}`, end, yy + size / 2 + 5, tall ? 16 : 14, ok ? accent : '#d8583c', 'right');
+      });
+      const busy = cooking >= 0, live = can && !busy;
+      box(dx + 14, bottom, side - 28, button, button / 2, live ? accent : dark ? 'rgba(255,255,255,0.1)' : 'rgba(110,90,60,0.14)');
+      write(c, busy ? '만드는 중' : can ? '만들기' : '재료가 모자라요', dx + side / 2, bottom + button / 2 + 6, tall ? 18 : 16, live ? look.onAccent : soft, 'center');
+      if (live) zones.push({ x: dx + 14, y: bottom, w: side - 28, h: button, act: cook });
+    });
+  };
+
+  /** 불 위의 냄비와 김, 다 되면 튀어나오는 요리 */
+  const animate = (t: number) => pan.draw((c) => {
+    const S = pan.w / 200, done = t - COOK;
+    c.scale(S, S);
+    if (done < 0) {
+      const shake = Math.sin(t * 38) * 1.4, lift = Math.abs(Math.sin(t * 9)) * 5;
+      for (let i = 0; i < 5; i++) { // 불꽃
+        const h = 17 + 7 * Math.sin(t * 17 + i * 2.1), x = 64 + i * 18;
+        for (const [k, color] of [[1, '#f0803a'], [0.55, '#ffd35a']] as const) { c.beginPath(); c.moveTo(x - 8 * k, 176); c.quadraticCurveTo(x - 9 * k, 176 - h * 0.5 * k, x, 176 - h * k); c.quadraticCurveTo(x + 9 * k, 176 - h * 0.5 * k, x + 8 * k, 176); c.fillStyle = color; c.fill(); }
+      }
+      c.save();
+      c.translate(shake, 0);
+      const metal = dark ? '#8a93b4' : '#5f6f78';
+      c.fillStyle = metal;
+      c.beginPath(); c.roundRect(46, 96, 108, 58, [6, 6, 26, 26]); c.fill();
+      for (const x of [30, 154]) { c.beginPath(); c.roundRect(x, 106, 16, 10, 5); c.fill(); }
+      c.fillStyle = 'rgba(255,255,255,0.22)';
+      c.beginPath(); c.roundRect(56, 104, 10, 38, 5); c.fill();
+      c.translate(0, -lift);
+      c.fillStyle = dark ? '#a4adcb' : '#74858e';
+      c.beginPath(); c.moveTo(44, 94); c.quadraticCurveTo(100, 66, 156, 94); c.closePath(); c.fill();
+      c.beginPath(); c.arc(100, 76, 7, 0, 7); c.fillStyle = '#d8583c'; c.fill();
+      c.restore();
+      c.lineWidth = 7;
+      c.lineCap = 'round';
+      for (let i = 0; i < 4; i++) { // 김
+        const k = (t * 0.8 + i * 0.25) % 1, x = 70 + i * 20, y = 70 - k * 56;
+        c.strokeStyle = dark ? `rgba(230,236,255,${0.4 * Math.sin(k * Math.PI)})` : `rgba(150,140,128,${0.42 * Math.sin(k * Math.PI)})`;
+        c.beginPath(); c.moveTo(x, y + 12); c.bezierCurveTo(x + 9, y + 4, x - 9, y - 4, x, y - 12); c.stroke();
+      }
+    } else {
+      const k = Math.min(1, done / 0.45), size = 200 * (1 + 0.16 * Math.sin(k * Math.PI)) * Math.min(1, 0.5 + k);
+      album.dish(c, chosen, 100 - size / 2, 100 - size / 2, size);
+      for (let i = 0; i < 9; i++) { // 반짝임
+        const a = i * 0.7, r = 40 + 62 * k, s = 5 * (1 - done / 0.8);
+        if (s <= 0) break;
+        const x = 100 + Math.cos(a) * r, y = 100 + Math.sin(a) * r * 0.86;
+        c.beginPath();
+        for (let j = 0; j < 8; j++) { const b = j * Math.PI / 4, q = j % 2 ? s * 0.35 : s * 1.5; c.lineTo(x + Math.cos(b) * q, y + Math.sin(b) * q); }
+        c.closePath();
+        c.fillStyle = '#f6bc3c';
+        c.fill();
+      }
+    }
+  });
+
+  return {
+    meshes: [plate.mesh, pan.mesh],
+    get open() { return open; },
+    toggle(night: boolean): void {
+      if (cooking >= 0) return;
+      open = !open;
+      dark = night;
+      plate.mesh.visible = open;
+      if (!open) return;
+      sort(!ready().length && Object.keys(store.dishes).length > 0);
+      this.layout();
+    },
+    layout(): void {
+      plate.resize(Math.min(1080, stage.w - 20), Math.min(680, stage.h - 24));
+      plate.mesh.position.set(Math.round(stage.w / 2), Math.round(stage.h / 2), 0);
+      if (open) draw();
+    },
+    press(x: number, y: number): void {
+      if (cooking >= 0) return;
+      const px = x - plate.mesh.position.x + plate.w / 2, py = y - (stage.h - plate.mesh.position.y) + plate.h / 2;
+      if (px < 0 || py < 0 || px > plate.w || py > plate.h) open = false; // 바깥을 누르면 닫는다
+      else zones.find((z) => px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h)?.act();
+      plate.mesh.visible = open;
+      if (open) draw();
+    },
+    turn(d: number): void {
+      if (cooking >= 0) return;
+      page = clamp(page + d, 0, pages - 1);
+      draw();
+    },
+    update(dt: number): void {
+      pan.mesh.visible = open && cooking >= 0;
+      if (cooking < 0) return;
+      const before = cooking;
+      cooking += dt;
+      if (before < COOK && cooking >= COOK) on.done(first);
+      if (cooking > COOK + 0.8) { cooking = -1; pan.mesh.visible = false; if (open) draw(); } else animate(cooking);
+    },
+  };
+}
