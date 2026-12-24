@@ -427,7 +427,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       if (hint.mesh.visible && hintKey !== `${place}${dark}`) {
         hintKey = `${place}${dark}`;
         const text = s.diving
-          ? (stage.touch ? '방향키로 이동   드래그로 둘러보기   생물을 눌러 작살' : '방향키 또는 WASD 이동   드래그 둘러보기   생물을 클릭해 작살')
+          ? (stage.touch ? '방향키로 이동   드래그로 둘러보기   생물을 눌러 작살' : '방향키 또는 WASD 이동   마우스로 둘러보기   생물을 클릭해 작살')
           : (stage.touch ? '한 손가락 이동   두 손가락 회전과 확대   선착장을 눌러 바다로' : '드래그 이동   오른쪽 드래그 회전   휠 확대   선착장을 눌러 바다로');
         hint.draw((c) => {
           c.font = `700 ${14 * GROW}px ${FONT}`;

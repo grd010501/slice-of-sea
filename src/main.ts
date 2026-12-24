@@ -243,6 +243,7 @@ const onHarbor = (e: PointerEvent) => {
   aim(e);
   return harbor.some(({ inverse, box }) => ray.copy(raycaster.ray).applyMatrix4(inverse).intersectsBox(box));
 };
+const LOOK = 1.5; // 화면 높이만큼 움직였을 때 도는 각도(라디안)
 let touches = 0; // 두 손가락 조작 뒤 떼는 손가락이 클릭이 되지 않게 한다
 let multi = false;
 
@@ -300,12 +301,30 @@ canvas.addEventListener('pointerup', (e) => {
   water.ripples.disturb(hit.x, hit.z);
   sound.drop();
 });
+// PC의 바닷속: 마우스를 움직이기만 해도 둘러본다. 버튼이나 설정판 위에서는 멈춘다
+const mouse = { x: 0, y: 0, inside: false };
+const looking = () => diving && mouse.inside && !panel.open && !hud.over(mouse.x, mouse.y);
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  const dx = mouse.inside ? e.clientX - mouse.x : 0, dy = mouse.inside ? e.clientY - mouse.y : 0;
+  Object.assign(mouse, { x: e.clientX, y: e.clientY, inside: true });
+  if (!e.buttons && looking()) reef.look(dx * LOOK / stage.h, dy * LOOK / stage.h);
+}, true);
+document.documentElement.addEventListener('pointerleave', () => { mouse.inside = false; });
+window.addEventListener('blur', () => { mouse.inside = false; });
+/** 커서가 화면 끝에 닿아 있으면 그쪽으로 계속 돈다 */
+const lookOn = (dt: number) => {
+  if (touches || !looking()) return;
+  const zone = Math.min(stage.w, stage.h) * 0.08;
+  const pull = (at: number, size: number) => { const k = Math.max(0, 1 - at / zone) - Math.max(0, 1 - (size - 1 - at) / zone); return -Math.sign(k) * Math.min(1, Math.abs(k)) ** 1.5; };
+  reef.look(pull(mouse.x, stage.w) * 1.9 * dt, pull(mouse.y, stage.h) * 1.1 * dt);
+};
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch' || e.buttons) return;
   let active = hud.over(e.clientX, e.clientY);
   hud.hover(e.clientX, e.clientY);
   if (diving) {
-    canvas.style.cursor = active ? 'pointer' : sea!.life.pick(e.clientX, e.clientY, reef.camera) ? 'crosshair' : 'grab';
+    canvas.style.cursor = active ? 'pointer' : sea!.life.pick(e.clientX, e.clientY, reef.camera) ? 'crosshair' : 'default';
     return;
   }
   active ||= onHarbor(e);
@@ -329,6 +348,7 @@ renderer.setAnimationLoop((now) => {
   measureSpeed(now);
   const dt = THREE.MathUtils.clamp(timer.getDelta(), 0, 0.1);
   const time = timer.getElapsed();
+  lookOn(dt);
   view().update(dt, steer());
   daylight.update(dt);
   sound.update(water.wave, daylight.night, diving);

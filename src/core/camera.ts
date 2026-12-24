@@ -55,8 +55,10 @@ export function createCamera(dom: HTMLElement, view: View) {
   let base = fitDistance(camera.aspect);
   const eye = new THREE.Vector3(); // 헤엄치는 사람의 눈이 있던 자리
   let length = 0;
+  const turn = new THREE.Vector2(), ball = new THREE.Spherical();
   const settle = () => { eye.copy(camera.position); length = eye.distanceTo(controls.target); };
   const reset = () => {
+    turn.set(0, 0);
     controls.target.copy(TARGET);
     camera.position.setFromSphericalCoords(base, POLAR, AZIMUTH).add(TARGET);
     controls.update();
@@ -83,8 +85,20 @@ export function createCamera(dom: HTMLElement, view: View) {
 
   /** 시선이 장면 밖으로 벗어나지 않게 붙잡는다 */
   const offset = new THREE.Vector3(), shift = new THREE.Vector3(), speed = new THREE.Vector2(), ahead = new THREE.Vector3();
+  /** 고개를 돌린다 (라디안, x 오른쪽, y 아래). 몇 프레임에 나누어 부드럽게 돈다 */
+  const look = (x: number, y: number) => { turn.x += x; turn.y += y; };
+  const applyLook = (dt: number) => {
+    if (turn.lengthSq() < 1e-10) return;
+    const k = 1 - Math.exp(-dt * 20);
+    ball.setFromVector3(offset.copy(camera.position).sub(controls.target));
+    ball.theta -= turn.x * k;
+    ball.phi = THREE.MathUtils.clamp(ball.phi - turn.y * k, controls.minPolarAngle, controls.maxPolarAngle);
+    turn.multiplyScalar(1 - k);
+    camera.position.setFromSpherical(ball).add(controls.target);
+  };
   /** 바닷속: 고개는 제자리에서 돌리고, 앞으로 가면 위아래까지 바라보는 방향 그대로 나아간다 */
   const swim = (dt: number, push: THREE.Vector2, clear: (eye: THREE.Vector3) => void) => {
+    applyLook(dt);
     controls.update(); // 앞쪽 점을 중심으로 돈 결과에서 방향과 거리만 가져온다
     offset.copy(camera.position).sub(controls.target);
     const far = offset.length();
@@ -122,5 +136,5 @@ export function createCamera(dom: HTMLElement, view: View) {
     camera.updateMatrixWorld(); // 다음 휠 입력이 현재 시점을 기준으로 계산되게 한다
   };
 
-  return { camera, controls, reset, settle, resize, update };
+  return { camera, controls, look, reset, settle, resize, update };
 }
