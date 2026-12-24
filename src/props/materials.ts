@@ -49,6 +49,9 @@ function sway(shader: Parameters<THREE.Material['onBeforeCompile']>[0]): void {
     .replace('#include <common>', '#include <common>\nattribute vec3 aSway;\nuniform float uTime;')
     .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
       float g = uTime * 1.15 + aSway.x;
+      #ifdef USE_INSTANCING
+        g += dot(instanceMatrix[3].xz, vec2(0.37, 0.29)); // 같은 모양도 자리마다 따로 흔들린다
+      #endif
       float gust = sin(g) * 0.6 + sin(g * 2.3 + 1.7) * 0.25 + 0.35;
       transformed.xz += vec2(0.8, 0.6) * gust * 0.05 * aSway.y;
       transformed += vec3(sin(g * 2.1 + position.z * 3.0) * 0.4, sin(g * 1.7 + position.x * 3.1 + position.z * 2.0), cos(g * 1.9 + position.x * 2.7) * 0.4) * 0.04 * aSway.z;`);

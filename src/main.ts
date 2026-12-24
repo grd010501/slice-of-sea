@@ -78,9 +78,16 @@ const travel = (dive: boolean) => {
   sound.plunge();
   const enter = () => moveTo(dive);
   hud.curtain.start(dive, () => {
-    if (!dive || sea) return enter();
-    return openSea().then(enter, (error) => console.error('바닷속을 준비하지 못했습니다', error)); // 실패하면 섬에 남는다
+    if (!dive) return enter();
+    return (sea ? newSea(sea) : openSea()).then(enter, (error) => console.error('바닷속을 준비하지 못했습니다', error)); // 실패하면 섬에 남는다
   });
+};
+
+/** 나갈 때마다 바다가 새로 정해진다 */
+const newSea = async ({ seabed, life }: NonNullable<typeof sea>) => {
+  reef.reset();
+  await seabed.renew(Math.floor(Math.random() * 1e9), reef.camera.position);
+  await life.renew(reef.camera.position);
 };
 
 /** 화면을 멈추지 않고 바닷속을 조금씩 만든다 */
@@ -107,7 +114,10 @@ const openSea = async () => {
       if (power === 1) hurt(); // 쏘이거나 집힌 것은 목숨을 깎지 않는다
     },
   });
+  await newSea({ seabed, life });
   seabed.setShadow(QUALITY[settings.quality].shadow);
+  seabed.setRange(QUALITY[settings.quality].range);
+  seabed.update(0, daylight.night, daylight.dusk, reef.camera, reef.controls.target);
   await renderer.compileAsync(seabed.scene, reef.camera);
   // 가림막 뒤에서 몇 개씩 미리 그려, 들어간 순간 멈칫하지 않게 한다
   const parts: { o: THREE.Object3D; visible: boolean; culled: boolean }[] = [];
@@ -152,6 +162,7 @@ const applySettings = () => {
   water.setQuality(q);
   if (shadow.mapSize.x !== q.shadow) { shadow.mapSize.set(q.shadow, q.shadow); shadow.map?.dispose(); shadow.map = null; }
   sea?.seabed.setShadow(q.shadow);
+  sea?.seabed.setRange(q.range);
   frame = 0; // 새 그림자를 곧바로 그린다
 };
 const panel = createPanel(settings, applySettings);
@@ -317,7 +328,7 @@ const lookOn = (dt: number) => {
   if (touches || !looking()) return;
   const zone = Math.min(stage.w, stage.h) * 0.08;
   const pull = (at: number, size: number) => { const k = Math.max(0, 1 - at / zone) - Math.max(0, 1 - (size - 1 - at) / zone); return -Math.sign(k) * Math.min(1, Math.abs(k)) ** 1.5; };
-  reef.look(pull(mouse.x, stage.w) * 1.9 * dt, pull(mouse.y, stage.h) * 1.1 * dt);
+  reef.look(pull(mouse.x, stage.w) * 1.6 * dt, pull(mouse.y, stage.h) * 1.1 * dt);
 };
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch' || e.buttons) return;
@@ -362,7 +373,7 @@ renderer.setAnimationLoop((now) => {
   } else if (diving && sea) {
     seaUniforms.uTime.value += dt;
     if (!codex.open) sea.life.update(time, hud.asleep ? dt * 0.35 : dt, reef.camera, reef.controls.target); // 도감을 보는 동안 바다는 멈춘다
-    sea.seabed.update(time, daylight.night, daylight.dusk, reef.controls.target);
+    sea.seabed.update(time, daylight.night, daylight.dusk, reef.camera, reef.controls.target);
     shake = Math.max(0, shake - dt * 1.6);
     const jolt = 0.22 * shake * shake;
     hit.set(Math.sin(time * 47), Math.sin(time * 61), Math.sin(time * 53)).multiplyScalar(jolt);

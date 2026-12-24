@@ -1,59 +1,12 @@
 import * as THREE from 'three';
-import { breathe } from '../core/breathe';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Glow } from '../props/glow';
-import { Kit, Strands, place } from '../props/kit';
-import { leafMaterial } from '../props/materials';
 import { patch } from '../props/patch';
-import { PALETTE, coral } from '../props/reef';
-import { fbm, noise, random } from '../world/noise';
+import { random } from '../world/noise';
 import { seaUniforms } from '../world/underwater';
+import { SURFACE } from './land';
+import { createScatter } from './scatter';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const smooth = THREE.MathUtils.smoothstep;
-export const FIELD = 48; // 돌아다닐 수 있는 반지름
-export const SURFACE = 24; // 수면 높이. 사람은 바로 아래까지 올라간다
-
-/** 구역 [x, z, 반지름]: 산호초, 해초 숲, 모래 평원, 깊은 골짜기, 산호 정원 */
-export const ZONES = { reef: [0, 0, 15], kelp: [-30, 10, 14], sand: [21, 25, 17], deep: [24, -23, 18], garden: [-18, -28, 14] } as const;
-const within = (x: number, z: number, zone: keyof typeof ZONES) => Math.hypot(x - ZONES[zone][0], z - ZONES[zone][1]) / ZONES[zone][2];
-
-/** 큰 바위 [x, z, 반지름, 높이] */
-export const ROCKS: [number, number, number, number][] = [
-  [-4.6, -3.4, 2.1, 2.3], [-6.6, -1.6, 1.3, 1.2], [4.8, -4.6, 1.8, 3.1], [6.6, -3.2, 1.2, 1.5], [2.9, 3.6, 1.0, 0.8],
-  [-3.4, 4.4, 1.2, 0.9], [8.2, 3.6, 1.7, 1.6], [-8.8, 4.6, 1.8, 1.9], [0.6, -7.8, 2.1, 1.9], [-9.4, -6.4, 2.6, 3.4], [9.8, -8.2, 2.8, 3.8], [1.2, 9.2, 1.6, 1.0],
-];
-{
-  const rnd = random(220);
-  for (let tries = 0; tries < 1800 && ROCKS.length < 112; tries++) {
-    const a = rnd() * 6.28, d = 12 + 39 * Math.sqrt(rnd()), x = Math.cos(a) * d, z = Math.sin(a) * d, tall = within(x, z, 'deep') < 1.1 ? 1.5 : 1;
-    if (within(x, z, 'sand') < 0.95 && rnd() > 0.12) continue; // 모래 평원은 비워 둔다
-    const r = 0.8 + 1.9 * rnd() ** 1.6 * tall, h = r * (0.7 + 0.7 * rnd()) * tall;
-    if (ROCKS.some(([ox, oz, or]) => Math.hypot(x - ox, z - oz) < (r + or) * 1.05)) continue;
-    ROCKS.push([x, z, r, h]);
-  }
-}
-
-/** 해저 높이. 완만한 모래밭에 골짜기가 하나 있고, 바깥은 언덕으로 둘러싸인다. */
-export function seabedHeight(x: number, z: number): number {
-  const d = Math.hypot(x, z);
-  return (fbm(x * 0.16 + 4, z * 0.16 + 7) - 0.5) * 1.9 + (fbm(x * 0.5, z * 0.5) - 0.5) * 0.35
-    - 7.5 * (1 - smooth(within(x, z, 'deep'), 0.1, 1.2)) + 6 * smooth(d, FIELD, FIELD + 16) * (0.5 + noise(x * 0.12, z * 0.12));
-}
-
-/** 헤엄치는 사람의 눈이 바닥과 바위 속으로 들어가지 않게 밀어낸다 */
-export function keepClear(eye: THREE.Vector3): void {
-  for (const [x, z, r, h] of ROCKS) {
-    const w = r + 0.8, t = h + 0.7, dx = (eye.x - x) / w, dz = (eye.z - z) / w;
-    if (dx * dx + dz * dz >= 1) continue;
-    const y = seabedHeight(x, z), dy = Math.max(0, eye.y - y) / t, d = Math.hypot(dx, dy, dz);
-    if (d >= 1) continue;
-    const k = 1 / Math.max(d, 0.05); // 둥근 겉면을 따라 미끄러진다
-    eye.set(x + dx * k * w, y + dy * k * t, z + dz * k * w);
-  }
-  eye.y = Math.min(SURFACE - 1.6, Math.max(eye.y, seabedHeight(eye.x, eye.z) + 0.75));
-}
-
 /** 물속 빛: 바닥에 일렁이는 빛무늬와, 밤에 스스로 은은히 빛나는 색 */
 export function seabedLight<T extends THREE.MeshStandardMaterial>(material: T, glow = 0.12, cut = false): T {
   material.transparent ||= cut;
@@ -96,16 +49,8 @@ export function seabedLight<T extends THREE.MeshStandardMaterial>(material: T, g
   });
 }
 
-async function sand(): Promise<THREE.Mesh> {
-  const size = 150, seg = 300;
-  const geo = new THREE.PlaneGeometry(size, size, seg, seg).rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    if (i % 1000 === 0) await breathe();
-    pos.setY(i, seabedHeight(pos.getX(i), pos.getZ(i)));
-  }
-  geo.computeVertexNormals();
-  const material = patch(seabedLight(new THREE.MeshStandardMaterial({ color: 0xe2c795, roughness: 0.95 }), 0.04), 'sand', (shader) => {
+function sand(): THREE.MeshStandardMaterial {
+  return patch(seabedLight(new THREE.MeshStandardMaterial({ color: 0xe2c795, roughness: 0.95 }), 0.04), 'sand', (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
       // 물살이 만든 모래결
       float bend = sin(vBed.x * 0.7) * 1.1 + sin(vBed.z * 0.9 + 1.0) * 0.9;
@@ -113,102 +58,29 @@ async function sand(): Promise<THREE.Mesh> {
       float soft = 1.0 - smoothstep(0.15, 0.7, fwidth(vBed.z * 7.0));
       diffuseColor.rgb *= 1.0 + 0.075 * crest * soft;`);
   });
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.receiveShadow = true;
-  return mesh;
 }
 
-async function rocks(): Promise<THREE.Group> {
-  const group = new THREE.Group();
-  const shell = new THREE.IcosahedronGeometry(1, 11);
-  shell.deleteAttribute('normal');
-  shell.deleteAttribute('uv');
-  const base = mergeVertices(shell);
-  const material = seabedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0.05, true);
-  const p = V(0, 0, 0), stone = new THREE.Color(0x8c8478), moss = new THREE.Color(0x6f9a6a), pink = new THREE.Color(0xc79aa0), c = new THREE.Color();
-  for (const [i, [x, z, r, h]] of ROCKS.entries()) {
-    await breathe();
-    const geo = base.clone(), pos = geo.attributes.position as THREE.BufferAttribute;
-    const colors = new Float32Array(pos.count * 3);
-    for (let k = 0; k < pos.count; k++) {
-      p.fromBufferAttribute(pos, k);
-      const lump = fbm(p.x * 1.6 + i * 9 + p.y, p.z * 1.6 - p.y + i * 5), fine = fbm(p.x * 6 + p.y * 4, p.z * 6 - p.y * 4 + i);
-      p.multiplyScalar(0.62 + 0.62 * lump + 0.12 * (fine - 0.5));
-      c.lerpColors(stone, moss, smooth(p.y + (fine - 0.5) * 1.4, 0.1, 0.75)).lerp(pink, smooth(lump, 0.55, 0.75) * 0.6).multiplyScalar(0.72 + 0.5 * fine).toArray(colors, k * 3);
-      pos.setXYZ(k, p.x * r, p.y * h, p.z * r);
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, material);
-    mesh.position.set(x, seabedHeight(x, z) + h * 0.12, z);
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-  }
-  return group;
-}
-
-async function garden(): Promise<THREE.Group> {
-  const group = new THREE.Group(), rnd = random(202);
-  const hard = seabedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), 0.16, true);
-  const leaf = seabedLight(leafMaterial(), 0.1, true);
-  // 바위마다 따로 묶어, 보이지 않는 산호는 그리지 않는다
-  for (const [c, [rx, rz, r]] of ROCKS.entries()) {
-    await breathe();
-    const rich = Math.min(within(rx, rz, 'reef'), within(rx, rz, 'garden')) < 1.25;
-    const count = Math.round((rich ? 6 : 2) + r * (rich ? 3 : 1.4)), kit = new Kit(201 + c);
-    for (let i = 0; i < count; i++) {
-      const a = i * 2.39996 + c, d = r * (0.85 + 0.6 * rnd());
-      const x = rx + Math.cos(a) * d, z = rz + Math.sin(a) * d;
-      const base = place([x, seabedHeight(x, z) - 0.02, z], [0, rnd() * 6.28, 0], 0.75 + rnd() * 0.75);
-      const color = new THREE.Color(PALETTE[(i * 2 + c) % PALETTE.length]);
-      for (const p of coral((i + c) % 5, rnd, color)) kit.add(p.geo, p.color, p.matrix ? base.clone().multiply(p.matrix) : base, 0.05);
-    }
-    group.add(kit.mesh(hard));
-  }
-  const plant = (weeds: Strands) => {
-    const mesh = new THREE.Mesh(weeds.geometry(), leaf);
-    mesh.receiveShadow = true;
-    group.add(mesh);
+/** 물빛에 잠긴 먼 언덕. 불러온 바닥의 끝을 가리고, 나아가는 만큼 모습이 바뀐다 */
+function hills() {
+  const N = 120, R = 45, position = new Float32Array((N + 1) * 6), index: number[] = [];
+  for (let i = 0; i < N; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
+  const geo = new THREE.BufferGeometry(), at = new THREE.BufferAttribute(position, 3);
+  geo.setIndex(index);
+  geo.setAttribute('position', at);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: HORIZON, side: THREE.DoubleSide }));
+  mesh.frustumCulled = false;
+  return {
+    mesh,
+    update(eye: THREE.Vector3): void {
+      (mesh.material as THREE.MeshBasicMaterial).color.copy(HORIZON);
+      for (let i = 0; i <= N; i++) {
+        const a = (i / N) * Math.PI * 2, x = eye.x + Math.cos(a) * R, z = eye.z + Math.sin(a) * R;
+        at.setXYZ(i * 2, x, -16, z);
+        at.setXYZ(i * 2 + 1, x, 3.2 + 1.5 * Math.sin(x * 0.09 + 1.3 * Math.sin(z * 0.05)) + 1.1 * Math.sin(z * 0.13 + x * 0.04) + 0.4 * Math.sin(x * 0.31 - z * 0.27), z);
+      }
+      at.needsUpdate = true;
+    },
   };
-
-  // 넓은 잎의 키 큰 해초. 서쪽에는 빽빽한 숲을 이룬다
-  const root = new THREE.Color(0x2b6b3c), tip = new THREE.Color(0xb4c74a);
-  const [kx, kz] = ZONES.kelp;
-  const groves: [number, number, number, number, number][] = [[-8.2, 0.8, 1.7, 40, 1], [8.6, -0.4, 1.5, 32, 1], [-1.6, -8.8, 1.8, 34, 1], [11.5, 3.2, 1.6, 30, 1], [36, 4, 1.8, 34, 1], [3, 33, 1.8, 34, 1], [-37, -16, 1.8, 34, 1.2], [17, 7, 1.7, 34, 1], [-14, 18, 1.8, 34, 1.1], [2, -26, 1.8, 34, 1.2]];
-  for (let i = 0; i < 19; i++) groves.push([kx + Math.cos(i * 2.4) * 13 * Math.sqrt(i / 19), kz + Math.sin(i * 2.4) * 13 * Math.sqrt(i / 19), 1.5, 34, 1.5]);
-  for (const [cx, cz, spread, n, tall] of groves) {
-    await breathe();
-    const weeds = new Strands();
-    for (let i = 0; i < n; i++) {
-      const a = rnd() * 6.28, d = spread * Math.sqrt(rnd());
-      const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, y = seabedHeight(x, z) - 0.05;
-      const h = (1.4 + rnd() * 2.6) * tall, t = rnd() * 6.28, steps = 9;
-      const side = V(Math.cos(t), 0, Math.sin(t)), lean = V(Math.sin(t), 0, -Math.cos(t));
-      const s = Array.from({ length: steps + 1 }, (_, k) => k / steps);
-      weeds.ribbon(
-        s.map((u) => V(x, y + h * u, z).addScaledVector(lean, 0.3 * u * u * h * 0.4 + 0.07 * Math.sin(u * 14 + t))),
-        side, s.map((u) => 0.075 * Math.sin(Math.PI * (0.12 + 0.88 * u)) + (u < 1 ? 0.01 : 0)), V(lean.x * 0.5, 0.85, lean.z * 0.5).normalize(),
-        s.map((u) => root.clone().lerp(tip, u * (0.6 + 0.4 * rnd()))), s.map((u) => [t, u * u * 5, u * 2.6]),
-      );
-    }
-    plant(weeds);
-  }
-  // 바닥의 바다풀. 칸으로 나누어 보이는 곳만 그린다
-  const TILE = 14;
-  for (let tx = -3; tx <= 3; tx++) for (let tz = -3; tz <= 3; tz++) {
-    await breathe();
-    const weeds = new Strands();
-    for (let i = 0; i < 420; i++) {
-      const x = (tx + rnd() - 0.5) * TILE, z = (tz + rnd() - 0.5) * TILE;
-      if (noise(x * 0.42 + 30, z * 0.42 + 8) < 0.56) continue;
-      const y = seabedHeight(x, z) - 0.02, h = 0.2 + rnd() * 0.45, t = rnd() * 6.28;
-      const side = V(Math.cos(t), 0, Math.sin(t)), lean = V(Math.sin(t), 0, -Math.cos(t)).multiplyScalar(h * 0.3);
-      weeds.ribbon([0, 0.5, 1].map((u) => V(x, y + h * u, z).addScaledVector(lean, u * u)), side, [0.02, 0.018, 0], V(0, 1, 0),
-        [0.1, 0.5, 1].map((u) => root.clone().lerp(tip, u * 0.8)), [0, 0.5, 1.6].map((s) => [t, 0, s]));
-    }
-    plant(weeds);
-  }
-  return group;
 }
 
 /** 멀리까지 이어지는 물빛 배경 */
@@ -338,17 +210,10 @@ export async function createSeabed() {
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.07;
   Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 66 });
-  const shafts = rays(), far = water(), top = surface(), ground = await sand(), stones = await rocks(), plants = await garden();
+  const shafts = rays(), far = water(), top = surface(), ridge = hills();
   top.position.y = SURFACE;
-  scene.add(sky, sun, sun.target, far, top, ground, stones, plants, shafts);
-  // 물빛에 가려 보이지 않는 먼 것은 그리지 않는다
-  const chunks = [...stones.children, ...plants.children].map((o) => {
-    const mesh = o as THREE.Mesh;
-    mesh.geometry.computeBoundingSphere();
-    const { center, radius } = mesh.geometry.boundingSphere!;
-    return { mesh, center: center.clone().add(mesh.position), radius, casts: mesh.castShadow };
-  });
-
+  scene.add(sky, sun, sun.target, far, top, ridge.mesh, shafts);
+  const scatter = await createScatter(scene, sand());
   const rnd = random(211);
 
   // 떠다니는 부유물과 공기 방울
@@ -358,13 +223,17 @@ export async function createSeabed() {
 
   return {
     scene,
+    /** 새로 무작위 바다를 펼친다 */
+    renew: scatter.renew,
+    setRange: scatter.setRange,
+    tiles: scatter.tiles,
     setShadow(size: number): void {
       if (sun.shadow.mapSize.x === size) return;
       sun.shadow.mapSize.set(size, size);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
     },
-    update(time: number, night: number, dusk: number, focus: THREE.Vector3): void {
+    update(time: number, night: number, dusk: number, camera: THREE.PerspectiveCamera, focus: THREE.Vector3): void {
       HORIZON.lerpColors(DAY, p2.setHex(0x7a8a98), dusk * 0.55).lerp(NIGHT, night);
       fog.color.copy(HORIZON);
       sky.intensity = THREE.MathUtils.lerp(1.25, 0.7, night);
@@ -378,11 +247,8 @@ export async function createSeabed() {
       const level = THREE.MathUtils.clamp(focus.y, 0, SURFACE - 7); // 위아래를 봐도 빛줄기와 부유물은 물속에 머문다
       far.position.copy(focus);
       top.position.set(focus.x, SURFACE, focus.z);
-      for (const c of chunks) {
-        const d = Math.hypot(c.center.x - focus.x, c.center.z - focus.z) - c.radius; // 높이 올라가도 발아래 바닥이 비지 않는다
-        c.mesh.visible = d < 30;
-        c.mesh.castShadow = c.casts && d < 14;
-      }
+      ridge.update(camera.position);
+      scatter.update(camera);
       shafts.material.uniforms.uCenter.value.set(focus.x, 0, focus.z);
       const wrap = (v: number, c: number) => c + THREE.MathUtils.euclideanModulo(v - c + 12, 24) - 12;
       specks.forEach((d, i) => {

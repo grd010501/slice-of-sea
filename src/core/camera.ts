@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { stage } from './stage';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BLOCK } from '../config';
-import { FIELD, keepClear } from '../dive/seabed';
+import { keepClear } from '../dive/land';
 
 const AZIMUTH = THREE.MathUtils.degToRad(32);
 
@@ -18,7 +18,7 @@ interface View {
 
 /** 낮은 화각 = 아이소메트릭에 가까운 미니어처 느낌 */
 export const ISLAND_VIEW: View = { fov: 24, radius: BLOCK.size * 0.74, polar: 59, target: new THREE.Vector3(0, 0.1, 0), reach: 5, nearest: 0.2 };
-export const DIVE_VIEW: View = { fov: 46, radius: 4.4, polar: 81, target: new THREE.Vector3(0, 1.9, 1), reach: FIELD - 1, nearest: 0.35, swim: keepClear };
+export const DIVE_VIEW: View = { fov: 46, radius: 4.4, polar: 81, target: new THREE.Vector3(0, 1.9, 1), reach: Infinity, nearest: 0.35, swim: keepClear };
 
 const shift2 = new THREE.Vector2();
 
@@ -107,8 +107,6 @@ export function createCamera(dom: HTMLElement, view: View) {
     speed.lerp(shift2.copy(push).clampLength(0, 1).multiplyScalar(base * 0.55), 1 - Math.exp(-dt * 4));
     shift.set(-ahead.z, 0, ahead.x).normalize();
     eye.addScaledVector(ahead, speed.y * dt).addScaledVector(shift, speed.x * dt);
-    const out = Math.hypot(eye.x, eye.z) / view.reach;
-    if (out > 1) { eye.x /= out; eye.z /= out; }
     clear(eye);
     camera.position.copy(eye);
     controls.target.copy(eye).sub(offset);

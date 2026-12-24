@@ -1,8 +1,8 @@
 import type * as THREE from 'three';
 import * as A from './animals';
+import type { Zone } from './land';
 import { type FishName, giants, makeFish } from './fishes';
 
-export type Zone = 'reef' | 'kelp' | 'sand' | 'deep' | 'garden';
 /**
  * school 무리, swim 혼자 헤엄, drift 떠다님, giant 큰 동물, crawl 바닥을 기어 다님 → 작살로 잡는다.
  * bed 바닥에 붙어 있음 → 손으로 줍는다.
