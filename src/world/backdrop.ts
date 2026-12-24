@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { BLOCK } from '../config';
-import { CAUSTICS } from './water-glsl';
 import { seaUniforms } from './underwater';
 import type { Water } from './water';
 
@@ -27,9 +26,8 @@ function waterShadowMaterial(water: Water): THREE.ShaderMaterial {
     vertexShader: 'varying vec3 vPos; void main() { vPos = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.0); }',
     fragmentShader: /* glsl */ `
       uniform vec3 uTint, uSun;
-      uniform float uTime;
+      uniform sampler2D uCaustics;
       varying vec3 vPos;
-      ${CAUSTICS}
       // 태양 쪽으로 거슬러 올라갔을 때 높이 y에서 블록 안쪽인 정도
       float inside(float y) {
         vec2 p = abs(vPos.xz + uSun.xz / uSun.y * (y - vPos.y));
@@ -40,7 +38,7 @@ function waterShadowMaterial(water: Water): THREE.ShaderMaterial {
         float water = max(max(inside(0.0), inside(-0.4)), inside(-0.8));
         float solid = max(max(inside(-1.2), inside(-2.2)), inside(${BLOCK.bottom.toFixed(1)}));
         float a = water * (1.0 - solid);
-        vec3 c = mix(uTint, vec3(1.0), 0.35) + caustics(vPos.xz, uTime) * 0.35;
+        vec3 c = mix(uTint, vec3(1.0), 0.35) + (texture2D(uCaustics, vPos.xz * 0.06 + 0.5, 1.5).r - 1.0) * 0.12;
         gl_FragColor = vec4(c, a * 0.3);
         #include <colorspace_fragment>
       }`,

@@ -12,7 +12,7 @@ import { Water } from './world/water';
 const renderer = createRenderer();
 const scene = new THREE.Scene();
 const lights = createLights();
-const water = new Water(lights.sun);
+const water = new Water(renderer, lights.sun);
 scene.add(lights.group, createBackdrop(water), createBlock(), createTerrain(), createRocks(), water.group);
 
 const { camera, controls, reset, resize } = createCamera(renderer.domElement);

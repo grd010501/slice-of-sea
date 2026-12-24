@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK } from '../config';
+import { BLOCK, SEGMENTS } from '../config';
 import { terrainHeight } from './terrain';
 
 /** 옆면 지층. 면마다 따로 만든 벽이라 무늬가 늘어나지 않는다. */
@@ -52,7 +52,7 @@ function strataMaterial(): THREE.MeshStandardMaterial {
 
 /** 지형 가장자리를 따라 올라가는 벽 한 면. */
 function wall(from: THREE.Vector2, to: THREE.Vector2, offset: number): THREE.BufferGeometry {
-  const seg = 180;
+  const seg = SEGMENTS;
   const position: number[] = [], uv: number[] = [], index: number[] = [];
   for (let i = 0; i <= seg; i++) {
     const t = i / seg;

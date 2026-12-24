@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { BLOCK } from '../config';
 
-const SIZE = 256;
-const STEP = 1 / 60;
+const SIZE = 512;
+const STEP = 1 / 120;
 
 /** 클릭이나 물체가 만드는 파동. GPU에서 높이(r)와 속도(g)를 계산한다. */
 export class Ripples {
@@ -13,9 +13,11 @@ export class Ripples {
   private queue: THREE.Vector4[] = [];
   private time = 0;
 
-  constructor(heightMap: THREE.Texture) {
+  constructor(renderer: THREE.WebGLRenderer, heightMap: THREE.Texture) {
+    // 정밀도가 낮으면 잔물결이 계단처럼 갈라지므로 가능하면 32비트로 계산한다
+    const precise = renderer.extensions.has('EXT_color_buffer_float') && renderer.extensions.has('OES_texture_float_linear');
     const make = () => new THREE.WebGLRenderTarget(SIZE, SIZE, {
-      type: THREE.HalfFloatType,
+      type: precise ? THREE.FloatType : THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       depthBuffer: false,
@@ -37,8 +39,8 @@ export class Ripples {
           vec2 s = texture2D(uState, vUv).rg;
           float avg = 0.25 * (texture2D(uState, vUv + e.xy).r + texture2D(uState, vUv - e.xy).r
                             + texture2D(uState, vUv + e.yx).r + texture2D(uState, vUv - e.yx).r);
-          s.g = (s.g + (avg - s.r) * 0.9) * 0.989;
-          s.r = (s.r + s.g) * 0.998;
+          s.g = (s.g + (avg - s.r) * 0.9) * 0.9945;
+          s.r = (s.r + s.g) * 0.999;
           if (uDrop.w != 0.0) {
             float d = length(vUv - uDrop.xy) / uDrop.z;
             s.r -= uDrop.w * (1.0 - d * d) * exp(-d * d * 1.5);
@@ -63,7 +65,7 @@ export class Ripples {
   }
 
   update(renderer: THREE.WebGLRenderer, dt: number): void {
-    this.time = Math.min(this.time + dt, STEP * 4);
+    this.time = Math.min(this.time + dt, STEP * 6);
     while (this.time >= STEP) {
       this.time -= STEP;
       const [read, write] = this.targets;

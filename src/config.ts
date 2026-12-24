@@ -6,6 +6,9 @@ export const BLOCK = {
   floor: -4.3, // 배경 그림자가 맺히는 높이
 } as const;
 
+/** 지형, 벽, 수면이 같은 간격으로 나뉘어야 이음매가 벌어지지 않는다. */
+export const SEGMENTS = 240;
+
 export const BACKDROP = 0xeae6df;
 
 /** 물 색 3종. absorb: 단위 거리당 흡수, deep: 깊어질수록 수렴하는 색 (선형 RGB) */

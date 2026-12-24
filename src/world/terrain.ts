@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK } from '../config';
+import { BLOCK, SEGMENTS } from '../config';
 import { fbm } from './noise';
 import { applyUnderwater } from './underwater';
 
@@ -21,7 +21,7 @@ export function terrainHeight(x: number, z: number): number {
 }
 
 export function createTerrain(): THREE.Mesh {
-  const seg = 180;
+  const seg = SEGMENTS;
   const geo = new THREE.PlaneGeometry(BLOCK.size, BLOCK.size, seg, seg);
   geo.rotateX(-Math.PI / 2);
 
