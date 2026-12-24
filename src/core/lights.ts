@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export function createLights(): THREE.Group {
+export function createLights() {
   const group = new THREE.Group();
   const sky = new THREE.HemisphereLight(0xdcecff, 0xe8cfa8, 1.45);
 
@@ -19,5 +19,5 @@ export function createLights(): THREE.Group {
   cam.far = 45;
 
   group.add(sky, sun);
-  return group;
+  return { group, sun };
 }

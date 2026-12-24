@@ -96,14 +96,5 @@ export function createBlock(): THREE.Group {
   bottom.position.y = BLOCK.bottom;
   bottom.castShadow = true;
   group.add(bottom);
-
-  // ②단계에서 물이 채워질 자리를 옅은 선으로 표시 (구도 확인용 임시)
-  const box = new THREE.BoxGeometry(BLOCK.size, 1.2, BLOCK.size);
-  const guide = new THREE.LineSegments(
-    new THREE.EdgesGeometry(box),
-    new THREE.LineBasicMaterial({ color: 0x5aa9a6, transparent: true, opacity: 0.45 }),
-  );
-  guide.position.y = BLOCK.waterLevel - 0.6;
-  group.add(guide);
   return group;
 }

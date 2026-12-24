@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { BLOCK } from '../config';
+import { CAUSTICS } from './water-glsl';
+import { seaUniforms } from './underwater';
+import type { Water } from './water';
 
 /** 블록 바로 아래의 넓고 흐린 그림자를 코드로 그린다. */
 function softShadowTexture(): THREE.Texture {
@@ -17,7 +20,36 @@ function softShadowTexture(): THREE.Texture {
   return tex;
 }
 
-export function createBackdrop(): THREE.Group {
+/** 물을 통과한 빛: 블록 그림자 끝에 물 색으로 옅게 물든 띠가 생긴다. */
+function waterShadowMaterial(water: Water): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...seaUniforms, uTint: { value: water.color }, uSun: { value: water.sunDirection } },
+    vertexShader: 'varying vec3 vPos; void main() { vPos = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.0); }',
+    fragmentShader: /* glsl */ `
+      uniform vec3 uTint, uSun;
+      uniform float uTime;
+      varying vec3 vPos;
+      ${CAUSTICS}
+      // 태양 쪽으로 거슬러 올라갔을 때 높이 y에서 블록 안쪽인 정도
+      float inside(float y) {
+        vec2 p = abs(vPos.xz + uSun.xz / uSun.y * (y - vPos.y));
+        vec2 e = smoothstep(${(BLOCK.size / 2 + 0.2).toFixed(2)}, ${(BLOCK.size / 2 - 0.12).toFixed(2)}, p);
+        return e.x * e.y;
+      }
+      void main() {
+        float water = max(max(inside(0.0), inside(-0.4)), inside(-0.8));
+        float solid = max(max(inside(-1.2), inside(-2.2)), inside(${BLOCK.bottom.toFixed(1)}));
+        float a = water * (1.0 - solid);
+        vec3 c = mix(uTint, vec3(1.0), 0.35) + caustics(vPos.xz, uTime) * 0.35;
+        gl_FragColor = vec4(c, a * 0.3);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+export function createBackdrop(water: Water): THREE.Group {
   const group = new THREE.Group();
   // 태양이 드리우는 방향성 그림자
   const catcher = new THREE.Mesh(
@@ -33,6 +65,11 @@ export function createBackdrop(): THREE.Group {
   );
   contact.position.y = BLOCK.floor + 0.01;
 
-  group.add(catcher, contact);
+  const tinted = new THREE.Mesh(
+    new THREE.PlaneGeometry(BLOCK.size * 2.2, BLOCK.size * 2.2).rotateX(-Math.PI / 2), waterShadowMaterial(water),
+  );
+  tinted.position.y = BLOCK.floor + 0.02;
+
+  group.add(catcher, contact, tinted);
   return group;
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BLOCK } from '../config';
 import { fbm } from './noise';
+import { applyUnderwater } from './underwater';
 
 /** 섬 중심(뒤쪽 모서리). 앞쪽은 수상 오두막이 들어갈 얕은 석호다. */
 export const ISLAND = { x: -2.1, z: -2.2, shore: 2.3, radius: 4.1 };
@@ -45,7 +46,7 @@ export function createTerrain(): THREE.Mesh {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  const mesh = new THREE.Mesh(geo, applyUnderwater(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })));
   mesh.receiveShadow = true;
   mesh.castShadow = true;
   return mesh;

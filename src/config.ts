@@ -7,3 +7,11 @@ export const BLOCK = {
 } as const;
 
 export const BACKDROP = 0xeae6df;
+
+/** 물 색 3종. absorb: 단위 거리당 흡수, deep: 깊어질수록 수렴하는 색 (선형 RGB) */
+export const WATER_COLORS = {
+  mint: { absorb: [0.88, 0.16, 0.2], deep: [0.0, 0.56, 0.66] },
+  azure: { absorb: [1.05, 0.44, 0.28], deep: [0.0, 0.16, 0.86] },
+  olive: { absorb: [0.42, 0.14, 0.66], deep: [0.3, 0.55, 0.03] },
+} as const;
+export type WaterColor = keyof typeof WATER_COLORS;
