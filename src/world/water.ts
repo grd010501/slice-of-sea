@@ -141,9 +141,9 @@ const fragmentShader = /* glsl */ `
 
       float depth = vWorld.y - bed;
       float drift = vnoise(xz * 1.6 + uTime * 0.05) * 0.65 + vnoise(xz * 4.3 - uTime * 0.07) * 0.35;
-      float swash = 0.008 + 0.035 * drift + 0.012 * sin(uTime * 0.8 + drift * 7.0);
+      float swash = 0.008 + 0.035 * drift + 0.012 * sin(uTime * 1.15 + drift * 7.0);
       float foam = 0.8 * smoothstep(swash + 0.03, swash - 0.03, depth); // 물가를 덮는 얇은 거품
-      float ring = (depth - swash - 0.12 - 0.05 * sin(uTime * 0.45 + drift * 4.0)) / 0.03;
+      float ring = (depth - swash - 0.12 - 0.05 * sin(uTime * 0.7 + drift * 4.0)) / 0.03;
       foam += 0.22 * exp(-ring * ring) * smoothstep(0.35, 0.75, drift); // 물러나며 남긴 옅은 띠
       color = mix(color, vec3(0.93, 0.95, 0.93), clamp(foam, 0.0, 0.9));
     }

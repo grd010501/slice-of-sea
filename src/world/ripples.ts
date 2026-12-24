@@ -39,7 +39,7 @@ export class Ripples {
           vec2 s = texture2D(uState, vUv).rg;
           float avg = 0.25 * (texture2D(uState, vUv + e.xy).r + texture2D(uState, vUv - e.xy).r
                             + texture2D(uState, vUv + e.yx).r + texture2D(uState, vUv - e.yx).r);
-          s.g = (s.g + (avg - s.r) * 0.9) * 0.9945;
+          s.g = (s.g + (avg - s.r) * 1.5) * 0.992;
           s.r = (s.r + s.g) * 0.999;
           if (uDrop.w != 0.0) {
             float d = length(vUv - uDrop.xy) / uDrop.z;

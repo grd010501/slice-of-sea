@@ -7,7 +7,7 @@ const CAUSTIC_SIZE = 1024;
 const COUNT = 56; // 수면을 이루는 파도 수
 const CHOP = 14; // 마루를 뾰족하게 만드는 긴 파도 수
 const FOCUS = 18; // 바닥에 빛을 모으는 중간 길이 파도 수
-const GRAVITY = 0.9; // 미니어처 크기에 맞춘 중력. 긴 파도일수록 빠르다
+const GRAVITY = 2.6; // 클수록 물이 가볍고 경쾌하게 찰랑인다
 
 interface Wave { kx: number; kz: number; k: number; omega: number; phase: number; weight: number }
 
@@ -35,7 +35,8 @@ function spectrum(count: number, longest: number, shortest: number, seed: number
     return {
       kx: Math.cos(angle) * k, kz: Math.sin(angle) * k, k,
       omega: Math.sqrt(GRAVITY * k), phase: rnd() * Math.PI * 2,
-      weight: (1 - 0.72 * t) * (0.7 + 0.6 * rnd()),
+      // 가장 긴 너울을 눌러 묵직하게 출렁이지 않게 한다
+      weight: THREE.MathUtils.lerp(0.4, 1, Math.min(t / 0.3, 1)) * (1 - 0.72 * t) * (0.7 + 0.6 * rnd()),
     };
   });
 }
@@ -52,7 +53,7 @@ export class WaveField {
   readonly caustics: THREE.Texture;
   private field: THREE.WebGLRenderTarget;
   private light: THREE.WebGLRenderTarget;
-  private waves = spectrum(COUNT, 4.6, 0.26, 7);
+  private waves = spectrum(COUNT, 2.7, 0.26, 7);
   private focus = spectrum(FOCUS, 1.9, 0.5, 21);
   private fieldPass: THREE.ShaderMaterial;
   private lightPass: THREE.ShaderMaterial;
@@ -85,7 +86,7 @@ export class WaveField {
           vec2 q = p;
           for (int i = 0; i < ${CHOP}; i++) {
             vec4 w = uWaves[i];
-            q += w.xy / length(w.xy) * w.z * 2.2 * sin(dot(w.xy, p) + w.w);
+            q += w.xy / length(w.xy) * w.z * 1.6 * sin(dot(w.xy, p) + w.w);
           }
           vec2 slope = vec2(0.0);
           float h = 0.0;
@@ -149,7 +150,7 @@ export class WaveField {
     const steepness = THREE.MathUtils.lerp(0.035, 0.24, strength ** 1.25);
     this.fill(this.fieldPass, this.waves, time, (w) => (steepness * w.weight) / w.k, 1);
     // 빛무늬는 파도가 약해도 또렷하도록 휘는 정도를 기준으로 맞춘다
-    this.fill(this.lightPass, this.focus, time * 0.8, (w) => (0.5 * w.weight) / (w.k * w.k), 2);
+    this.fill(this.lightPass, this.focus, time * 0.6, (w) => (0.5 * w.weight) / (w.k * w.k), 2);
     for (const [pass, target] of [[this.fieldPass, this.field], [this.lightPass, this.light]] as const) {
       pass.uniforms.uRipple.value = ripple;
       this.quad.material = pass;
