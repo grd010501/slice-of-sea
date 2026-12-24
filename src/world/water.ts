@@ -34,7 +34,8 @@ const fragmentShader = /* glsl */ `
   uniform mat4 uInvViewProj, uMirrorMatrix, projectionMatrix;
   uniform vec2 uResolution;
   uniform vec3 uAbsorb, uDeep, uSun;
-  uniform float uTime;
+  uniform float uTime, uNight;
+  uniform sampler2D uRipple;
   varying vec3 vWorld, vFace;
   varying float vSurface;
   ${SAMPLE_FIELD}
@@ -68,7 +69,9 @@ const fragmentShader = /* glsl */ `
   // 스튜디오 하늘. 위쪽에 크고 부드러운 조명판이 있어 물결에 결이 비친다
   vec3 studio(vec3 r) {
     vec3 c = mix(vec3(0.66, 0.78, 0.82), vec3(0.50, 0.74, 0.92), smoothstep(0.0, 0.9, r.y));
-    return c + vec3(1.0, 0.97, 0.92) * 0.45 * smoothstep(0.55, 1.0, dot(r, normalize(vec3(-0.35, 0.9, -0.25))));
+    vec3 dark = mix(vec3(0.055, 0.075, 0.16), vec3(0.02, 0.035, 0.1), smoothstep(0.0, 0.9, r.y));
+    c = mix(c, dark, uNight);
+    return c + mix(vec3(1.0, 0.97, 0.92), vec3(0.16, 0.22, 0.4), uNight) * 0.45 * smoothstep(0.55, 1.0, dot(r, normalize(vec3(-0.35, 0.9, -0.25))));
   }
 
   // 거칠기에 따라 퍼지는 하이라이트 (GGX)
@@ -130,7 +133,9 @@ const fragmentShader = /* glsl */ `
     // 3) 깊이별 흡수: 시선 거리 + 햇빛이 내려온 깊이
     float sunPath = len < exitD - 0.01 ? clamp(-hit.y, 0.0, 3.0) * 0.6 : 0.7;
     vec3 T = exp(-uAbsorb * (len + sunPath));
-    vec3 color = behind * T + uDeep * (1.0 + 1.6 * vSurface) * (1.0 - T);
+    vec3 glow = mix(vec3(1.0), vec3(0.09, 0.13, 0.26), uNight); // 밤에는 물 스스로의 빛이 줄어든다
+    vec3 deep = uDeep * glow;
+    vec3 color = behind * T + deep * (1.0 + 1.6 * vSurface) * (1.0 - T);
 
     // 4) 물결의 명암과 해안 거품
     if (top) {
@@ -138,7 +143,7 @@ const fragmentShader = /* glsl */ `
       float lit = dot(n.xz, normalize(uSun.xz)) / 0.3;
       lit = lit / sqrt(1.0 + lit * lit); // 부드럽게 눌러 경계가 생기지 않는다
       color *= 1.0 + 0.24 * lit * body;
-      color += (uDeep * 0.5 + 0.05) * 0.3 * max(lit, 0.0) * max(lit, 0.0) * body;
+      color += (deep * 0.5 + 0.05 * glow) * 0.3 * max(lit, 0.0) * max(lit, 0.0) * body;
 
       float depth = vWorld.y - bed;
       float drift = vnoise(xz * 1.6 + uTime * 0.05) * 0.65 + vnoise(xz * 4.3 - uTime * 0.07) * 0.35;
@@ -148,7 +153,7 @@ const fragmentShader = /* glsl */ `
       foam += 0.22 * exp(-ring * ring) * smoothstep(0.35, 0.75, drift); // 물러나며 남긴 옅은 띠
       float hull = texture2D(uHeight, muv).g - 0.02 * sin(uTime * 1.6 + drift * 9.0); // 기둥과 선체 둘레
       foam += (0.25 + 0.4 * drift) * smoothstep(0.075, 0.0, hull);
-      color = mix(color, vec3(0.93, 0.95, 0.93), clamp(foam, 0.0, 0.9));
+      color = mix(color, vec3(0.93, 0.95, 0.93) * mix(vec3(1.0), vec3(0.16, 0.22, 0.4), uNight), clamp(foam, 0.0, 0.9));
     }
 
     // 5) 반사와 반짝임
@@ -170,8 +175,15 @@ const fragmentShader = /* glsl */ `
       vec3 back = normalize(vec3(normalize(rd.xz) * 0.42, 0.91).xzy);
       spec += highlight(n, normalize(back - rd), rough + 0.006) * 0.003;
     }
-    color += vec3(1.0, 0.96, 0.88) * spec / (1.0 + 0.9 * spec);
-    color += (uDeep * 0.35 + 0.16) * rim * (top ? 0.8 : 1.0); // 밝은 젤리 테두리
+    color += mix(vec3(1.0, 0.96, 0.88), vec3(0.4, 0.5, 0.8), uNight) * spec / (1.0 + 0.9 * spec);
+    color += (uDeep * 0.35 + 0.16) * mix(vec3(1.0), vec3(0.16, 0.25, 0.42), uNight) * rim * (top ? 0.8 : 1.0); // 밝은 젤리 테두리
+
+    // 밤바다: 물결이 이는 자리에서 발광 플랑크톤이 푸르게 빛난다
+    if (top && uNight > 0.0) {
+      vec2 q = texture2D(uRipple, muv).rg;
+      float stir = smoothstep(0.004, 0.16, abs(q.r) + abs(q.g) * 5.0);
+      color += vec3(0.02, 0.5, 0.75) * stir * uNight * (0.2 + 0.75 * vnoise(xz * 9.0 + uTime * 0.3));
+    }
 
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
@@ -259,6 +271,7 @@ export class Water {
       uScene: { value: this.behind.texture },
       uDepth: { value: this.behind.depthTexture },
       uHeight: { value: heightMap },
+      uRipple: { value: null as THREE.Texture | null },
       uMirror: { value: this.mirror.texture },
       uMirrorMatrix: { value: new THREE.Matrix4() },
       uInvViewProj: { value: new THREE.Matrix4() },
@@ -297,6 +310,7 @@ export class Water {
     seaUniforms.uTime.value += dt;
 
     this.ripples.update(renderer, dt);
+    this.uniforms.uRipple.value = this.ripples.texture;
     this.field.update(renderer, seaUniforms.uTime.value, seaUniforms.uWave.value, this.ripples.texture);
 
     const size = renderer.getDrawingBufferSize(this.uniforms.uResolution.value);

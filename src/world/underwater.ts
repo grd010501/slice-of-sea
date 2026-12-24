@@ -6,6 +6,7 @@ import { BLOCK, WATER_COLORS } from '../config';
 export const seaUniforms = {
   uTime: { value: 0 },
   uWave: { value: 0.45 }, // 파도 세기 0~1
+  uNight: { value: 0 }, // 0 낮, 1 밤
   uAbsorb: { value: new THREE.Vector3(...WATER_COLORS.mint.absorb) }, // 거리마다 물이 흡수하는 색
   uField: { value: null as THREE.Texture | null }, // 수면 (wavefield.ts)
   uCaustics: { value: null as THREE.Texture | null }, // 바닥 빛무늬

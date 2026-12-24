@@ -26,6 +26,7 @@ function waterShadowMaterial(water: Water): THREE.ShaderMaterial {
     vertexShader: 'varying vec3 vPos; void main() { vPos = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vPos, 1.0); }',
     fragmentShader: /* glsl */ `
       uniform vec3 uTint, uSun;
+      uniform float uNight;
       uniform sampler2D uCaustics;
       varying vec3 vPos;
       // 태양 쪽으로 거슬러 올라갔을 때 높이 y에서 블록 안쪽인 정도
@@ -39,7 +40,7 @@ function waterShadowMaterial(water: Water): THREE.ShaderMaterial {
         float solid = max(max(inside(-1.2), inside(-2.2)), inside(${BLOCK.bottom.toFixed(1)}));
         float a = water * (1.0 - solid);
         vec3 c = mix(uTint, vec3(1.0), 0.35) + (texture2D(uCaustics, vPos.xz * 0.06 + 0.5, 1.5).r - 1.0) * 0.12;
-        gl_FragColor = vec4(c, a * 0.3);
+        gl_FragColor = vec4(c, a * 0.3 * (1.0 - 0.8 * uNight));
         #include <colorspace_fragment>
       }`,
     transparent: true,
@@ -47,7 +48,7 @@ function waterShadowMaterial(water: Water): THREE.ShaderMaterial {
   });
 }
 
-export function createBackdrop(water: Water): THREE.Group {
+export function createBackdrop(water: Water) {
   const group = new THREE.Group();
   // 태양이 드리우는 방향성 그림자
   const catcher = new THREE.Mesh(
@@ -69,5 +70,12 @@ export function createBackdrop(water: Water): THREE.Group {
   tinted.position.y = BLOCK.floor + 0.02;
 
   group.add(catcher, contact, tinted);
-  return group;
+  // 밤에는 어두운 바닥에 맞춰 그림자도 더 짙고 푸르게
+  const day = new THREE.Color(0x6b5a48), night = new THREE.Color(0x04060e), dim = new THREE.Color(0.02, 0.03, 0.09), white = new THREE.Color(1, 1, 1);
+  const shade = (n: number) => {
+    catcher.material.color.lerpColors(day, night, n);
+    catcher.material.opacity = 0.2 + 0.25 * n;
+    contact.material.color.lerpColors(white, dim, Math.min(1, n * 1.6));
+  };
+  return { group, shade };
 }

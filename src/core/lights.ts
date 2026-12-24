@@ -19,5 +19,5 @@ export function createLights() {
   cam.far = 45;
 
   group.add(sky, sun);
-  return { group, sun };
+  return { group, sun, sky };
 }

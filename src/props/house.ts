@@ -237,9 +237,5 @@ export function createHouse(): THREE.Group {
   }));
   panes.castShadow = false;
   group.add(panes);
-  // 실내 등: 그늘진 방 안이 은은하게 밝다
-  const lamp = new THREE.PointLight(0xffd9a0, 0.7, 1.8, 1.6);
-  lamp.position.copy(houseToWorld(0.05, 0.55, 0.1));
-  group.add(lamp);
   return group;
 }
