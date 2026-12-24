@@ -12,6 +12,7 @@ import { seaUniforms } from '../world/underwater';
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const smooth = THREE.MathUtils.smoothstep;
 export const FIELD = 48; // 돌아다닐 수 있는 반지름
+export const SURFACE = 24; // 수면 높이. 사람은 바로 아래까지 올라간다
 
 /** 구역 [x, z, 반지름]: 산호초, 해초 숲, 모래 평원, 깊은 골짜기, 산호 정원 */
 export const ZONES = { reef: [0, 0, 15], kelp: [-30, 10, 14], sand: [21, 25, 17], deep: [24, -23, 18], garden: [-18, -28, 14] } as const;
@@ -37,7 +38,7 @@ export const ROCKS: [number, number, number, number][] = [
 export function seabedHeight(x: number, z: number): number {
   const d = Math.hypot(x, z);
   return (fbm(x * 0.16 + 4, z * 0.16 + 7) - 0.5) * 1.9 + (fbm(x * 0.5, z * 0.5) - 0.5) * 0.35
-    - 3.4 * (1 - smooth(within(x, z, 'deep'), 0.35, 1.15)) + 6 * smooth(d, FIELD, FIELD + 16) * (0.5 + noise(x * 0.12, z * 0.12));
+    - 7.5 * (1 - smooth(within(x, z, 'deep'), 0.1, 1.2)) + 6 * smooth(d, FIELD, FIELD + 16) * (0.5 + noise(x * 0.12, z * 0.12));
 }
 
 /** 헤엄치는 사람의 눈이 바닥과 바위 속으로 들어가지 않게 밀어낸다 */
@@ -50,7 +51,7 @@ export function keepClear(eye: THREE.Vector3): void {
     const k = 1 / Math.max(d, 0.05); // 둥근 겉면을 따라 미끄러진다
     eye.set(x + dx * k * w, y + dy * k * t, z + dz * k * w);
   }
-  eye.y = Math.min(9, Math.max(eye.y, seabedHeight(eye.x, eye.z) + 1.2));
+  eye.y = Math.min(SURFACE - 1.6, Math.max(eye.y, seabedHeight(eye.x, eye.z) + 0.75));
 }
 
 /** 물속 빛: 바닥에 일렁이는 빛무늬와, 밤에 스스로 은은히 빛나는 색 */
@@ -232,6 +233,44 @@ function water(): THREE.Mesh {
   return mesh;
 }
 
+/** 아래에서 올려다본 수면. 머리 위로는 하늘빛이 둥글게 비치고, 멀어질수록 물빛에 묻힌다 */
+function surface(): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(110, 110).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
+    uniforms: { uTime: seaUniforms.uTime, uNight: seaUniforms.uNight, uHorizon: { value: HORIZON } },
+    vertexShader: 'varying vec3 vAt; void main() { vec4 at = modelMatrix * vec4(position, 1.0); vAt = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }',
+    fragmentShader: /* glsl */ `
+      uniform vec3 uHorizon;
+      uniform float uTime, uNight;
+      varying vec3 vAt;
+      vec2 slope(vec2 p) { // 잔물결의 기울기
+        vec2 s = vec2(0.0);
+        for (int i = 0; i < 5; i++) {
+          float k = float(i), a = k * 2.4 + 0.6, f = 0.55 * pow(1.62, k);
+          vec2 d = vec2(cos(a), sin(a));
+          p += 0.35 * vec2(d.y, -d.x) * sin(dot(p, d) * 0.4 + k);
+          s += d * cos(dot(p, d) * f + uTime * (0.7 + 0.3 * k)) * 0.11;
+        }
+        return s;
+      }
+      void main() {
+        vec3 to = vAt - cameraPosition;
+        float far = length(to);
+        vec2 s = slope(vAt.xz) * exp(-far * 0.03);
+        float up = normalize(to / far + vec3(s.x, 0.0, s.y) * 0.55).y + dot(s, vec2(0.5, 0.35));
+        vec3 sky = mix(vec3(0.36, 0.84, 0.9), vec3(0.06, 0.16, 0.36), uNight);
+        vec3 c = mix(uHorizon * 1.05, sky, smoothstep(0.45, 0.85, up)) * (1.0 + 1.1 * dot(s, vec2(0.8, 0.6)));
+        c += vec3(0.85, 1.0, 0.95) * mix(0.42, 0.1, uNight) * pow(max(0.0, 1.0 - abs(s.x + s.y) * 4.5), 6.0) * smoothstep(0.2, 0.7, up);
+        gl_FragColor = vec4(c, exp(-far * far * 0.0016));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  mesh.renderOrder = -1;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
 /** 수면에서 비스듬히 내려오는 빛줄기 */
 function rays(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const n = 17, position: number[] = [], shape: number[] = [], seed: number[] = [], rnd = random(207);
@@ -263,7 +302,7 @@ function rays(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
         // 보는 사람을 따라 이어지도록 28.8 간격으로 되풀이한다
         vec2 near = mod(position.xz - uCenter.xz, 28.8) - 14.4;
         vFar = smoothstep(14.4, 10.0, max(abs(near.x), abs(near.y)));
-        vec3 p = vec3(near.x + uCenter.x, uCenter.y - 1.0, near.y + uCenter.z) + right * aShape.x * (1.3 - 0.5 * aShape.y) + vec3(-0.32, 1.0, 0.22) * aShape.y * 11.0;
+        vec3 p = vec3(near.x + uCenter.x, uCenter.y - 1.0, near.y + uCenter.z) + right * aShape.x * (1.3 - 0.5 * aShape.y) + vec3(-0.32, 1.0, 0.22) * aShape.y * ${(SURFACE + 1).toFixed(1)};
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
@@ -273,7 +312,7 @@ function rays(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
       void main() {
         float x = vShape.x;
         float streak = 0.55 + 0.45 * sin(x * 5.0 + vSeed * 3.0 + uTime * 0.35) * sin(x * 2.3 - uTime * 0.22 + vSeed);
-        float edge = pow(1.0 - x * x, 2.0) * smoothstep(0.0, 0.3, vShape.y) * smoothstep(1.0, 0.75, vShape.y);
+        float edge = pow(1.0 - x * x, 2.0) * smoothstep(0.0, 0.14, vShape.y) * smoothstep(1.0, 0.7, vShape.y);
         float pulse = 0.6 + 0.4 * sin(uTime * 0.5 + vSeed * 2.0);
         gl_FragColor = vec4(mix(vec3(0.75, 1.0, 0.95), vec3(0.3, 0.5, 0.9), uNight), vFar * edge * streak * pulse * mix(0.13, 0.05, uNight));
       }`,
@@ -293,15 +332,15 @@ export async function createSeabed() {
   scene.fog = fog;
   const sky = new THREE.HemisphereLight(0xc9f6f2, 0x6fa79a, 1.5);
   const sun = new THREE.DirectionalLight(0xfff3d6, 3.0);
-  sun.position.set(-7, 20, 5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.radius = 5;
-  sun.shadow.bias = -0.0012;
+  sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.07;
-  Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 45 });
-  const shafts = rays(), far = water(), ground = await sand(), stones = await rocks(), plants = await garden();
-  scene.add(sky, sun, sun.target, far, ground, stones, plants, shafts);
+  Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 66 });
+  const shafts = rays(), far = water(), top = surface(), ground = await sand(), stones = await rocks(), plants = await garden();
+  top.position.y = SURFACE;
+  scene.add(sky, sun, sun.target, far, top, ground, stones, plants, shafts);
   // 물빛에 가려 보이지 않는 먼 것은 그리지 않는다
   const chunks = [...stones.children, ...plants.children].map((o) => {
     const mesh = o as THREE.Mesh;
@@ -335,11 +374,12 @@ export async function createSeabed() {
       // 그림자, 빛줄기, 부유물이 보는 곳을 따라온다. 그림자는 칸 단위로 옮겨 떨림을 막는다
       const cell = 30 / 2048 * 8, fx = Math.round(focus.x / cell) * cell, fz = Math.round(focus.z / cell) * cell;
       sun.target.position.set(fx, 0, fz);
-      sun.position.set(fx - 7, 20, fz + 5);
-      const level = THREE.MathUtils.clamp(focus.y, 0, 7); // 위아래를 봐도 빛줄기와 부유물은 물속에 머문다
+      sun.position.set(fx - 11.9, 34, fz + 8.5); // 수면 가까이 있는 생물도 그림자를 드리우게 높이 둔다
+      const level = THREE.MathUtils.clamp(focus.y, 0, SURFACE - 7); // 위아래를 봐도 빛줄기와 부유물은 물속에 머문다
       far.position.copy(focus);
+      top.position.set(focus.x, SURFACE, focus.z);
       for (const c of chunks) {
-        const d = c.center.distanceTo(focus) - c.radius;
+        const d = Math.hypot(c.center.x - focus.x, c.center.z - focus.z) - c.radius; // 높이 올라가도 발아래 바닥이 비지 않는다
         c.mesh.visible = d < 30;
         c.mesh.castShadow = c.casts && d < 14;
       }
