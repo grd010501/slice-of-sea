@@ -1,3 +1,4 @@
+import { createStill } from './core/still';
 import * as THREE from 'three';
 import { fitCanvas, measure, stage } from './core/stage';
 import { BLOCK } from './config';
@@ -6,6 +7,7 @@ import { createDaylight } from './core/daylight';
 import { loadFont } from './core/font';
 import { createLights } from './core/lights';
 import { createRenderer } from './core/renderer';
+import { surroundings } from './core/surface';
 import { createLife } from './dive/life';
 import { createSeabed } from './dive/seabed';
 import { createCodex } from './play/codex';
@@ -35,6 +37,7 @@ await loadFont();
 const renderer = createRenderer();
 const scene = new THREE.Scene();
 const lights = createLights();
+scene.environment = surroundings(renderer, 'sky');
 const water = new Water(renderer, lights.sun);
 const backdrop = createBackdrop(water);
 const boat = createBoat(water.heightAt);
@@ -116,6 +119,7 @@ const openSea = async () => {
       if (power === 1) hurt(); // 쏘이거나 집힌 것은 목숨을 깎지 않는다
     },
   });
+  seabed.scene.environment = surroundings(renderer, 'sea');
   await newSea({ seabed, life });
   seabed.setShadow(QUALITY[settings.quality].shadow);
   seabed.setRange(QUALITY[settings.quality].range);
@@ -149,7 +153,7 @@ const save = () => { game.time = daylight.now; saveGame(game); };
 window.addEventListener('pagehide', save);
 const album = createAlbum(renderer);
 const codex = createCodex(album, game.owned, game.seen, game.dishes);
-const kitchen = createKitchen(album, game, { start: (seconds) => { sound.sizzle(seconds); save(); }, done: (first) => sound.dish(first) });
+const kitchen = createKitchen(renderer, album, game, sound, save);
 const reading = () => codex.open || kitchen.open;
 const openCodex = () => { if (kitchen.open) kitchen.toggle(false); if (kitchen.open) return; panel.toggle(false); game.fresh = false; codex.toggle(daylight.night > 0.5); };
 
@@ -207,7 +211,7 @@ window.addEventListener('resize', () => {
 });
 
 const held = new Set<string>();
-window.addEventListener('keyup', (e) => held.delete(e.code));
+window.addEventListener('keyup', (e) => { held.delete(e.code); kitchen.key(e.code, false); });
 window.addEventListener('blur', () => held.clear());
 const push = new THREE.Vector2();
 /** WASD와 방향키 */
@@ -224,6 +228,11 @@ window.addEventListener('wheel', (e) => {
 window.addEventListener('keydown', (e) => {
   sound.wake();
   if (panel.open && /^(Arrow|Enter|Space)/.test(e.code) && panel.key(e.code)) return; // 설정판이 열려 있으면 방향키는 설정을 고른다
+  if (kitchen.cooking && e.code !== 'Escape') { // 요리하는 동안에는 스페이스와 엔터만 듣는다
+    if (!e.repeat) kitchen.key(e.code, true);
+    if (e.code === 'KeyM' && !e.repeat) mute();
+    return;
+  }
   held.add(e.code);
   if (e.repeat) return;
   if (e.code === 'KeyR') view().reset();
@@ -308,7 +317,7 @@ window.addEventListener('pointerdown', (e) => {
   downAt = e.timeStamp;
 }, true);
 for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, () => { touches = Math.max(0, touches - 1); hud.release(); });
-window.addEventListener('pointermove', (e) => { if (panel.dragging) panel.drag(e.clientX, e.clientY); }, true);
+window.addEventListener('pointermove', (e) => { if (panel.dragging) panel.drag(e.clientX, e.clientY); kitchen.drag(e.clientX, e.clientY); }, true);
 
 // 드래그가 아닌 짧은 클릭: 버튼 → 작살(수중맵) 또는 선착장 → 물결 순서로 확인한다.
 canvas.addEventListener('pointerup', (e) => {
@@ -373,6 +382,8 @@ if (lives() === 0) daylight.wake(); // 눈이 감기던 중에 껐다면 다음 
 
 const timer = new THREE.Timer();
 renderer.shadowMap.autoUpdate = false; // 장면을 두 번 그려도 그림자는 프레임당 한 번만
+const still = createStill(); // 요리하는 동안 뒤에 깔리는 섬의 그림
+window.addEventListener('resize', () => still.drop());
 renderer.setAnimationLoop((now) => {
   timer.update(now);
   measureSpeed(now);
@@ -381,6 +392,7 @@ renderer.setAnimationLoop((now) => {
   lookOn(dt);
   view().update(dt, steer());
   daylight.update(dt);
+  scene.environmentIntensity = 0.34 - 0.26 * daylight.night;
   sound.update(water.wave, daylight.night, diving);
   hud.update(dt, {
     night: daylight.night, day: daylight.day, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, lives: lives(), spots, view: view().camera,
@@ -400,12 +412,15 @@ renderer.setAnimationLoop((now) => {
     reef.camera.position.add(hit);
     renderer.render(sea.seabed.scene, reef.camera);
     reef.camera.position.sub(hit);
+  } else if (kitchen.cooking && still.held) {
+    still.draw(renderer);
   } else {
     boat.update(dt);
     fish.update(time);
     lamps.update(time, daylight.night);
     water.update(renderer, scene, island.camera, dt);
     renderer.render(scene, island.camera);
+    if (kitchen.cooking) still.take(renderer); else still.drop();
   }
   hud.render(renderer);
 });

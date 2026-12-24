@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { patch } from '../props/patch';
 import { loft } from '../props/kit';
+import { relief } from '../core/surface';
 
 export type P3 = [number, number, number];
 export type Hue = THREE.Color | number;
@@ -29,7 +30,11 @@ export function curve(points: number[][]): (s: number) => number {
 /** 부품을 모아 색과 움직임을 가진 생물 하나로 합친다 */
 export class Shape {
   private parts: THREE.BufferGeometry[] = [];
+  /** 겉의 질감. 0 지느러미, 1 비늘, 2 껍질과 살갗, 3 매끈한 살, 4 눈 */
+  skin = 2;
   constructor(private move: Move = () => [0, 0, 0, 0]) {}
+  /** 잠깐 다른 질감으로 그린다 */
+  as(skin: number, build: () => void): this { const before = this.skin; this.skin = skin; build(); this.skin = before; return this; }
 
   add(geo: THREE.BufferGeometry, paint: Paint, matrix?: THREE.Matrix4, move = this.move): this {
     const g = geo.clone();
@@ -40,6 +45,7 @@ export class Shape {
     const swing = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) swing.set(move(p.fromBufferAttribute(g.attributes.position, i)), i * 4);
     g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    g.setAttribute('aSkin', new THREE.BufferAttribute(new Float32Array(n).fill(this.skin), 1));
     g.setAttribute('aMove', new THREE.BufferAttribute(swing, 4));
     if (!g.index) g.setIndex([...Array(n).keys()]);
     this.parts.push(g);
@@ -67,14 +73,14 @@ export class Shape {
   fin(base: (u: number) => THREE.Vector3, tip: (u: number) => THREE.Vector3, root: Hue, edge: Hue, columns = 14, move = this.move): this {
     const rows = 4;
     const g = loft(Array.from({ length: rows + 1 }, (_, j) => Array.from({ length: columns + 1 }, (_, i) => base(i / columns).lerp(tip(i / columns), j / rows))), false);
-    return this.add(g, (_, i) => mix(root, edge, (Math.floor(i / (columns + 1)) / rows) ** 1.5).multiplyScalar(i % (columns + 1) % 2 ? 0.8 : 1.05), undefined, move);
+    return this.as(0, () => this.add(g, (_, i) => mix(root, edge, (Math.floor(i / (columns + 1)) / rows) ** 1.5).multiplyScalar(i % (columns + 1) % 2 ? 0.8 : 1.05), undefined, move));
   }
 
   eye(at: P3, r: number, iris: Hue = 0xe8c86a): this {
     const s = Math.sign(at[0]) || 1;
-    return this.ball(at, [r * 0.55, r, r], iris, 12)
-      .ball([at[0] + s * r * 0.3, at[1], at[2]], [r * 0.4, r * 0.64, r * 0.64], 0x0b0b10, 10)
-      .ball([at[0] + s * r * 0.62, at[1] + r * 0.28, at[2] + r * 0.25], [r * 0.12, r * 0.18, r * 0.18], 0xffffff, 6);
+    return this.as(4, () => this.ball(at, [r * 0.55, r, r], iris, 18)
+      .ball([at[0] + s * r * 0.3, at[1], at[2]], [r * 0.4, r * 0.64, r * 0.64], 0x0b0b10, 14)
+      .ball([at[0] + s * r * 0.62, at[1] + r * 0.28, at[2] + r * 0.25], [r * 0.12, r * 0.18, r * 0.18], 0xffffff, 6));
   }
 
   done(): THREE.BufferGeometry { return mergeGeometries(this.parts); }
@@ -82,7 +88,7 @@ export class Shape {
 
 /** aBeat = (지금 박자, 움직임 폭). 생물마다 다른 박자로 aMove를 따라 움직이는 재질 */
 export function creatureMaterial(options: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
-  return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: THREE.DoubleSide, ...options }), 'creature', (shader) => {
+  return patch(relief(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.08, side: THREE.DoubleSide, ...options }), 'creature'), 'creature', (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aMove;\nattribute vec2 aBeat;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += aMove.xyz * aBeat.y * sin(aBeat.x + aMove.w);');

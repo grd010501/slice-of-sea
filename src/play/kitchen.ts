@@ -1,25 +1,27 @@
 import * as THREE from 'three';
 import { stage } from '../core/stage';
 import { SPECIES } from '../dive/species';
-import { MENUS, canCook } from './menus';
+import { createCooking } from './cooking';
+import { type Menu, MENUS, canCook } from './menus';
 import type { Album } from './photo';
 import { Plate } from './plate';
+import { seasoning } from './recipes';
 import { cross, framed, pager, tone, write } from './skin';
+import type { Sound } from './sound';
 
-const COOK = 1.9; // 조리하는 시간(초)
+const COOK = 1.9; // 바로 만들 때 걸리는 시간(초)
 const clamp = THREE.MathUtils.clamp;
 
 interface Store { owned: Record<string, number>; seen: Set<string>; dishes: Record<string, number> }
-interface Events { start: (seconds: number) => void; done: (first: boolean) => void }
 
 /** 주방: 잡아 온 해산물로 도감의 메뉴를 만든다 */
-export function createKitchen(album: Album, store: Store, on: Events) {
+export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store: Store, sound: Sound, save: () => void) {
   const plate = new Plate(100, 100), pan = new Plate(200, 200); // pan: 조리하는 모습만 따로 그려 가볍게 움직인다
   plate.mesh.visible = pan.mesh.visible = false;
   plate.mesh.renderOrder = 5;
   pan.mesh.renderOrder = 6;
   let open = false, page = 0, pages = 1, chosen = 0, dark = false, all = false, list: number[] = [];
-  let cooking = -1, first = false; // cooking: 조리를 시작한 뒤 흐른 시간
+  let cooking = -1; // cooking: 조리를 시작한 뒤 흐른 시간
   let zones: { x: number; y: number; w: number; h: number; act: () => void }[] = [];
 
   const known = (i: number) => store.seen.has(MENUS[i].main.id);
@@ -32,17 +34,26 @@ export function createKitchen(album: Album, store: Store, on: Events) {
     list = all ? [...now, ...MENUS.map((_, i) => i).filter((i) => known(i) && !now.includes(i)), ...MENUS.map((_, i) => i).filter((i) => !known(i) && !now.includes(i))] : now;
     if (list.length && !list.includes(chosen)) chosen = list[0];
   };
-  const cook = () => {
+  /** 재료를 쓰고 접시 수를 바로 적는다 */
+  const put = (m: Menu, plates: number) => {
+    for (const { s, n } of m.needs) store.owned[s.id] -= n;
+    store.dishes[m.name] = (store.dishes[m.name] ?? 0) + plates;
+    save();
+  };
+  /** 한 번 만들어 본 요리는 과정을 건너뛸 수 있다 */
+  const quick = () => {
     const m = MENUS[chosen];
     if (cooking >= 0 || !canCook(m, store.owned)) return;
-    for (const { s, n } of m.needs) store.owned[s.id] -= n;
-    first = !store.dishes[m.name];
-    store.dishes[m.name] = (store.dishes[m.name] ?? 0) + m.makes; // 도중에 꺼도 잃지 않게 바로 적는다
+    put(m, m.makes);
     cooking = 0;
-    on.start(COOK);
+    sound.sizzle(COOK);
   };
+  // 재료는 다 만들었을 때 줄어든다. 도중에 그만두면 그대로 남는다
+  const session = createCooking(renderer, album, sound, (m, perfect) => put(m, m.makes + (perfect ? 1 : 0)));
+  let swallow = false; // 과정에서 누른 손가락을 떼는 것이 목록을 누르지 않게 한다
 
   const draw = () => {
+    if (session.active) return plate.draw((c) => session.paint(c, plate.w, plate.h, { x: plate.mesh.position.x, y: stage.h - plate.mesh.position.y }));
     const W = plate.w, H = plate.h, wide = W > 640, tall = wide && H > 520;
     const look = tone(dark), { ink, soft, card, accent } = look;
     const side = wide ? (tall ? 316 : 290) : W - 40, below = wide ? 0 : 250;
@@ -51,7 +62,6 @@ export function createKitchen(album: Album, store: Store, on: Events) {
     pages = Math.max(1, Math.ceil(list.length / per));
     page = Math.min(page, pages - 1);
     const shown = list.slice(page * per, page * per + per);
-    album.prepare([...shown, chosen].filter(known));
     zones = [];
     plate.draw((c) => {
       const box = (x: number, y: number, w: number, h: number, r: number, fill: string) => { c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = fill; c.fill(); };
@@ -97,30 +107,43 @@ export function createKitchen(album: Album, store: Store, on: Events) {
 
       // 고른 요리: 그림, 재료, 만들기
       const m = MENUS[chosen], seen = known(chosen), can = canCook(m, store.owned), made = store.dishes[m.name] ?? 0;
-      const dx = wide ? W - side - 20 : 20, dy = wide ? gy + 3 : H - below - 2, dh = wide ? H - gy - 23 : below - 16, art = tall ? 200 : 92;
+      const dx = wide ? W - side - 20 : 20, dy = wide ? gy + 3 : H - below - 2, dh = wide ? H - gy - 23 : below - 16, art = tall ? 164 : 84;
       box(dx, dy, side, dh, 18, card);
       const ax = tall ? dx + (side - art) / 2 : dx + 12, ay = dy + (tall ? 8 : 6);
       pan.resize(art, art);
       pan.mesh.position.set(plate.mesh.position.x - W / 2 + ax + art / 2, plate.mesh.position.y + H / 2 - ay - art / 2, 0);
       if (cooking < 0) { if (seen) album.dish(c, chosen, ax, ay, art, can || made ? 1 : 0.4); else album.creature(c, SPECIES.indexOf(m.main), ax, ay, art, false); }
       const nx = tall ? dx + side / 2 : dx + art + 24, align = tall ? 'center' : 'left', room = tall ? side - 30 : side - art - 36;
-      let y = tall ? dy + art + 34 : dy + 40;
+      let y = tall ? dy + art + 32 : dy + 38;
       fit(seen ? m.name : '???', nx, y, 22, room, ink, align);
       write(c, made ? `만들어 둔 요리 ${made}접시` : m.makes > 1 && seen ? `한 번에 ${m.makes}접시` : seen ? '아직 만들어 보지 않았어요' : '재료를 먼저 찾아야 해요', nx, (y += 25), 14, made ? accent : soft, align);
 
-      const button = tall ? 52 : 42, bottom = dy + dh - button - 12, top = tall ? y + 22 : dy + art + 10, lines = m.needs.length;
-      const pair = !tall && lines > 2, step = Math.min(tall ? 52 : 40, (bottom - top - 4) / (pair ? Math.ceil(lines / 2) : lines));
+      const button = tall ? 52 : 42, bottom = dy + dh - button - 12, top = tall ? y + 14 : dy + art + 6, lines = m.needs.length;
+      // 양념과 부재료
+      const spices = seen ? seasoning(m) : [], across = tall ? 3 : spices.length, cell = (side - 20) / Math.max(4, across), high = tall ? 74 : 50, deep = spices.length ? Math.ceil(spices.length / across) * high + (tall ? 24 : 0) : 0, sy = bottom - deep - 6;
+      if (tall && spices.length) write(c, '양념과 부재료', dx + 18, sy + 14, 14, soft);
+      spices.forEach((name, k) => {
+        const w = tall ? (side - 20) / 3 : cell, size = high - 20, x = dx + 10 + (k % across) * w + w / 2, yy = sy + (tall ? 22 : 0) + Math.floor(k / across) * high;
+        album.item(c, name, x - size / 2, yy, size);
+        fit(name, x, yy + high - 8, tall ? 13 : 11.5, w - 4, ink, 'center');
+      });
+      const pair = lines > 2 || (!tall && lines > 1), step = Math.min(tall ? 48 : 40, (sy - top - 4) / (pair ? Math.ceil(lines / 2) : lines));
       m.needs.forEach(({ s, n }, k) => {
         const have = store.owned[s.id] ?? 0, ok = have >= n, met = store.seen.has(s.id), size = Math.min(step - 2, 46), half = side / 2 - 8;
         const x = dx + 14 + (pair ? (k % 2) * half : 0), yy = top + (pair ? Math.floor(k / 2) : k) * step, end = pair ? x + half - 10 : dx + side - 20;
         album.creature(c, SPECIES.indexOf(s), x, yy, size, met);
-        fit(met ? s.name : '???', x + size + 8, yy + size / 2 + 5, tall ? 16 : 14, end - x - size - 60, ink, 'left');
+        fit(met ? s.name : '???', x + size + 8, yy + size / 2 + 5, tall ? 16 : 14, end - x - size - (pair ? 44 : 60), ink, 'left');
         write(c, `${have} / ${n}`, end, yy + size / 2 + 5, tall ? 16 : 14, ok ? accent : '#d8583c', 'right');
       });
-      const busy = cooking >= 0, live = can && !busy;
-      box(dx + 14, bottom, side - 28, button, button / 2, live ? accent : dark ? 'rgba(255,255,255,0.1)' : 'rgba(110,90,60,0.14)');
-      write(c, busy ? '만드는 중' : can ? '만들기' : '재료가 모자라요', dx + side / 2, bottom + button / 2 + 6, tall ? 18 : 16, live ? look.onAccent : soft, 'center');
-      if (live) zones.push({ x: dx + 14, y: bottom, w: side - 28, h: button, act: cook });
+      const busy = cooking >= 0, live = can && !busy, twice = live && made > 0, half = twice ? (side - 36) / 2 : side - 28;
+      box(dx + 14, bottom, half, button, button / 2, live ? accent : dark ? 'rgba(255,255,255,0.1)' : 'rgba(110,90,60,0.14)');
+      write(c, busy ? '만드는 중' : can ? '요리하기' : '재료가 모자라요', dx + 14 + half / 2, bottom + button / 2 + 6, tall ? 18 : 16, live ? look.onAccent : soft, 'center');
+      if (live) zones.push({ x: dx + 14, y: bottom, w: half, h: button, act: () => session.begin(m, dark) });
+      if (twice) {
+        box(dx + 22 + half, bottom, half, button, button / 2, dark ? 'rgba(127,208,220,0.22)' : 'rgba(31,127,140,0.16)');
+        write(c, '바로 만들기', dx + 22 + half * 1.5, bottom + button / 2 + 6, tall ? 17 : 15, accent, 'center');
+        zones.push({ x: dx + 22 + half, y: bottom, w: half, h: button, act: quick });
+      }
     });
   };
 
@@ -170,10 +193,14 @@ export function createKitchen(album: Album, store: Store, on: Events) {
     }
   });
 
+  album.ready.then(() => { if (open && !session.active) draw(); });
   return {
     meshes: [plate.mesh, pan.mesh],
     get open() { return open; },
+    /** 직접 요리하는 중 */
+    get cooking() { return session.active; },
     toggle(night: boolean): void {
+      if (session.active) { session.quit(); return draw(); } // 과정을 그만두고 목록으로
       if (cooking >= 0) return;
       open = !open;
       dark = night;
@@ -187,8 +214,23 @@ export function createKitchen(album: Album, store: Store, on: Events) {
       plate.mesh.position.set(Math.round(stage.w / 2), Math.round(stage.h / 2), 0);
       if (open) draw();
     },
+    /** 과정을 하는 동안에는 누르는 순간에 반응한다 */
+    hold(x: number, y: number): void {
+      swallow = session.active;
+      if (!swallow) return;
+      session.hold(x, y);
+      if (!session.active) draw();
+    },
+    drag(x: number, y: number): void { if (session.active) session.drag(x, y); },
+    release(): void { session.release(); },
+    key(code: string, down: boolean): boolean {
+      if (!session.active) return false;
+      const used = session.key(code, down);
+      if (!session.active) draw();
+      return used;
+    },
     press(x: number, y: number): void {
-      if (cooking >= 0) return;
+      if (cooking >= 0 || swallow) return;
       const px = x - plate.mesh.position.x + plate.w / 2, py = y - (stage.h - plate.mesh.position.y) + plate.h / 2;
       if (px < 0 || py < 0 || px > plate.w || py > plate.h) open = false; // 바깥을 누르면 닫는다
       else zones.find((z) => px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h)?.act();
@@ -196,17 +238,21 @@ export function createKitchen(album: Album, store: Store, on: Events) {
       if (open) draw();
     },
     turn(d: number): void {
-      if (cooking >= 0) return;
+      if (cooking >= 0 || session.active) return;
       page = clamp(page + d, 0, pages - 1);
       draw();
     },
     update(dt: number): void {
       pan.mesh.visible = open && cooking >= 0;
+      session.update(dt);
+      if (session.active && session.dirty) draw();
       if (cooking < 0) return;
       const before = cooking;
       cooking += dt;
-      if (before < COOK && cooking >= COOK) on.done(first);
+      if (before < COOK && cooking >= COOK) sound.dish(false);
       if (cooking > COOK + 0.8) { cooking = -1; pan.mesh.visible = false; if (open) draw(); } else animate(cooking);
     },
+    /** 3D 조리대는 판 위에 따로 그린다 */
+    render(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void { if (open) session.render(renderer, camera); },
   };
 }

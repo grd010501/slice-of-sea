@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { relief } from '../core/surface';
 import { Glow } from '../props/glow';
 import { patch } from '../props/patch';
 import { random } from '../world/noise';
@@ -50,14 +51,7 @@ export function seabedLight<T extends THREE.MeshStandardMaterial>(material: T, g
 }
 
 function sand(): THREE.MeshStandardMaterial {
-  return patch(seabedLight(new THREE.MeshStandardMaterial({ color: 0xe2c795, roughness: 0.95 }), 0.04), 'sand', (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-      // 물살이 만든 모래결
-      float bend = sin(vBed.x * 0.7) * 1.1 + sin(vBed.z * 0.9 + 1.0) * 0.9;
-      float crest = sin(vBed.z * 7.0 + vBed.x * 2.4 + bend * 2.0);
-      float soft = 1.0 - smoothstep(0.15, 0.7, fwidth(vBed.z * 7.0));
-      diffuseColor.rgb *= 1.0 + 0.075 * crest * soft;`);
-  });
+  return seabedLight(relief(new THREE.MeshStandardMaterial({ color: 0xe2c795, roughness: 0.92 }), 'sand', true), 0.04);
 }
 
 /** 물빛에 잠긴 먼 언덕. 불러온 바닥의 끝을 가리고, 나아가는 만큼 모습이 바뀐다 */
@@ -236,7 +230,8 @@ export async function createSeabed() {
     update(time: number, night: number, dusk: number, camera: THREE.PerspectiveCamera, focus: THREE.Vector3): void {
       HORIZON.lerpColors(DAY, p2.setHex(0x7a8a98), dusk * 0.55).lerp(NIGHT, night);
       fog.color.copy(HORIZON);
-      sky.intensity = THREE.MathUtils.lerp(1.25, 0.7, night);
+      sky.intensity = THREE.MathUtils.lerp(0.95, 0.55, night);
+      scene.environmentIntensity = THREE.MathUtils.lerp(0.5, 0.16, night);
       sky.color.setHex(0xc9f6f2).lerp(p2.setHex(0x5b86d8), night);
       sun.intensity = THREE.MathUtils.lerp(2.6, 0.7, night);
       sun.color.setHex(0xfff3d6).lerp(p2.setHex(0xff9a58), dusk * 0.8).lerp(p2.setHex(0x9db8ff), night);

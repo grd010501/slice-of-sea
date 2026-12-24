@@ -182,7 +182,9 @@ export function squid(): THREE.BufferGeometry {
 export function jellyfish(cap: Hue, rim: Hue, arms: Hue, ruffled: boolean): THREE.BufferGeometry {
   const pulse: Move = (p) => { const w = step(0.95 - p.y, 0, 0.35); return [p.x * 0.17 * w, 0.02, p.z * 0.17 * w, 0]; };
   const drift: Move = (p) => { const d = Math.max(0.68 - p.y, 0); return [0.09 * d, 0, 0.07 * d, p.y * 7 + p.x * 4]; };
-  const g = new Shape(pulse), line = [[0.01, 0.95], [0.13, 0.93], [0.24, 0.86], [0.3, 0.76], [0.31, 0.68], [0.27, 0.655], [0.24, 0.72], [0.14, 0.8], [0.01, 0.83]].map(([r, y]) => new THREE.Vector2(r, y));
+  const g = new Shape(pulse);
+  g.skin = 3;
+  const line = [[0.01, 0.95], [0.13, 0.93], [0.24, 0.86], [0.3, 0.76], [0.31, 0.68], [0.27, 0.655], [0.24, 0.72], [0.14, 0.8], [0.01, 0.83]].map(([r, y]) => new THREE.Vector2(r, y));
   const smooth = new THREE.SplineCurve(line).getPoints(34);
   g.add(new THREE.LatheGeometry(smooth, 48), (p) => { const a = Math.atan2(p.z, p.x); return noise(p.x * 34, p.z * 34) > 0.76 ? mix(cap, 0xffffff, 0.6) : mix(cap, rim, step(0.9 - p.y, 0, 0.22)).multiplyScalar(0.9 + 0.14 * Math.cos(a * 16)); });
   for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU, c = Math.cos(a) * 0.28, s = Math.sin(a) * 0.28; g.limb([[c, 0.67, s], [c * 1.08, 0.42, s * 0.95], [c * 0.85, 0.16, s * 1.05], [c, -0.12 - 0.1 * (i % 3), s]], [0.007, 0.006, 0.004, 0.001], mix(rim, 0xffffff, 0.3), 4, 14, drift); }

@@ -1,9 +1,13 @@
 import * as THREE from 'three';
+import { surroundings } from '../core/surface';
 import { SPECIES, TOTAL, shapesOf } from '../dive/species';
-import { dish } from './dishes';
+import sheetUrl from '../assets/dishes.webp';
+import { DISH_NAMES } from './dishnames';
 import { MENUS } from './menus';
+import { jar } from './pantry';
+import { PANTRY } from './recipes';
 
-const CELL = 192, ACROSS = 8;
+const CELL = 192, ACROSS = 8, TILE = 256;
 const FLAT = new Set(['stingray', 'manta', 'turtle']);
 
 /** 실제 모델을 찍어 판에 붙일 그림을 만든다. pose는 i번째 모델과 보는 쪽을 돌려준다 */
@@ -13,7 +17,9 @@ function shoot(renderer: THREE.WebGLRenderer, count: number, pose: (i: number) =
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera();
   const key = new THREE.DirectionalLight(0xffffff, 2.3);
   key.position.set(-4, 6, 3);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xd8c4b0, 2.1), key);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd8c4b0, 1.5), key);
+  scene.environment = surroundings(renderer, 'room');
+  scene.environmentIntensity = 0.5;
   const clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), p = new THREE.Vector3(), box = new THREE.Box3(), m = new THREE.Matrix4();
   renderer.setClearColor(0, 0);
   renderer.setRenderTarget(target);
@@ -81,7 +87,9 @@ type C = CanvasRenderingContext2D;
 /** 도감과 주방이 함께 쓰는 사진첩. 필요할 때 처음 한 번만 찍는다 */
 export function createAlbum(renderer: THREE.WebGLRenderer) {
   let creatures: { photo: HTMLCanvasElement; shadow: HTMLCanvasElement } | null = null;
-  const dishes = new Map<number, HTMLCanvasElement>();
+  const sheet = new Image(), names = Object.keys(PANTRY);
+  sheet.src = sheetUrl;
+  let jars: HTMLCanvasElement | null = null;
   return {
     creature(c: C, i: number, x: number, y: number, size: number, known: boolean): void {
       if (!creatures) {
@@ -96,28 +104,25 @@ export function createAlbum(renderer: THREE.WebGLRenderer) {
       }
       c.drawImage(known ? creatures.photo : creatures.shadow, (i % ACROSS) * CELL, Math.floor(i / ACROSS) * CELL, CELL, CELL, x, y, size, size);
     },
-    /** 지금 펼친 쪽의 음식을 한꺼번에 찍어 둔다 */
-    prepare(list: number[]): void {
-      const fresh = list.filter((i) => !dishes.has(i));
-      if (!fresh.length) return;
-      const models = fresh.map((i) => dish(MENUS[i]));
-      const sheet = shoot(renderer, fresh.length, (k) => ({ model: models[k], from: [-3, 5.5, 4.5] }));
-      const shared = new Set(SPECIES.flatMap((s) => shapesOf(s)));
-      for (const model of models) model.traverse((o) => { if (o instanceof THREE.Mesh && !shared.has(o.geometry)) o.geometry.dispose(); });
-      fresh.forEach((i, k) => {
-        const one = document.createElement('canvas');
-        one.width = one.height = CELL;
-        one.getContext('2d')!.drawImage(sheet, -(k % ACROSS) * CELL, -Math.floor(k / ACROSS) * CELL);
-        dishes.set(i, one);
-      });
+    /** 양념과 부재료 */
+    item(c: C, name: string, x: number, y: number, size: number): void {
+      jars ??= shoot(renderer, names.length, (k) => ({ model: jar(names[k]), from: [-2.2, 2.6, 6] }));
+      const i = names.indexOf(name);
+      c.drawImage(jars, (i % ACROSS) * CELL, Math.floor(i / ACROSS) * CELL, CELL, CELL, x, y, size, size);
     },
+    /** 메뉴 사진. 이름으로 찾는다 */
     dish(c: C, i: number, x: number, y: number, size: number, alpha = 1): void {
-      this.prepare([i]);
+      if (!sheet.complete || !sheet.naturalWidth) return;
+      const k = DISH_NAMES.indexOf(MENUS[i].name);
+      if (k < 0) return;
       c.save();
       c.globalAlpha *= alpha;
-      c.drawImage(dishes.get(i)!, x, y, size, size);
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(sheet, (k % 12) * TILE, Math.floor(k / 12) * TILE, TILE, TILE, x, y, size, size);
       c.restore();
     },
+    /** 메뉴 사진이 다 읽혔을 때 */
+    ready: sheet.decode().catch(() => undefined),
   };
 }
 export type Album = ReturnType<typeof createAlbum>;

@@ -1,0 +1,532 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { relief, surroundings } from '../core/surface';
+import { type Bite, type Dress, bite, isFish, isKept, pieces, scatter, scores, shape, steak, tiles as segments, whole } from '../food/cast';
+import { ball, bread } from '../food/bits';
+import { type Heap, noodles, rice } from '../food/grain';
+import { liquid as makeLiquid } from '../food/liquid';
+import { foodClock } from '../food/material';
+import { meatOf } from '../food/meat';
+import { nigiri } from '../food/nigiri';
+import { brothOf, kebab, noodleOf, plate, riceTint, sauceOf } from '../food/plating';
+import { type Batch, GARNISH, batch, bitBite, hasBit, rest } from '../food/stand';
+import { Kit, place } from '../props/kit';
+import type { Menu } from './menus';
+import { jar } from './pantry';
+import { PANTRY, type Step, type Vessel, seasoning } from './recipes';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const { clamp, lerp } = THREE.MathUtils;
+const paint = (extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide, ...extra });
+/** 모서리를 둥글린 상자 */
+const slab = (kit: Kit, w: number, h: number, d: number, at: [number, number, number], color: number, jitter = 0, round = 0.03, rot: [number, number, number] = [0, 0, 0]) => kit.add(new RoundedBoxGeometry(w, h, d, 3, Math.min(round, h / 2.01, d / 2.01)), color, place(at, rot), jitter);
+/** 그릇 안쪽 바닥의 높이와 반지름 */
+const FLOOR: Record<Vessel, [number, number]> = { board: [0.12, 1.1], bowl: [0.16, 0.74], pan: [0.505, 0.86], pot: [0.72, 0.8], grill: [0.625, 0.92], steamer: [0.915, 0.8], tray: [0.505, 0.86], fryer: [0.72, 0.8] };
+/** 국물이 차는 높이와 넓이 */
+const BRIM: Partial<Record<Vessel, [number, number]>> = { pot: [1.02, 0.915], fryer: [1.0, 0.915], pan: [0.56, 0.985], bowl: [0.4, 0.9], tray: [0.58, 0.97] };
+const HOT = /pan|pot|fryer|steamer|tray|grill/;
+
+interface Drop { p: THREE.Vector3; v: THREE.Vector3; size: number; color: THREE.Color; stay: boolean; landed: number; gold?: boolean; spin: number }
+/** 자리를 옮겨 다니는 조각. from에서 to로 포물선을 그리며 간다 */
+interface Part { mesh: THREE.Object3D; from: Pose; to: Pose; t: number; hop: number; float: number; seed: number }
+interface Pose { p: THREE.Vector3; q: THREE.Quaternion; s: number }
+
+/** 3D 조리대: 도마, 그릇, 불, 재료와 양념. 진행은 cooking.ts가 정하고 여기서는 모습만 만든다 */
+export function createCooktop(renderer: THREE.WebGLRenderer) {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(27, 1, 0.5, 30);
+  const sun = new THREE.DirectionalLight(0xffecd2, 2.35), sky = new THREE.HemisphereLight(0xffffff, 0xd8c0a4, 0.52), fire = new THREE.PointLight(0xff8a30, 0, 5, 1.6);
+  sun.position.set(-3, 6, 3.4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -3.4, right: 3.4, top: 3, bottom: -3, near: 1, far: 14 });
+  sun.shadow.normalBias = 0.02;
+  sun.shadow.radius = 4;
+  fire.position.set(0, 0.5, 1.25);
+  scene.add(sun, sky, fire);
+  scene.environment = surroundings(renderer, 'room');
+  scene.environmentIntensity = 0.62;
+
+  // ── 조리대와 그릇
+  const wood = relief(paint({ roughness: 0.62 }), 'wood'), stone = paint({ roughness: 0.3 });
+  const glazed = relief(new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.16 }), 'glaze');
+  const iron = paint({ roughness: 0.4, metalness: 0.55 }), steel = paint({ roughness: 0.2, metalness: 0.95 }), enamel = new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08 });
+  const counter = new Kit(801);
+  for (let i = 0; i < 9; i++) slab(counter, 11, 0.16, 0.515, [0, -0.08, -1.5 + i * 0.52], 0xc98f58, 0.09, 0.02);
+  scene.add(counter.mesh(wood));
+  // 뒷벽의 타일과 선반. 자주 쓰는 양념을 올려 둔다
+  const tiles = new Kit(803);
+  tiles.box(12, 4, 0.05, [0, 1.8, -1.86], 0xcfc8ba);
+  for (let y = 0; y < 5; y++) for (let x = -7; x <= 7; x++) slab(tiles, 0.62, 0.34, 0.06, [x * 0.64 + (y % 2) * 0.32, 0.2 + y * 0.36, -1.82], [0xe9f1ee, 0xdfebe8, 0xeef3ec][(x * 7 + y * 5 + 77) % 3], 0.03, 0.022);
+  scene.add(tiles.mesh(enamel));
+  const ledge = new Kit(804);
+  slab(ledge, 7.4, 0.09, 0.42, [0, 1.0, -1.6], 0xb67f4c, 0, 0.02);
+  scene.add(ledge.mesh(wood));
+  ['간장', '올리브유', '소금', '후추', '고춧가루', '참깨', '마늘', '허브'].forEach((name, i) => { const j = jar(name); j.position.set(-2.62 + i * 0.75, 1.045, -1.6); j.scale.setScalar(0.52); j.rotation.y = i * 1.3; scene.add(j); });
+  const lathe = (kit: Kit, profile: number[][], color: THREE.ColorRepresentation) => kit.add(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 48), color);
+  const make = (material: THREE.Material, build: (kit: Kit) => void) => { const kit = new Kit(810), group = new THREE.Group(); build(kit); group.add(kit.mesh(material)); group.visible = false; scene.add(group); return group; };
+  const stove = make(iron, (k) => { slab(k, 2.3, 0.26, 1.9, [0, 0.13, 0], 0x4a5358, 0, 0.06); slab(k, 2.2, 0.03, 1.8, [0, 0.268, 0], 0x23282b, 0, 0.012); for (const a of [0, 1.05, 2.1]) slab(k, 1.7, 0.06, 0.08, [0, 0.43, 0], 0x1f2427, 0, 0.02, [0, a, 0]); lathe(k, [[0.3, 0.27], [0.42, 0.27], [0.42, 0.34], [0.3, 0.34]], 0x23282b); k.add(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 16), 0xd8583c, place([0.8, 0.12, 0.98], [Math.PI / 2, 0, 0])); });
+  const vessels: Record<Vessel, THREE.Group> = {
+    board: make(wood, (k) => { slab(k, 3, 0.12, 1.7, [0, 0.06, 0], 0xe9c08a, 0, 0.045); for (const z of [-0.72, 0.72]) k.box(2.66, 0.004, 0.035, [0, 0.12, z], 0xa8743e); for (const x of [-1.33, 1.33]) k.box(0.035, 0.004, 1.47, [x, 0.12, 0], 0xa8743e); }),
+    bowl: make(glazed, (k) => lathe(k, [[0, 0.06], [0.46, 0.08], [0.92, 0.42], [1.02, 0.72], [1.07, 0.72], [0.98, 0.36], [0.5, 0], [0, 0]], 0xf2ede2)),
+    pan: make(iron, (k) => { lathe(k, [[0, 0.5], [0.94, 0.5], [1.12, 0.78], [1.16, 0.78], [0.98, 0.46], [0, 0.46]], 0x3a4146); k.rod([1.08, 0.72, 0.1], [2.25, 0.92, 0.5], 0.075, 0.09, 0x7a4a30, 0, 14); }),
+    pot: make(enamel, (k) => { lathe(k, [[0, 0.5], [0.86, 0.5], [0.92, 0.58], [0.92, 1.24], [0.97, 1.26], [0.98, 1.22], [0.97, 0.52], [0.9, 0.46], [0, 0.46]], 0x2f6478); for (const x of [-1, 1]) k.add(new THREE.TorusGeometry(0.15, 0.045, 8, 18), 0x24505f, place([x * 1.05, 1.02, 0], [Math.PI / 2, 0, 0])); }),
+    fryer: make(iron, (k) => { lathe(k, [[0, 0.5], [0.86, 0.5], [0.92, 0.58], [0.92, 1.24], [0.97, 1.26], [0.98, 1.22], [0.97, 0.52], [0.9, 0.46], [0, 0.46]], 0x4a545a); k.rod([0.95, 1.16, 0], [2, 1.3, 0.3], 0.06, 0.07, 0x2b3034, 0, 12); }),
+    grill: make(iron, (k) => { k.box(2.7, 0.3, 1.7, [0, 0.2, 0], 0x33393d).box(2.5, 0.05, 1.5, [0, 0.36, 0], 0x1d2023); for (let i = 0; i < 46; i++) k.add(new THREE.IcosahedronGeometry(0.1, 0), i % 3 ? 0x2a2624 : 0xf0642a, place([(k.rnd() - 0.5) * 2.3, 0.38, (k.rnd() - 0.5) * 1.3], [i, i * 2, 0])); for (let i = 0; i < 15; i++) k.rod([-1.26 + i * 0.18, 0.6, -0.84], [-1.26 + i * 0.18, 0.6, 0.84], 0.018, 0.018, 0x9aa4a8, 0, 6); for (const z of [-0.84, 0.84]) k.rod([-1.34, 0.6, z], [1.34, 0.6, z], 0.03, 0.03, 0x7a8488, 0, 8); }),
+    steamer: make(wood, (k) => { lathe(k, [[0, 0.46], [0.9, 0.46], [0.9, 0.7], [0, 0.7]], 0x7c878c); lathe(k, [[0, 0.88], [0.94, 0.88], [0.94, 1.16], [1.02, 1.16], [1.02, 0.7], [0, 0.7]], 0xd8ac68); for (const y of [0.78, 1.08]) lathe(k, [[1.03, y], [1.045, y + 0.02], [1.03, y + 0.04]], 0xa87a40); for (let i = 0; i < 13; i++) k.box(0.05, 0.02, 1.8 * Math.cos(((i - 6) / 7) * 1.4), [(i - 6) * 0.14, 0.9, 0], 0xb88a4c); }),
+    tray: make(enamel, (k) => lathe(k, [[0, 0.5], [0.94, 0.5], [1.06, 0.84], [1.13, 0.84], [1.02, 0.44], [0, 0.44]], 0xd0603f)),
+  };
+  const flames: THREE.Mesh[] = [];
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 8) * Math.PI * 2, inner = i > 7;
+    const f = new THREE.Mesh(new THREE.ConeGeometry(inner ? 0.05 : 0.085, 0.22, 10).translate(0, 0.11, 0), new THREE.MeshBasicMaterial({ color: inner ? 0xffe27a : 0x4aa8f0, transparent: true, opacity: 0.85 }));
+    f.position.set(Math.cos(a) * (inner ? 0.44 : 0.48), 0.29, Math.sin(a) * (inner ? 0.44 : 0.48));
+    f.rotation.set(0.5 * Math.sin(a), 0, -0.5 * Math.cos(a));
+    f.visible = false;
+    flames.push(f);
+    scene.add(f);
+  }
+  const soup = makeLiquid(scene.environment);
+  scene.add(soup.mesh);
+  // 병에서 흘러내리는 줄기
+  const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1, 1, 14, 8, true).translate(0, -0.5, 0), new THREE.MeshPhysicalMaterial({ roughness: 0.06, clearcoat: 1, transparent: true, opacity: 0.88, envMap: scene.environment, side: THREE.DoubleSide }));
+  stream.visible = false;
+  scene.add(stream);
+  const cloudy = document.createElement('canvas'); // 김 한 덩이의 부드러운 그림
+  cloudy.width = cloudy.height = 64;
+  { const c = cloudy.getContext('2d')!, g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }
+  const steam = Array.from({ length: 12 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cloudy), transparent: true, depthWrite: false, opacity: 0 })); scene.add(s); return s; });
+
+  // ── 도구
+  const tool = (material: THREE.Material, build: (k: Kit) => void) => { const kit = new Kit(820); build(kit); const m = kit.mesh(material); m.visible = false; scene.add(m); return m; };
+  const knife = tool(steel, (k) => { // 날이 아래(-y), 손잡이가 +z
+    const blade = new THREE.Shape([[-0.5, 0], [0.42, 0], [0.42, 0.26], [-0.3, 0.26], [-0.46, 0.14]].map(([x, y]) => new THREE.Vector2(x, y)));
+    k.add(new THREE.ExtrudeGeometry(blade, { depth: 0.022, bevelEnabled: false }), 0xdfe8ec, place([0, 0, 0], [0, -Math.PI / 2, 0], 1.25));
+    slab(k, 0.09, 0.15, 0.62, [0, 0.24, 0.82], 0x3a2418, 0, 0.04); for (const z of [0.66, 0.84, 1.02]) k.add(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 12), 0xf0e8d8, place([0, 0.24, z], [0, 0, Math.PI / 2]));
+  });
+  const ladle = tool(stone, (k) => { k.rod([0, 0.06, 0], [0.32, 1.5, 0.12], 0.032, 0.04, 0xb98a56, 0, 10); k.add(new THREE.SphereGeometry(0.17, 20, 10, 0, 6.3, 1.4, 1.75), 0xb98a56, place([0, 0.14, 0])); });
+
+  // ── 가루와 튀는 물, 반짝임
+  const MAX = 420, drops: Drop[] = [], grains = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.4 }), MAX);
+  grains.frustumCulled = false;
+  grains.castShadow = true;
+  grains.setColorAt(0, new THREE.Color());
+  scene.add(grains);
+  const spill = (d: Drop) => { if (drops.length >= MAX) { const i = drops.findIndex((o) => !o.stay || o.landed); drops.splice(Math.max(0, i), 1); } drops.push(d); };
+
+  // ── 재료. main은 주재료, side는 부재료
+  const food = new THREE.Group(), extras = new THREE.Group(), shapes = new THREE.Group(), bed = new THREE.Group(), table = new THREE.Group();
+  scene.add(food, extras, shapes, bed, table);
+  let menu: Menu, on: Vessel = 'board', main: Batch = batch(), side: Batch = batch(), doughs: Batch = batch();
+  let parts: Part[] = [], garnish: (Part & { name: string; melt: boolean })[] = [], spots: { x: number; z: number; r: number }[] = [], heaps: { heap: Heap; t: number }[] = [], temporary: THREE.BufferGeometry[] = [], placed: { dispose: () => void } | null = null;
+  let stage: 'whole' | 'tiles' | 'loose' = 'whole', heat = 0, cooked = 0, cookAt = 0, brown = 0, turn = 0, spin = 0, flip = 0, chop = 9, chopAt = 0, shake = 0, time = 0, cuts = 0, total = 0, scoring = false, served = 0, zoom = 0, look = 0.4, red = false;
+  let pouring: { jar: THREE.Mesh; name: string; t: number; n: number } | null = null, creamy = 0, coat = 0, oil = 0, oily = 0, soak = 0, tint = new THREE.Color(), names: string[] = [];
+  const zero = new THREE.Quaternion();
+
+  const drop = (list: Part[], g: THREE.Group) => { for (const o of list) g.remove(o.mesh); };
+  /** 조각들을 새로 놓는다 */
+  const lay = (list: Bite[], pose: (i: number, b: Bite) => Pose, hop = 0) => {
+    drop(parts, food);
+    for (const g of temporary) if (!isKept(g)) g.dispose();
+    temporary = [];
+    main.meshes.length = 0;
+    parts = list.map((b, i) => { const mesh = main.add(b.geo, b.glass), to = pose(i, b), from = { p: to.p.clone().add(V(0, hop ? 0.9 : 0.25, 0)), q: to.q.clone(), s: to.s }; food.add(mesh); return { mesh, from, to, t: -i * 0.03, hop, float: 0, seed: i }; });
+    main.cook(cooked);
+  };
+  /** 도마나 그릇 하나에 모두 놓는 자리 */
+  const spread = (list: Bite[], v: Vessel) => {
+    const [floor, room] = FLOOR[v], wet = level(v), shrink = v === 'board' ? 1 : v === 'grill' ? 1 : 0.9;
+    const single = list.length === 1, row = !single && list.every((b) => b.long && !b.roll) && list.length <= 3;
+    const fit = single ? Math.min(1, (room * 1.02) / (list[0].r * (list[0].long ? 1.32 : 1.02))) : shrink * Math.min(room / (list[0].r * 1.6), clamp(Math.sqrt((room * room * (v === 'board' ? 0.6 : 0.62)) / list.reduce((a, b) => a + b.r * b.r, 0)), 0.75, 1.55));
+    const at = scatter(list.map((b) => ({ r: b.r * fit * (b.long ? 0.82 : 0.95) })), room, list.length + menu.name.length, [], v === 'board' || v === 'grill' ? 1.18 : 1);
+    spots = [];
+    return (i: number, b: Bite): Pose => {
+      const s = b.s * fit * (single && v === 'board' ? 1.18 : 1), o = single ? { x: 0, z: 0, turn: v === 'board' ? 0.06 : 0.3, tier: 0 } : row ? { x: 0.05 * (i - 1), z: (i - (list.length - 1) / 2) * room * 0.52, turn: 0.22 - 0.12 * i, tier: 0 } : at[i];
+      const r = rest({ ...b, s }, o.turn, single || row ? 0 : 0.16 * Math.sin(i * 2.7)), sunk = wet > 0 ? Math.max(floor, wet - r.h * (0.52 + 0.16 * Math.sin(i * 1.9))) : floor + o.tier * 0.09 + (v === 'bowl' ? 0.1 + 0.2 * Math.hypot(o.x, o.z) : 0);
+      spots.push({ x: o.x, z: o.z, r: b.r * fit * (b.long ? 0.55 : 0.8) });
+      return { p: V(o.x, sunk + r.lift + bedTop(o.x, o.z), o.z), q: r.q, s };
+    };
+  };
+  const bedTop = (x: number, z: number) => (heaps.length && bed.visible ? 0.1 * Math.sqrt(Math.max(0, 1 - x * x - z * z)) + (on === 'bowl' ? 0.16 : 0.05) : 0);
+  /** 이 그릇에 차 있는 국물의 높이. 없으면 0 */
+  const level = (v: Vessel): number => (v === 'pot' ? BRIM.pot![0] : v === 'fryer' ? 0.62 + 0.38 * Math.min(1, oil) : 0);
+  /** 손질을 마친 뒤 담기는 모습 */
+  const dressOf = (): Bite[] => {
+    const { style, name, main: s } = menu, is = (re: RegExp) => re.test(name), more = menu.needs.slice(1).flatMap(({ s: o }) => (['clam', 'mussel'].includes(o.id) ? whole(o).slice(0, 4) : pieces(o, 'soup').slice(0, 3)));
+    if (is(/볶음$/)) { const list = pieces(s, 'topping'); return list.concat(list); }
+    if (is(/갈치 구이/)) return pieces(s, 'soup').slice(0, 6);
+    if (style === 'whole' || is(/게장|해마주/)) return whole(s);
+    if (style === 'steak' && !is(/훈제/)) return steak(s);
+    if (style === 'fried') return isFish(s) || s.id === 'manta' ? (isFish(s) && s.size <= 1.9 ? whole(s).map((b) => ({ ...b, s: b.s * 0.86, r: b.r * 0.86 })) : whole(s)) : pieces(s, 'batter').concat(more);
+    if (style === 'bun') return is(/훈제/) ? pieces(s, 'slices').slice(0, 5) : is(/토스트/) ? whole(s) : pieces(s, is(/타코/) ? 'chunks' : 'patty');
+    if (style === 'balls') return pieces(s, s.id === 'octopus' ? 'batter' : 'chunks');
+    if (style === 'feast') return pieces(s, 'chunks').slice(0, 6);
+    if (style === 'raw') return stage === 'whole' && cooked < 0.1 && /숙회|수육|갈리시아|타다키/.test(name) ? whole(s) : pieces(s, 'slices', is(/타다키/));
+    const how: Dress = style === 'soup' ? 'soup' : style === 'skewer' || style === 'salad' ? 'chunks' : 'topping';
+    return pieces(s, how).concat(style === 'soup' || style === 'rice' ? more : []);
+  };
+  const toWhole = (v: Vessel) => { stage = 'whole'; const list = menu.style === 'raw' || (v === 'board' && cooked < 0.1) ? whole(menu.main) : dressOf(); lay(list, spread(list, v), v === 'board' ? 0 : 1); };
+  const toLoose = (v: Vessel) => { stage = 'loose'; const list = dressOf(); lay(list, spread(list, v), 1); };
+  /** 썰 수 있게 토막으로 바꾼다. 처음에는 붙어 있다 */
+  const toTiles = (kind: 'slice' | 'even', n: number) => {
+    stage = 'tiles';
+    const { geos, s } = segments(menu, kind, n, cooked > 0.3), base = new THREE.Box3();
+    for (const g of geos) { g.computeBoundingBox(); base.union(g.boundingBox!); }
+    const list = geos.map((geo) => ({ geo, s, r: 0.2, h: 0.2, roll: 0 }));
+    lay(list, () => ({ p: V(-(base.max.x + base.min.x) / 2 * s, FLOOR.board[0] - base.min.y * s, -(base.max.z + base.min.z) / 2 * s), q: zero.clone(), s }));
+    temporary = geos;
+    parts.forEach((o) => { o.t = 0; o.mesh.userData.home = o.to.p.clone(); });
+  };
+
+  /** 부재료 조각을 병 자리에서 떨어뜨린다 */
+  const toss = (name: string) => {
+    const g = GARNISH[name], [floor, room] = FLOOR[on], wet = on === 'fryer' ? 0 : level(on) || (on === 'pan' && creamy ? BRIM.pan![0] : 0), list = Array.from({ length: g.n }, (_, i) => bitBite(name, i));
+    const free = g.top && !wet ? [] : [...spots, ...garnish.map((o) => ({ x: o.to.p.x, z: o.to.p.z, r: 0.07 }))], at = scatter(list, g.top && !wet && spots.length === 1 ? room * 0.45 : room * 0.95, name.charCodeAt(0) + g.n, free, on === 'board' || on === 'grill' ? 1.2 : 1);
+    list.forEach((b, i) => {
+      const mesh = side.add(b.geo), o = at[i], r = rest(b, o.turn, 0.14 * Math.sin(i * 2.2)), under = wet ? wet - b.h * 0.4 : Math.max(floor + (on === 'bowl' ? 0.1 + 0.24 * Math.hypot(o.x, o.z) : 0) + bedTop(o.x, o.z), over(o.x, o.z)) + 0.012 * i;
+      extras.add(mesh);
+      garnish.push({ mesh, name, melt: !!g.melt, from: { p: V(0.55, 1.9, 0.1), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(i, i * 2, 1)), s: b.s * 0.7 }, to: { p: V(o.x, under + r.lift, o.z), q: r.q, s: b.s }, t: -0.12 - i * 0.055, hop: 0.12, float: 0, seed: i + name.length * 3 });
+      mesh.visible = false;
+    });
+  };
+  const ray = new THREE.Raycaster();
+  /** 그 자리에 놓인 재료의 윗면 높이 */
+  const over = (x: number, z: number): number => {
+    let y = 0;
+    for (const o of parts) { const d = Math.hypot(o.to.p.x - x, o.to.p.z - z); if (d > 1) continue; o.mesh.position.copy(o.to.p); o.mesh.quaternion.copy(o.to.q); o.mesh.scale.setScalar(o.to.s); o.mesh.updateMatrixWorld(true); ray.set(V(x, 3, z).add(food.position), V(0, -1, 0)); const b = new THREE.Box3().copy((o.mesh as THREE.Mesh).geometry.boundingBox!).applyMatrix4(o.mesh.matrixWorld); if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z) continue; const hit = ray.intersectObject(o.mesh, false)[0]; if (hit) y = Math.max(y, hit.point.y); }
+    return y;
+  };
+  /** 그릇에 깔리는 밥과 면 */
+  const spreadBed = (name: string) => {
+    const [a, b, r] = noodleOf(name), wide = BRIM[on]?.[1] ?? 0.9, heap = name === '쌀' ? rice(950, (x, z) => 0.13 * Math.sqrt(Math.max(0, 1 - x * x - z * z)) + 0.02 * Math.sin(x * 7) * Math.cos(z * 6), { radius: wide * 0.97, size: 0.06, tint: riceTint(menu.name) }) : noodles(54, { color: a, done: b, r, radius: wide * 0.88, high: 0.22, seed: 4 });
+    // 초밥의 밥은 지어서 가져온다
+    heap.cook(menu.style === 'sushi' || on === 'bowl' || on === 'board' ? 1 : 0);
+    heap.mesh.userData.k = -1;
+    bed.add(heap.mesh);
+    bed.visible = true;
+    heaps.push({ heap, t: 0 });
+    // 이미 들어 있던 재료는 밥 위로 올라온다
+    for (const o of parts) { o.from = { p: o.mesh.position.clone(), q: o.mesh.quaternion.clone(), s: o.to.s }; o.to.p.y += on === 'pot' ? 0.04 : bedTop(o.to.p.x, o.to.p.z); o.t = 0; o.hop = 0.1; }
+  };
+
+  /** 도마 위에 하나씩 만드는 것: 초밥, 빵과 속, 꼬치, 동그란 반죽 */
+  const form = (i: number): { mesh: THREE.Object3D; at: THREE.Vector3; turn: number } => {
+    const { style, main: s, name } = menu, group = new THREE.Group(), put = (b: Bite, y: number, turn = 0, x = 0, z = 0, to: Batch = main, tilt = 0) => { const m = to.add(b.geo, b.glass), r = rest(b, turn, tilt); m.quaternion.copy(r.q); m.scale.setScalar(b.s); m.position.set(x, y + r.lift, z); group.add(m); return m; };
+    const out = (x = 0, y = 0, z = 0, turn = 0) => ({ mesh: group, at: V(x, y, z), turn });
+    if (style === 'sushi') { const g = nigiri(meatOf(s.id), i); g.scale.setScalar(1.3); group.add(g); return out(-0.84 + i * 0.56, 0, 0, Math.PI / 2 - 0.2); }
+    if (style === 'skewer') { const k = kebab(s, names.includes('토마토') || names.includes('양파'), i, main, side); temporary.push(k.userData.geo); group.add(k); return out(-0.72 + i * 0.48, 0, 0, 0.12); }
+    if (style === 'balls') { put(bite(shape(`raw${i % 3}`, () => ball(false, i % 3)), 1.05), 0, i, 0, 0, main); return out(-0.55 + (i % 3) * 0.55, 0, i < 3 ? -0.3 : 0.3); }
+    if (style === 'feast') { const o = menu.needs[i + 1]?.s; if (o) (o.id === 'lobster' ? pieces(o, 'grill') : ['tuna'].includes(o.id) ? steak(o).map((b) => ({ ...b, s: 0.7 })) : whole(o).slice(0, 2)).forEach((b, k) => put({ ...b, s: b.s * 0.8 }, 0, i + k * 1.4, k * 0.4 - 0.1, k * 0.22)); else { const b = bitBite('채소', i); for (let k = 0; k < 3; k++) put({ ...b, s: 1.3 }, 0, k * 2, 0.12 * k, 0.1 * k, side); put(bitBite('레몬', 0), 0.05, 0.3, 0.1, 0.05, side); } return out(Math.cos(i * 1.57 + 0.8) * 0.72, 0, Math.sin(i * 1.57 + 0.8) * 0.36); }
+    // 빵: 아래, 채소, 속, 위
+    const kind = /베이글/.test(name) ? 'bagel' : /토스트/.test(name) ? 'toast' : /롤/.test(name) ? 'roll' : /타코/.test(name) ? 'taco' : 'burger', loafs = (part: Parameters<typeof bread>[0], k = 1.1, turn = 0.4) => put(bite(shape(`bread${part}`, () => bread(part)), k), 0, turn, 0, 0, doughs), open = kind !== 'bagel' && kind !== 'burger', y = kind === 'burger' ? [0, 0.17, 0.2, 0.5][i] : kind === 'bagel' ? [0, 0.13, 0.2, 0.36][i] : kind === 'roll' ? [0, 0.32, 0.4, 0.5][i] : kind === 'toast' ? [0, 0.16, 0.2, 0.32][i] : [0, 0.3, 0.32, 0.46][i];
+    if (i === 0) loafs(kind === 'bagel' ? 'bagelBottom' : kind === 'burger' ? 'bottom' : kind, open ? 1.3 : 1.1, open ? 0.15 : 0.4);
+    if (i === 1) for (let k = 0; k < (open ? 4 : 7); k++) put({ ...bitBite('채소', k), s: open ? 0.95 : 1.35 }, 0, -k * 0.9, open ? -0.45 + k * 0.3 : Math.cos(k * 0.9) * 0.48, open ? 0.02 * (k % 2) : Math.sin(k * 0.9) * 0.48, side, 0.06);
+    if (i === 2) { const list = dressOf(); if (open) list.slice(0, 5).forEach((b, k, all) => put({ ...b, s: Math.min(b.s, b.long ? 0.85 : b.s * 0.95) }, 0.02 * (k % 2), kind === 'toast' ? 1.2 + 0.1 * k : k * 1.3, -0.42 + (0.84 * k) / Math.max(1, all.length - 1), 0.03 * (k % 2))); else list.forEach((b, k) => put({ ...b, s: kind === 'burger' ? 1.95 : b.s }, 0.02 * k, 0.6 + k, kind === 'burger' ? 0 : Math.cos(k) * 0.28, kind === 'burger' ? 0 : Math.sin(k) * 0.28)); }
+    if (i === 3) { if (open) { put({ ...bitBite('허브', 0), s: 1.4 }, 0, 0.6, 0.1, 0, side); put({ ...bitBite('토마토', 0), s: 0.8 }, 0, 1, -0.3, 0.02, side); put({ ...bitBite('레몬', 1), s: 0.8 }, 0, 0.4, 0.42, 0.04, side, 0.4); } else loafs(kind === 'bagel' ? 'bagelTop' : 'top', 1.1, 0.8); }
+    return out(0, y, 0);
+  };
+
+  const wipe = () => {
+    drop(parts, food); drop(garnish, extras);
+    food.clear(); extras.clear(); shapes.clear(); table.clear();
+    for (const { heap } of heaps) heap.mesh.traverse((o) => { if (o instanceof THREE.Mesh) { if (!(o instanceof THREE.InstancedMesh)) o.geometry.dispose(); else o.dispose(); (o.material as THREE.Material).dispose(); } });
+    bed.clear();
+    for (const g of temporary) if (!isKept(g)) g.dispose();
+    placed?.dispose();
+    placed = null;
+    for (const b of [main, side, doughs]) b.dispose();
+    main = batch(); side = batch(); doughs = batch();
+    parts = []; garnish = []; heaps = []; temporary = []; spots = [];
+    served = 0;
+    if (pouring) { scene.remove(pouring.jar); pouring = null; }
+    stream.visible = false;
+    drops.length = 0;
+  };
+  const move = (o: Part, dt: number, speed = 2.6): number => {
+    o.t = Math.min(1, o.t + dt * speed);
+    const k = clamp(o.t, 0, 1), e = k * k * (3 - 2 * k);
+    o.mesh.visible = o.t >= 0;
+    o.mesh.position.lerpVectors(o.from.p, o.to.p, e).y += Math.sin(k * Math.PI) * o.hop * 0.5;
+    o.mesh.quaternion.slerpQuaternions(o.from.q, o.to.q, e);
+    o.mesh.scale.setScalar(lerp(o.from.s, o.to.s, e));
+    return k;
+  };
+
+  return {
+    scene, camera,
+    /** 새 요리를 시작한다 */
+    begin(m: Menu): void {
+      wipe();
+      menu = m;
+      names = seasoning(m);
+      coat = oil = oily = creamy = heat = cooked = cookAt = brown = turn = spin = flip = shake = cuts = soak = 0;
+      chop = 9;
+      scoring = false;
+      tint.set(brothOf(m.name).color);
+      const [color] = sauceOf(m);
+      red = /매운|해물탕|꽃게탕|부야베스|조림/.test(m.name);
+      main.state.uSauce.value.set(red ? brothOf(m.name).color : color);
+      side.state.uSauce.value.set(color);
+      on = 'board';
+      food.rotation.set(0, 0, 0);
+      toWhole('board');
+    },
+    clear: wipe,
+    /** 다음 과정의 그릇과 도구를 꺼낸다 */
+    step(s: Step): void {
+      const from = on;
+      on = s.on;
+      for (const [k, g] of Object.entries(vessels)) g.visible = k === on;
+      stove.visible = ['pan', 'pot', 'fryer', 'steamer', 'tray'].includes(on);
+      heat = 0;
+      ladle.visible = s.kind === 'stir';
+      knife.visible = ['score', 'slice', 'even'].includes(s.kind);
+      cuts = 0;
+      if (s.kind === 'slice' || s.kind === 'even') { total = s.kind === 'even' ? 4 : 5; food.rotation.y = 0; toTiles(s.kind, total); if (cooked > 0.3) { drop(garnish, extras); garnish = []; } }
+      if (s.kind === 'score') { total = 4; scoring = true; const k = scores(menu.main, 4); main.state.uDepth.value = k.depth; main.state.uMeat.value.set(k.meat); }
+      if (s.flip) flip = 1;
+      const shaped = shapes.children.length > 0, cutting = knife.visible || s.kind === 'wash';
+      if (!cutting && !shaped && (from !== on || stage === 'tiles') && s.kind !== 'shape') {
+        bed.visible = heaps.length > 0;
+        if (stage === 'whole') toWhole(on); else if (stage === 'tiles') toLoose(on); else { const list = dressOf(); lay(list, spread(list, on), 1); }
+        if (garnish.length && from !== on) { if (on === 'fryer' || on === 'grill') { drop(garnish, extras); garnish = []; } else for (const o of garnish) { o.from = { p: o.mesh.position.clone(), q: o.mesh.quaternion.clone(), s: o.mesh.scale.x }; o.to.p.y += FLOOR[on][0] - FLOOR[from][0]; o.t = 0; } }
+      }
+      if (from !== on && !(on === 'fryer')) drops.length = 0;
+      food.visible = s.kind !== 'shape' && !shaped;
+      extras.visible = s.kind !== 'shape' && !shaped;
+      if (s.kind === 'shape') drops.length = 0;
+      bed.visible = !['board', 'fryer', 'grill'].includes(on) && heaps.length > 0;
+      if (menu.style === 'sushi' && on === 'bowl') food.visible = false; // 생선은 두고 밥만 양념한다
+      if (on === 'fryer' && s.kind === 'season' && !cooked) food.visible = false; // 기름을 먼저 붓는다
+      if (on === 'fryer' && s.kind === 'heat') for (let i = 0; i < 26; i++) spill({ p: V(Math.cos(i) * 0.5, 1.05, Math.sin(i) * 0.5), v: V(Math.cos(i) * 0.7, 1.2 + Math.random(), Math.sin(i) * 0.7), size: 0.018 + Math.random() * 0.014, color: OIL.clone(), stay: false, landed: 0, spin: 0 });
+      if (shaped && from !== on) for (const m of shapes.children) m.userData.t = 0;
+    },
+    /** i번째 칼질. i는 1부터 */
+    cut(i: number): void {
+      cuts = i;
+      chop = 0;
+      chopAt = i;
+      if (scoring && stage === 'whole') { const k = scores(menu.main, 4).lines; k.sort((a, b) => a[0] - b[0]); main.state.uCuts.value[i - 1]?.set(...k[i - 1]); return; }
+      parts.forEach((o, k) => { // 잘린 자리마다 벌어지고, 떨어져 나간 토막은 조금씩 돌아눕는다
+        const open = (Math.min(k, i) - i / 2) * 0.085, off = k < i || i === total;
+        o.from = { p: o.mesh.position.clone(), q: o.mesh.quaternion.clone(), s: o.to.s };
+        o.to = { p: (o.mesh.userData.home as THREE.Vector3).clone().add(V(open, 0, off ? 0.035 * Math.sin(k * 2.7) : 0)), q: new THREE.Quaternion(), s: o.to.s };
+        o.t = 0; o.hop = k === i - 1 ? 0.08 : 0;
+      });
+    },
+    /** 씻기: 물이 튄다 */
+    rinse(): void {
+      shake = 1;
+      for (let i = 0; i < 46; i++) spill({ p: V((Math.random() - 0.5) * 1.7, 1.4 + Math.random() * 0.9, (Math.random() - 0.5) * 1), v: V((Math.random() - 0.5) * 0.4, -2, (Math.random() - 0.5) * 0.4), size: 0.014 + Math.random() * 0.012, color: new THREE.Color(0xc4ecf6), stay: false, landed: 0, spin: 0 });
+    },
+    /** 양념을 기울여 붓는다 */
+    pour(name: string): void {
+      if (pouring) scene.remove(pouring.jar);
+      pouring = { jar: jar(name), name, t: 0, n: 0 };
+      scene.add(pouring.jar);
+      if (/우유|생크림|코코넛밀크|콩물/.test(name)) creamy = Math.min(1, creamy + 0.5);
+      if (/식용유|올리브유|버터|참기름/.test(name)) { if (on === 'fryer') oil = 0.01; else oily = 1; }
+      if (menu.style === 'fried' && /밀가루|빵가루|달걀/.test(name)) coat = Math.min(1, coat + 0.45);
+      if (/후라이/.test(menu.name) && /밀가루|빵가루|달걀/.test(name)) coat = Math.min(1, coat + 0.4);
+      if (/쌀|파스타면|국수/.test(name)) spreadBed(name); else if (hasBit(name)) toss(name);
+      if (/간장|고추장|고춧가루|맛술|된장/.test(name)) soak = Math.min(1, soak + 0.4);
+      if (/토마토|고추장|고춧가루/.test(name)) tint.lerp(new THREE.Color(0xc83c18), 0.3);
+    },
+    get pouring() { return !!pouring && pouring.t < 0.75; },
+    /** 불의 세기 0~1과 익은 정도 */
+    fire(power: number, done: number): void { heat = power; cookAt = Math.max(cookAt, done); },
+    /** 국자가 돈 각도 */
+    stir(angle: number): void { turn = angle; },
+    shape(i: number): void {
+      const { mesh, at, turn: a } = form(i);
+      Object.assign(mesh.userData, { t: 0, home: at, turn: a });
+      shapes.add(mesh);
+      main.cook(cooked);
+    },
+    /** 완성한 요리를 그릇에 담아 올린다 */
+    serve(): void {
+      served = 0.001;
+      for (const g of Object.values(vessels)) g.visible = false;
+      stove.visible = ladle.visible = knife.visible = food.visible = extras.visible = shapes.visible = bed.visible = soup.mesh.visible = false;
+      heat = 0;
+      drops.length = 0;
+      const p = plate(menu, names, { glazed, wood, iron, environment: scene.environment });
+      placed = p;
+      table.add(p.group);
+      for (let i = 0; i < 40; i++) { const a = Math.random() * 6.28, r = 1 + Math.random(); spill({ p: V(Math.cos(a) * 0.7, 0.4, Math.sin(a) * 0.7), v: V(Math.cos(a) * r, 2.2 + Math.random() * 1.6, Math.sin(a) * r), size: 0.016, color: new THREE.Color(i % 3 ? 0xffc93c : 0xfff2c0), stay: false, landed: 0, gold: true, spin: 0 }); }
+    },
+    update(dt: number): void {
+      time += dt;
+      foodClock.value = time;
+      const [floor, room] = FLOOR[on], ease = (a: number, b: number, k: number) => lerp(a, b, 1 - Math.exp(-dt * k));
+      shake = Math.max(0, shake - dt * 2.5);
+      chop += dt;
+      spin = ease(spin, turn, 10);
+      if (oil > 0) oil = Math.min(1, oil + dt * 0.9);
+
+      // 익는 정도: 색과 모양, 노릇함이 함께 바뀐다
+      const raw = /회$|초밥|게장|물회|세비체|카르파초|플래터|훈제 연어|훈제 송어/.test(menu?.name ?? ''), dry = /pan|grill|tray|fryer/.test(on), sear = /타다키/.test(menu?.name ?? '');
+      cooked = ease(cooked, raw ? 0 : cookAt * (sear ? 0.55 : 1), 6);
+      if (heat > 0 && dry) brown = Math.max(brown, cookAt * (on === 'fryer' ? 0.35 : on === 'grill' ? 0.6 : 0.9));
+      if (main.state.uCook.value !== cooked) main.cook(cooked);
+      const warm = clamp(HOT.test(on) ? Math.max(side.state.uCook.value, heat > 0 ? cookAt : 0) : side.state.uCook.value, 0, 1);
+      if (warm > side.state.uCook.value) side.cook(ease(side.state.uCook.value, warm, 6));
+      doughs.cook(0);
+      main.state.uBrown.value = ease(main.state.uBrown.value, brown, 5);
+      side.state.uBrown.value = ease(side.state.uBrown.value, brown * 0.3, 5);
+      main.state.uGrill.value = ease(main.state.uGrill.value, on === 'grill' && !/clam|mussel|scallop|oyster|abalone|conch|urchin/.test(menu.main.id) ? cookAt * 0.9 : main.state.uGrill.value, 5);
+      main.state.uCoat.value = ease(main.state.uCoat.value, coat, 4);
+      main.state.uSoak.value = ease(main.state.uSoak.value, menu ? Math.max(sauceOf(menu)[1] * soak, on === 'pot' && red ? 0.3 * cookAt : 0) : 0, 2);
+      side.state.uSoak.value = main.state.uSoak.value * 0.4;
+      for (const h of heaps) { h.t = Math.min(1, h.t + dt * 1.6); h.heap.mesh.scale.set(0.4 + 0.6 * h.t, Math.max(0.01, h.t), 0.4 + 0.6 * h.t); if (on !== 'bowl' && cookAt > 0) h.heap.cook(clamp(cookAt * 1.15, 0, 1)); h.heap.state.uSauce.value.set(sauceOf(menu)[0]); h.heap.state.uSoak.value = main.state.uSoak.value * 0.6; }
+
+      // 국물과 기름
+      const wet = on === 'pot' || on === 'fryer', rices = heaps.length > 0 && names.includes('쌀'), brine = on === 'bowl' && !!menu && /게장|재우|해마주|물회|육포/.test(menu.name);
+      const shallow = on === 'pan' && (creamy > 0 || /감바스|소스|조림/.test(menu?.name ?? '')) ? 0.075 : 0, show = !served && ((on === 'fryer' ? oil > 0 : on === 'pot') || (on === 'pan' && creamy + oily > 0) || (on === 'tray' && creamy > 0) || brine);
+      soup.mesh.visible = show;
+      let line = -9;
+      if (show) {
+        const b = brothOf(menu.name), [y, r] = BRIM[on]!, thin = on === 'pan' && !creamy && !shallow, boil = heat * (on === 'fryer' ? 1 : on === 'pot' ? 0.9 : thin ? 0.2 : 0.35);
+        // 밥물은 익으면서 잦아든다
+        line = on === 'fryer' ? 0.62 + 0.38 * oil : y + shallow - (on === 'pot' && rices ? 0.16 * cookAt : 0);
+        soup.color.copy(on === 'fryer' ? OIL : thin && !shallow ? OIL : brine && !/물회/.test(menu.name) ? SOY : tint).lerp(MILK, on === 'fryer' ? 0 : creamy * 0.6);
+        if (rices && on === 'pot' && !/죽|국밥/.test(menu.name)) soup.color.set(0xf2ead2);
+        soup.set({ clear: on === 'fryer' ? 0.6 : thin ? 0.93 : creamy ? 0.08 : brine ? 0.4 : b.clear, boil: ease(soup.mesh.userData.boil ?? 0, boil, 4), oil: on === 'fryer' || thin ? 1 : 0, foam: on === 'fryer' ? 0.2 + 0.5 * heat : thin ? 0.12 * heat : 0.12 + 0.3 * heat, swirl: spin * 0.35 });
+        soup.mesh.userData.boil = ease(soup.mesh.userData.boil ?? 0, boil, 4);
+        soup.mesh.scale.set(r, 1, r);
+        soup.mesh.position.y = line;
+        for (const o of [main.state, side.state, ...heaps.map((h) => h.heap.state)]) { o.uLevel.value = line; o.uMurk.value.copy(soup.color); o.uDeep.value = thin ? 0 : on === 'fryer' ? 2.4 : lerp(9, 2.4, b.clear); }
+      } else for (const o of [main.state, side.state, ...heaps.map((h) => h.heap.state)]) o.uLevel.value = -9;
+
+      // 조각들: 제자리로 날아가고, 끓으면 둥실거린다
+      const bob = heat * (wet ? 1 : on === 'pan' ? 0.25 : 0);
+      for (const o of [...parts, ...garnish]) {
+        const k = move(o, dt, 'name' in o ? 1.9 : 3.2);
+        if (k < 1) continue;
+        if (bob > 0) { o.mesh.position.y += bob * 0.022 * Math.sin(time * 7 + o.seed * 2.1); o.mesh.rotateX(bob * 0.035 * Math.sin(time * 5 + o.seed)); o.mesh.rotateZ(bob * 0.03 * Math.cos(time * 6 + o.seed * 1.7)); }
+        if (shake > 0) { o.mesh.position.x += 0.02 * shake * Math.sin(time * 43 + o.seed); o.mesh.rotateY(0.05 * shake * Math.sin(time * 37 + o.seed * 2)); }
+      }
+      for (const o of garnish) if (o.melt && o.t >= 1) { // 버터와 장은 녹아 사라진다
+        const go = heat > 0 || ladle.visible && Math.abs(turn) > 2 || wet; if (go) o.to.s = Math.max(0.0001, o.to.s - dt * 0.42); o.mesh.visible = o.to.s > 0.03;
+      }
+      const swirl = on === 'board' ? 0 : -spin * 0.35;
+      food.rotation.y = extras.rotation.y = bed.rotation.y = swirl;
+      food.position.y = 0;
+      food.rotation.x = 0;
+      shapes.rotation.x = 0;
+      if (flip > 0) { // 한 바퀴 뒤집기
+        flip = Math.max(0, flip - dt * 1.6);
+        const g = shapes.children.length ? shapes : food, a = (1 - flip) * Math.PI * 2, mid = floor + 0.15;
+        g.rotation.x = a;
+        g.position.y = (g === shapes ? shapes.position.y : 0);
+        if (g === food) food.position.set(0, mid - mid * Math.cos(a) + Math.sin(flip * Math.PI) * 0.75, -mid * Math.sin(a)); 
+      } else food.position.z = 0;
+
+      // 칼: 다음 자를 자리 위에서 기다리다 내려친다
+      if (knife.visible) {
+        const wide = scoring && stage === 'whole' ? lerp(-0.5, 0.36, clamp(cuts, 0, 3) / 3) : lerp(-0.6, 0.64, clamp((chop < 0.16 ? chopAt - 1 : cuts) / Math.max(1, total - 1), 0, 1)) + (cuts - total / 2) * 0.02;
+        const down = chop < 0.16 ? Math.sin((chop / 0.16) * Math.PI) : 0;
+        knife.position.set(ease(knife.position.x, wide, 16), 0.95 - down * 0.8 + Math.sin(time * 3) * 0.02, -0.05);
+        knife.rotation.set(-0.12 + down * 0.1, scoring && stage === 'whole' ? 0.5 : 0.28, 0);
+      }
+      if (ladle.visible) ladle.position.set(Math.cos(turn) * room * 0.62, (show && wet ? line - 0.12 : floor + (heaps.length ? 0.12 : 0.02)), Math.sin(turn) * room * 0.62);
+      bed.position.y = on === 'pot' ? 0.9 : on === 'bowl' ? 0.32 : floor + 0.005;
+
+      // 불과 김
+      const burning = stove.visible && heat > 0;
+      flames.forEach((f, i) => { f.visible = burning; f.scale.set(1, (0.4 + heat * 0.4) * (0.9 + 0.15 * Math.sin(time * 19 + i * 2.3)), 1); });
+      fire.intensity = (served ? 0 : heat) * (on === 'grill' ? 6 : 1.6) * (0.9 + 0.1 * Math.sin(time * 21));
+      const hot = heat > 0.05 && !served ? heat : served > 0 && menu && !raw && !/회|샐러드|무침|냉채|주$/.test(menu.name) ? 0.42 : 0;
+      steam.forEach((s, i) => {
+        const k = (time * 0.42 + i / 12) % 1, m = s.material as THREE.SpriteMaterial;
+        s.visible = hot > 0;
+        s.position.set(Math.sin(i * 2.4) * room * 0.7 + 0.1 * Math.sin(time * 1.3 + i), (served ? 0.3 : floor + 0.25) + k * 1.5, Math.cos(i * 2.4) * room * 0.5);
+        s.scale.setScalar(0.3 + k * 0.75);
+        m.color.set(on === 'grill' && !served ? 0xb8b0a8 : 0xffffff);
+        m.opacity = 0.42 * hot * Math.sin(k * Math.PI);
+      });
+      if (heat > 0.05 && show && Math.random() < dt * (on === 'fryer' ? 46 : on === 'pan' ? 26 : 10)) { const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * room * 0.8; spill({ p: V(Math.cos(a) * d, line + 0.02, Math.sin(a) * d), v: V(0, 0.9 + Math.random() * 0.6, 0), size: 0.008 + Math.random() * 0.01, color: tmp.copy(soup.color).lerp(MILK, 0.3).clone(), stay: false, landed: 0, spin: 0 }); }
+
+      // 양념 붓기: 다가와 기울이고 물러난다
+      stream.visible = false;
+      if (pouring) {
+        pouring.t += dt;
+        const { jar: j, name, t } = pouring, { fall, color } = PANTRY[name], solid = hasBit(name) || fall === 'chunk' || name === '쌀', tilt = Math.min(1, t / 0.22) * (t > 0.85 ? Math.max(0, 1 - (t - 0.85) / 0.25) : 1), surface = line > 0 ? line : floor + 0.05;
+        j.scale.setScalar(0.8);
+        j.position.set(lerp(1.5, 0.62, tilt), Math.min(floor + 1.1, 1.75) + (fall === 'powder' ? 0.07 * Math.sin(t * 34) * tilt : 0), 0.1);
+        j.rotation.z = tilt * (solid ? 0.9 : 2.05);
+        if (fall === 'liquid' && !solid && t > 0.18 && t < 0.86) { // 매끈한 물줄기
+          const k = clamp((t - 0.18) / 0.12, 0, 1), end = clamp((0.86 - t) / 0.14, 0, 1), top = V(j.position.x - 0.52, j.position.y - 0.16, 0.1), high = (top.y - surface) * k;
+          stream.visible = true;
+          stream.position.copy(top); stream.position.y -= (top.y - surface) * (1 - end);
+          const w = 0.032 * (0.85 + 0.12 * Math.sin(time * 31)); stream.scale.set(w * 0.8, Math.max(0.01, high * end), w * 0.8);
+          stream.rotation.set(0, time * 3, 0);
+          (stream.material as THREE.MeshPhysicalMaterial).color.set(color);
+        }
+        if (fall === 'powder' && !solid && t > 0.2 && t < 0.8) { const coarse = /참깨|빵가루/.test(name); for (let i = 0; i < (coarse ? 3 : 6); i++) { const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * room * 0.75; spill({ p: V(j.position.x - 0.42, j.position.y - 0.12, 0.1), v: V((Math.cos(a) * d - j.position.x + 0.42) / 0.42, -0.6, (Math.sin(a) * d - 0.1) / 0.42), size: coarse ? 0.012 + Math.random() * 0.005 : 0.004 + Math.random() * 0.004, color: new THREE.Color(color).multiplyScalar(0.88 + Math.random() * 0.15), stay: true, landed: 0, spin: Math.random() * 6 }); } }
+        if (t > 1.1) { scene.remove(j); pouring = null; }
+      }
+      // 떨어지는 것들
+      let n = 0;
+      for (let i = drops.length - 1; i >= 0; i--) {
+        const d = drops[i];
+        if (!d.landed) {
+          d.v.y -= dt * (d.gold ? 5 : 5.5);
+          d.p.addScaledVector(d.v, dt);
+          let ground = d.gold ? -1 : line > 0 ? line : floor + 0.01;
+          if (!d.gold && d.stay && line < 0 && d.p.y < floor + 0.8) { const near = parts.find((o) => o.t >= 1 && Math.hypot(o.to.p.x - d.p.x, o.to.p.z - d.p.z) < 0.9) && food.visible; if (near) { if (d.spin < 100) d.spin = 100 + over(d.p.x, d.p.z); ground = Math.max(ground, d.spin - 100 + 0.004); } }
+          if (d.v.y < 0 && d.p.y < ground) { if (!d.stay || line > 0) { drops.splice(i, 1); continue; } d.landed = 1; d.p.y = ground; }
+        } else if (heat > 0 || (ladle.visible && Math.abs(turn) > 3)) { d.size -= dt * 0.004; if (d.size <= 0) { drops.splice(i, 1); continue; } }
+        if (n >= MAX) continue;
+        const a = d.landed ? swirl : 0, fine = d.size < 0.012 || d.gold;
+        mat4.makeScale(d.size * (fine ? 1 : 1.3), d.size * (d.landed && !fine ? 0.6 : 1), d.size);
+        quat.setFromEuler(euler.set(0, d.spin, d.landed ? 0.2 : time * 3 + d.spin));
+        rot.makeRotationFromQuaternion(quat).multiply(mat4);
+        rot.setPosition(d.p.x * Math.cos(a) + d.p.z * Math.sin(a), d.p.y, -d.p.x * Math.sin(a) + d.p.z * Math.cos(a));
+        grains.setMatrixAt(n, rot);
+        grains.setColorAt(n++, d.color);
+      }
+      grains.count = n;
+      grains.instanceMatrix.needsUpdate = grains.instanceColor!.needsUpdate = true;
+
+      // 만들어 놓은 것과 완성한 접시
+      shapes.visible = !served;
+      shapes.position.y = ease(shapes.position.y, floor, 12);
+      shapes.scale.setScalar(on === 'board' ? 1 : menu?.style === 'skewer' ? 0.95 : 0.9);
+      for (const m of shapes.children) {
+        const t = (m.userData.t = Math.min(1, m.userData.t + dt * 2.6)), k = Math.min(1, t / 0.45), home = m.userData.home as THREE.Vector3, press = Math.sin(clamp((t - 0.45) / 0.4, 0, 1) * Math.PI);
+        m.position.set(home.x, home.y + (1 - k * k) * 0.7, home.z);
+        m.rotation.y = m.userData.turn;
+        m.scale.set(1 + 0.08 * press, 1 - 0.13 * press, 1 + 0.08 * press);
+      }
+      if (served) {
+        served += dt;
+        const k = clamp(served / 0.5, 0, 1), pop = 1 + 0.12 * Math.sin(k * Math.PI);
+        table.scale.setScalar((0.6 + 0.4 * k) * pop * 1.16);
+        table.position.y = 0.01 + (1 - k) * 0.4;
+        table.rotation.y = 0.18 * Math.sin(served * 0.5) - (1 - k) * 0.8;
+      }
+    },
+    /** 화면의 한 구역에 그린다 */
+    render(renderer: THREE.WebGLRenderer, x: number, y: number, w: number, h: number): void {
+      camera.aspect = w / h;
+      const wide = lerp(on === 'board' || on === 'grill' ? 3.45 : 3.3, 3.2, clamp(served / 0.6, 0, 1)), back = Math.max(4.6, wide / (0.48 * camera.aspect)), aim = served ? 0.2 : on === 'board' || on === 'bowl' ? 0.3 : 0.58;
+      zoom = zoom ? lerp(zoom, back, 0.12) : back;
+      look = lerp(look, aim, 0.12);
+      camera.position.set(0, look + zoom * 0.6, zoom * 0.8);
+      camera.lookAt(0, look, 0);
+      camera.updateProjectionMatrix();
+      const shadows = renderer.shadowMap.needsUpdate;
+      renderer.shadowMap.needsUpdate = true;
+      renderer.setViewport(x, y, w, h);
+      renderer.setScissor(x, y, w, h);
+      renderer.setScissorTest(true);
+      renderer.clearDepth();
+      renderer.render(scene, camera);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, renderer.domElement.width / renderer.getPixelRatio(), renderer.domElement.height / renderer.getPixelRatio());
+      renderer.shadowMap.needsUpdate = shadows;
+    },
+  };
+}
+const tmp = new THREE.Color(), OIL = new THREE.Color(0xf59a14), SOY = new THREE.Color(0x3a1808), MILK = new THREE.Color(0xfff2dc);
+const mat4 = new THREE.Matrix4(), rot = new THREE.Matrix4(), quat = new THREE.Quaternion(), euler = new THREE.Euler();

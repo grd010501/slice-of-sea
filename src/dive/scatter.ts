@@ -6,6 +6,7 @@ import { leafMaterial } from '../props/materials';
 import { PALETTE, coral } from '../props/reef';
 import { fbm, random } from '../world/noise';
 import { ROCKS, type Rock, TILE, grassy, reseed, rocksOf, seabedHeight, tileRandom, within, zoneAt } from './land';
+import { relief } from '../core/surface';
 import { seabedLight } from './seabed';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -114,11 +115,12 @@ export async function createScatter(scene: THREE.Scene, sand: THREE.Material) {
     kinds.push(kind);
   };
   const pair = (make: () => THREE.MeshStandardMaterial, glow: number) => [seabedLight(make(), glow), seabedLight(make(), glow, true)] as const;
-  const stone = pair(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0.05);
-  const hard = pair(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), 0.16);
+  // 바위와 산호의 요철
+  const stone = pair(() => relief(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }), 'rock'), 0.05);
+  const hard = pair(() => relief(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), 'coral'), 0.14);
   const leaf = pair(() => leafMaterial(), 0.1);
   const ROCK = 8, TINT = 3, CORAL = 5 * TINT, WEED = 4, GRASS = 3;
-  for (let i = 0; i < ROCK; i++) { await breathe(); add(rock(i, 11), rock(i, 5), ...stone, 60, true); }
+  for (let i = 0; i < ROCK; i++) { await breathe(); add(rock(i, 18), rock(i, 6), ...stone, 60, true); }
   for (let i = 0; i < CORAL; i++) { await breathe(); const geo = coralShape(Math.floor(i / TINT), i % TINT); add(geo, geo, ...hard, 170, true); }
   for (let i = 0; i < WEED; i++) { const geo = kelp(i); add(geo, geo, ...leaf, 240, false); }
   for (let i = 0; i < GRASS; i++) { const geo = grass(i); add(geo, geo, ...leaf, 200, false); }

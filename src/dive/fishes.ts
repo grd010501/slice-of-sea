@@ -19,6 +19,7 @@ export interface FishSpec {
   pelvic?: { l: number; root: Hue; edge?: Hue; s?: number };
   eye?: { s: number; v: number; r: number; iris?: Hue };
   gill?: number;
+  skin?: number; // 겉의 질감 (shape.ts)
   wave?: number; // 꼬리를 흔드는 폭
   rows?: number;
   sides?: number;
@@ -34,12 +35,13 @@ const outline: Record<FinKind, (u: number) => number> = {
 };
 
 export function fish(f: FishSpec): THREE.BufferGeometry {
-  const rows = f.rows ?? 40, sides = f.sides ?? 20, top = curve(f.top), bottom = curve(f.bottom), wave = f.wave ?? 0.1, flat = f.tail.flat;
+  const rows = f.rows ?? 48, sides = f.sides ?? 24, top = curve(f.top), bottom = curve(f.bottom), wave = f.wave ?? 0.1, flat = f.tail.flat;
   const z = (s: number) => 0.5 - s * LONG;
   const shape = new Shape((p) => {
     const t = Math.max(0.3 - p.z, 0) ** 2 * wave * 1.6;
     return [flat ? 0 : t, flat ? t : 0, 0, p.z * 4.5];
   });
+  shape.skin = f.skin ?? 1;
   const middle = (s: number) => (top(s) + bottom(s)) / 2, half = (s: number) => Math.max((top(s) - bottom(s)) / 2, 0.002);
   const thick = (s: number) => half(s) * f.width * (1 - 0.45 * s ** 2);
   shape.add(loft(Array.from({ length: rows + 1 }, (_, i) => {
@@ -108,7 +110,7 @@ const deep = (h: number, brow = 0.7) => ({
   bottom: [[0, -0.015], [0.1, -h * 0.4], [0.35, -h * 0.82], [0.6, -h * 0.72], [0.9, -h * 0.24], [1, -h * 0.2]],
 });
 
-const SPECS = {
+export const SPECS = {
   trout: { // 송어: 분홍 띠와 잔점
     ...slim(0.125), width: 0.62,
     paint: (s, v, p) => { const c = shade(0x6f8a68, 0xc9cfc0, 0xf4efe4)(v); c.lerp(new THREE.Color(0xe8788a), band(v, 0.52, 0.13) * 0.85); return v > 0.5 && blot(p, 85) > 0.68 ? c.multiplyScalar(0.35) : c; },
@@ -288,12 +290,12 @@ const sharkFins = (c: Hue, tip: Hue = c) => ({
 const whaleTail = (c: Hue) => ({ h: 0.15, l: 0.13, fork: 0.55, root: c, flat: true });
 
 export const giants = {
-  hammerhead: () => fish({
+  hammerhead: () => fish({ skin: 3,
     ...sharkBody, ...sharkFins(0x7f93a0), paint: (s, v) => (gills(s, v) ? 0x4a5a66 : mix(0xf2f4f0, 0x7f97a6, step(v, 0.3, 0.55))),
     extra: (g, z) => { g.ball([0, 0.012, z(0.035)], [0.15, 0.022, 0.05], (p) => mix(0xe8ecea, 0x7f97a6, p.y * 3 + 0.5), 28); for (const x of [-1, 1]) g.eye([x * 0.148, 0.014, z(0.02)], 0.013, 0xe8c040); },
   }),
-  blacktip: () => fish({ ...sharkBody, ...sharkFins(0xa89c90, 0x1c1a1a), paint: (s, v) => (gills(s, v) ? 0x6a605a : mix(0xfbf8f0, 0xa89c92, step(v, 0.35, 0.55))), eye: { s: 0.08, v: 0.6, r: 0.012, iris: 0xe8c878 } }),
-  whaleShark: () => fish({
+  blacktip: () => fish({ skin: 3, ...sharkBody, ...sharkFins(0xa89c90, 0x1c1a1a), paint: (s, v) => (gills(s, v) ? 0x6a605a : mix(0xfbf8f0, 0xa89c92, step(v, 0.35, 0.55))), eye: { s: 0.08, v: 0.6, r: 0.012, iris: 0xe8c878 } }),
+  whaleShark: () => fish({ skin: 3,
     ...sharkBody, ...sharkFins(0x2a4866, 0x3a5f80), rows: 150, sides: 80, wave: 0.08,
     top: [[0, 0.03], [0.05, 0.065], [0.2, 0.1], [0.4, 0.11], [0.75, 0.06], [1, 0.02]], bottom: [[0, -0.025], [0.05, -0.055], [0.25, -0.09], [0.45, -0.085], [0.75, -0.045], [1, -0.02]], width: 1.15,
     paint: (s, v, p) => {
@@ -303,16 +305,16 @@ export const giants = {
       return d < 0.27 ? 0xf2fbff : Math.abs(u - Math.round(u)) < 0.07 ? 0x55809c : 0x1f3c58;
     }, eye: { s: 0.06, v: 0.42, r: 0.008 },
   }),
-  whale: () => fish({ // 혹등고래: 흰 배의 주름, 긴 가슴지느러미
+  whale: () => fish({ skin: 3, // 혹등고래: 흰 배의 주름, 긴 가슴지느러미
     top: [[0, 0.01], [0.08, 0.05], [0.25, 0.1], [0.45, 0.115], [0.75, 0.055], [1, 0.016]], bottom: [[0, -0.02], [0.06, -0.09], [0.22, -0.145], [0.4, -0.13], [0.7, -0.055], [1, -0.016]], width: 0.9, wave: 0.12, rows: 80, sides: 56, gill: 0,
     paint: (s, v, p) => { const jaw = 0.44 - 0.1 * step(s, 0.1, 0.5) - 0.3 * step(s, 0.5, 0.62); return v < jaw ? mix(0xf4f8fa, 0xa9c4d8, Math.sin(p.x * 260) > 0.2 ? 0.75 : 0) : mix(0x2f4f78, 0x1c3355, step(v, 0.5, 0.9)).multiplyScalar(0.85 + 0.3 * blot(p, 20)); },
     tail: { h: 0.2, l: 0.12, fork: 0.5, root: 0x24406a, flat: true }, dorsal: [{ from: 0.64, to: 0.72, h: 0.028, kind: 'shark', root: 0x1f3a60 }], pectoral: { l: 0.27, root: 0x2f4f78, edge: 0xc8dcea, s: 0.27, v: 0.2, drop: 0.45 }, eye: { s: 0.17, v: 0.5, r: 0.009, iris: 0x3a4a5a },
   }),
-  dolphin: () => fish({
+  dolphin: () => fish({ skin: 3,
     top: [[0, 0], [0.09, 0.014], [0.13, 0.06], [0.28, 0.105], [0.45, 0.11], [0.75, 0.055], [1, 0.018]], bottom: [[0, -0.018], [0.09, -0.034], [0.15, -0.065], [0.35, -0.095], [0.6, -0.07], [1, -0.018]], width: 0.85, wave: 0.2, rows: 56, sides: 26, gill: 0,
     paint: (_, v) => mix(0xf4f8fa, mix(0x7f9fb8, 0x4a6c8c, step(v, 0.6, 0.85)), step(v, 0.25, 0.45)), tail: whaleTail(0x4f7292), dorsal: [{ from: 0.42, to: 0.56, h: 0.11, kind: 'shark', root: 0x4a6c8c }], pectoral: { l: 0.13, root: 0x4f7292, v: 0.22, drop: 0.7 }, eye: { s: 0.17, v: 0.48, r: 0.012, iris: 0x2a3440 },
   }),
-  orca: () => fish({
+  orca: () => fish({ skin: 3,
     top: [[0, 0.01], [0.06, 0.05], [0.22, 0.11], [0.42, 0.125], [0.75, 0.06], [1, 0.02]], bottom: [[0, -0.02], [0.08, -0.06], [0.3, -0.115], [0.55, -0.09], [1, -0.02]], width: 0.92, wave: 0.14, rows: 80, sides: 40, gill: 0,
     paint: (s, v) => (Math.hypot((s - 0.2) / 0.065, (v - 0.64) / 0.09) < 1 || v < 0.24 - 0.1 * step(s, 0.7, 0.8) || (s < 0.16 && v < 0.4) || Math.hypot((s - 0.66) / 0.13, (v - 0.34) / 0.13) < 1 ? 0xf6f8fa : Math.hypot((s - 0.56) / 0.08, (v - 0.95) / 0.16) < 1 ? 0x8a94a4 : 0x141a2a),
     tail: whaleTail(0x141a2a), dorsal: [{ from: 0.38, to: 0.52, h: 0.2, kind: 'shark', root: 0x141a2a }], pectoral: { l: 0.17, root: 0x141a2a, v: 0.25, drop: 0.6 }, eye: { s: 0.14, v: 0.52, r: 0.008, iris: 0x2a3440 },

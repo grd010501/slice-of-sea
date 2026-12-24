@@ -199,6 +199,31 @@ export function buildSound(ctx: BaseAudioContext) {
       s.stop(now + seconds + 0.05);
       for (let t = 0.2; t < seconds; t += 0.13 + Math.random() * 0.12) { const base = 170 + Math.random() * 130; sweep(base, base * 1.9, 0.07, 0.07, now + t); }
     },
+    /** 도마에 칼이 닿는 소리 */
+    chop(): void { sweep(520, 150, 0.22, 0.06, ctx.currentTime); puff(2400, 700, 0.35, 0.07); },
+    /** 물로 씻는 소리 */
+    rinse(): void { puff(5200, 900, 0.45, 0.55); },
+    /** 양념: 가루는 사각사각, 물은 쪼르르, 덩어리는 톡톡 */
+    pour(fall: 'powder' | 'liquid' | 'chunk'): void {
+      const now = ctx.currentTime;
+      for (let i = 0; i < (fall === 'chunk' ? 4 : 7); i++) {
+        const at = now + 0.22 + i * (fall === 'chunk' ? 0.13 : 0.085), base = 380 + Math.random() * 240;
+        if (fall === 'liquid') { sweep(base, base * 1.8, 0.06, 0.08, at); continue; }
+        if (fall === 'chunk') { sweep(300 + Math.random() * 80, 130, 0.13, 0.07, at); continue; }
+        const s = ctx.createBufferSource(), f = filter('highpass', 5200, 0.6), g = gain(0);
+        s.buffer = noise;
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.linearRampToValueAtTime(0.22, at + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 0.07);
+        s.connect(f).connect(g).connect(master);
+        s.start(at, Math.random() * 7);
+        s.stop(at + 0.1);
+      }
+    },
+    /** 국자로 젓는 소리 */
+    stir(): void { puff(1300, 420, 0.16, 0.26); },
+    /** 과정 하나를 마쳤을 때. 잘했으면 한 음 더 */
+    step(good: boolean): void { const now = ctx.currentTime; bell(note(good ? 5 : 3), now, 0.09); if (good) bell(note(7), now + 0.09, 0.08); },
     /** 요리 완성 */
     dish(first: boolean): void {
       const now = ctx.currentTime;
@@ -271,6 +296,11 @@ export class Sound {
   faint(): void { this.graph?.faint(); }
   sizzle(seconds: number): void { this.graph?.sizzle(seconds); }
   dish(first: boolean): void { this.graph?.dish(first); }
+  chop(): void { this.graph?.chop(); }
+  rinse(): void { this.graph?.rinse(); }
+  pour(fall: 'powder' | 'liquid' | 'chunk'): void { this.graph?.pour(fall); }
+  stir(): void { this.graph?.stir(); }
+  step(good: boolean): void { this.graph?.step(good); }
   bump(): void { this.graph?.bump(); }
   drop(): void { this.graph?.drop(); }
 

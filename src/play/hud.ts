@@ -379,10 +379,11 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     /** 누르는 순간: 버튼이 눌리고, 막대는 잡힌다 */
     hold(x: number, y: number): void {
       onHint = !busy() && !reading() && overHint(x, y) && !at(x, y) && !panel.contains(x, y);
+      if (kitchen.open) kitchen.hold(x, y);
       if (busy() || reading()) return;
       if (panel.contains(x, y)) panel.grab(x, y); else held = at(x, y)?.plate ?? null;
     },
-    release(): void { held = null; panel.release(); },
+    release(): void { held = null; panel.release(); kitchen.release(); },
     /** 버튼을 눌렀으면 true. 장면을 바꾸거나 도감을 보는 동안에는 바다를 누를 수 없다. */
     press(x: number, y: number): boolean {
       if (busy()) return true;
@@ -509,6 +510,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     render(renderer: THREE.WebGLRenderer): void {
       renderer.autoClear = false;
       renderer.render(scene, camera);
+      kitchen.render(renderer, camera);
       eyes.render(renderer);
       renderer.autoClear = true;
     },
