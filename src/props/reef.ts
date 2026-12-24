@@ -81,7 +81,16 @@ function plate(rnd: Rnd): THREE.BufferGeometry {
 /** 위치에 따라 밝기가 달라지는 색 */
 const shaded = (color: THREE.Color, light: (p: THREE.Vector3) => number) => (p: THREE.Vector3) => color.clone().multiplyScalar(light(p));
 
-const PALETTE = [0xff4a38, 0xff9a1f, 0xff4f78, 0xffc21f, 0xffe2c4, 0xff6a2a, 0xff7f9a];
+export const PALETTE = [0xff4a38, 0xff9a1f, 0xff4f78, 0xffc21f, 0xffe2c4, 0xff6a2a, 0xff7f9a];
+
+/** 산호 한 그루. kind: 0 가지, 1 뇌, 2 관 해면, 3 부채, 4 접시 */
+export function coral(kind: number, rnd: Rnd, color: THREE.Color): Part[] {
+  if (kind === 0) return branches(rnd, color, false);
+  if (kind === 1) return [{ geo: brain(rnd), color: shaded(color, (p) => 0.3 + 0.8 * THREE.MathUtils.smoothstep(p.clone().multiply(V(1, 1.25, 1)).length(), 0.455, 0.53)) }];
+  if (kind === 2) return tubes(rnd, color);
+  if (kind === 3) return branches(rnd, color, true);
+  return [{ geo: plate(rnd), color: shaded(color, (p) => 0.4 + 0.6 * Math.hypot(p.x, p.z) / 0.55 + 0.14 * Math.sin(Math.atan2(p.z, p.x) * 15)) }];
+}
 
 /** 바위 무리 둘레의 산호밭과 흔들리는 바다풀, 불가사리 */
 export function createReef(): THREE.Group {
@@ -99,13 +108,7 @@ export function createReef(): THREE.Group {
       const size = Math.min(0.28 + rnd() * 0.22, -bed * 0.55) * ((i + c) % 5 === 4 ? 0.8 : 1);
       const color = new THREE.Color(PALETTE[(i + c * 3) % PALETTE.length]);
       const base = place([x, bed, z], [0, rnd() * 6.28, 0], size);
-      const kind = (i + c) % 5;
-      const parts: Part[] =
-        kind === 0 ? branches(rnd, color, false)
-        : kind === 1 ? [{ geo: brain(rnd), color: shaded(color, (p) => 0.3 + 0.8 * THREE.MathUtils.smoothstep(p.clone().multiply(V(1, 1.25, 1)).length(), 0.455, 0.53)) }]
-        : kind === 2 ? tubes(rnd, color)
-        : kind === 3 ? branches(rnd, color, true)
-        : [{ geo: plate(rnd), color: shaded(color, (p) => 0.4 + 0.6 * Math.hypot(p.x, p.z) / 0.55 + 0.14 * Math.sin(Math.atan2(p.z, p.x) * 15)) }];
+      const parts = coral((i + c) % 5, rnd, color);
       for (const p of parts) kit.add(p.geo, p.color, p.matrix ? base.clone().multiply(p.matrix) : base, 0.04);
     }
     // 바다풀

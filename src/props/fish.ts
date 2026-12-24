@@ -38,7 +38,7 @@ const SCHOOLS: School[] = [
   },
 ];
 
-function fishGeometry(school: School): THREE.BufferGeometry {
+function fishGeometry(school: Pick<School, 'height' | 'paint' | 'fin'>): THREE.BufferGeometry {
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const rows = 16, sides = 12;
   const profile = (s: number) => Math.sin(Math.PI * Math.min(1, 0.06 + s * 0.94) ** 0.82) ** 0.75 + 0.1;
@@ -77,10 +77,9 @@ function fishGeometry(school: School): THREE.BufferGeometry {
   return mergeGeometries([body.toNonIndexed(), fins, ...eyes]);
 }
 
-/** 물고기 떼 세 무리. 앞선 물고기의 길을 조금씩 늦게 따라가 무리가 자연스럽게 늘어진다. */
-export function createFish() {
-  const group = new THREE.Group();
-  const material = vivid(patch(
+/** 꼬리를 흔들며 헤엄치는 재질 */
+function swimMaterial(): THREE.MeshStandardMaterial {
+  return patch(
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide }), 'fish', (shader) => {
       shader.uniforms.uTime = seaUniforms.uTime;
       shader.vertexShader = shader.vertexShader
@@ -88,7 +87,13 @@ export function createFish() {
         .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
           float tail = clamp(0.35 - position.z, 0.0, 1.0);
           transformed.x += sin(uTime * 9.0 + float(gl_InstanceID) * 1.7 + position.z * 4.5) * 0.13 * tail * tail;`);
-    }));
+    });
+}
+
+/** 물고기 떼 세 무리. 앞선 물고기의 길을 조금씩 늦게 따라가 무리가 자연스럽게 늘어진다. */
+export function createFish() {
+  const group = new THREE.Group();
+  const material = vivid(swimMaterial());
   const rnd = random(71);
   const schools = SCHOOLS.map((s) => {
     const mesh = new THREE.InstancedMesh(fishGeometry(s), material, s.count);

@@ -52,12 +52,15 @@ export function buildSound(ctx: BaseAudioContext) {
   };
 
   // 먼바다: 낮게 깔리는 소리
+  // 바다 소리만 지나는 막. 물속에서는 높은 소리를 걸러 먹먹하게 한다
+  const lid = filter('lowpass', 18000, 0.2);
+  lid.connect(master);
   const sea = gain(0.1);
-  source(0, 0.8).connect(filter('lowpass', 420)).connect(sea).connect(master);
+  source(0, 0.8).connect(filter('lowpass', 420)).connect(sea).connect(lid);
 
   // 해변으로 밀려왔다 쓸려 나가는 물결
   const shore = gain(1.1);
-  shore.connect(master);
+  shore.connect(lid);
   const wash = (at: number, size: number) => {
     const rise = 1.6 + Math.random() * 1.2, fall = 3.2 + Math.random() * 2;
     const s = ctx.createBufferSource();
@@ -79,7 +82,7 @@ export function buildSound(ctx: BaseAudioContext) {
 
   // 밤 풀벌레: 아주 작게
   const crickets = gain(0);
-  crickets.connect(master);
+  crickets.connect(lid);
   for (const [frequency, chirp, rest, side] of [[4150, 17, 0.55, -0.5], [4620, 21, 0.38, 0.6]]) {
     const tone = ctx.createOscillator(), trill = ctx.createOscillator(), phrase = ctx.createOscillator();
     tone.frequency.value = frequency;
@@ -118,24 +121,78 @@ export function buildSound(ctx: BaseAudioContext) {
     }
   };
 
+  const sweep = (from: number, to: number, volume: number, length: number, at: number) => {
+    const o = ctx.createOscillator(), g = gain(0);
+    o.frequency.setValueAtTime(from, at);
+    o.frequency.exponentialRampToValueAtTime(to, at + length);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(volume, at + Math.min(0.02 + length * 0.2, 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    o.connect(g).connect(master);
+    o.start(at);
+    o.stop(at + length + 0.05);
+  };
+  const puff = (from: number, to: number, volume: number, length: number) => {
+    const now = ctx.currentTime, s = ctx.createBufferSource(), f = filter('lowpass', from, 0.8), g = gain(volume);
+    s.buffer = noise;
+    f.frequency.setValueAtTime(from, now);
+    f.frequency.exponentialRampToValueAtTime(to, now + length);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + length);
+    s.connect(f).connect(g).connect(master);
+    s.start(now, Math.random() * 7);
+    s.stop(now + length + 0.05);
+  };
+
   const SCALE = [0, 2, 4, 7, 9]; // 5음계라 어떤 순서로 울려도 어울린다
   const note = (i: number) => 392 * 2 ** ((SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12);
 
   return {
-    master, sea, shore, crickets, wash,
-    chime(found: number, total: number): void {
+    master, lid, sea, shore, crickets, wash,
+    /** 이어서 수확할수록 음이 올라간다 */
+    chime(step: number): void {
       const now = ctx.currentTime;
-      bell(note(found - 1), now, 0.16);
-      bell(note(found + 1), now + 0.11, 0.1);
-      if (found === total) for (let i = 0; i < 8; i++) bell(note(i + 3), now + 0.7 + i * 0.13, 0.11);
+      bell(note(step % 10), now, 0.16);
+      bell(note((step % 10) + 2), now + 0.11, 0.1);
     },
-    drop(): void {
+    /** 작살 쏘는 소리: 짧은 바람 */
+    shot(): void { puff(2600, 500, 0.5, 0.2); },
+    /** 작살이 꽂히는 소리 */
+    thud(last: boolean): void {
+      const now = ctx.currentTime;
+      sweep(last ? 210 : 280, 60, 0.4, 0.16, now);
+      puff(900, 200, 0.5, 0.16);
+      if (last) sweep(300, 620, 0.12, 0.22, now + 0.1);
+    },
+    /** 덤벼들기 전의 낮은 울림 */
+    growl(): void {
+      const now = ctx.currentTime;
+      sweep(70, 120, 0.45, 0.9, now);
+      sweep(105, 175, 0.25, 0.9, now);
+    },
+    bump(): void {
+      sweep(120, 38, 0.8, 0.4, ctx.currentTime);
+      puff(700, 120, 1.0, 0.9);
+    },
+    /** 물에 들어가거나 나올 때의 물살 */
+    plunge(): void {
+      const now = ctx.currentTime, s = ctx.createBufferSource(), f = filter('lowpass', 2600, 0.6), g = gain(0);
+      s.buffer = noise;
+      f.frequency.setValueAtTime(3200, now);
+      f.frequency.exponentialRampToValueAtTime(260, now + 1.6);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.8, now + 0.45);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+      s.connect(f).connect(g).connect(master);
+      s.start(now, Math.random() * 5);
+      s.stop(now + 2.3);
+    },
+    drop(volume = 1): void {
       const now = ctx.currentTime, o = ctx.createOscillator(), g = gain(0);
       const base = 420 + Math.random() * 220;
       o.frequency.setValueAtTime(base, now);
       o.frequency.exponentialRampToValueAtTime(base * 2.3, now + 0.09);
       g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(0.13, now + 0.01);
+      g.gain.linearRampToValueAtTime(0.13 * volume, now + 0.01);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
       o.connect(g);
       g.connect(master);
@@ -174,16 +231,23 @@ export class Sound {
     if (this.ctx) this.graph!.master.gain.setTargetAtTime(this.on && !document.hidden ? 1.2 : 0, this.ctx.currentTime, 0.5);
   }
 
-  chime(found: number, total: number): void { this.graph?.chime(found, total); }
+  chime(step: number): void { this.graph?.chime(step); }
+  plunge(): void { this.graph?.plunge(); }
+  shot(): void { this.graph?.shot(); }
+  thud(last: boolean): void { this.graph?.thud(last); }
+  growl(): void { this.graph?.growl(); }
+  bump(): void { this.graph?.bump(); }
   drop(): void { this.graph?.drop(); }
 
   /** wave: 파도 세기 0~1, night: 밤의 정도 0~1 */
-  update(wave: number, night: number): void {
+  update(wave: number, night: number, diving: boolean): void {
     if (!this.ctx || !this.graph || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime, g = this.graph;
-    g.sea.gain.setTargetAtTime(0.05 + 0.13 * wave, now, 0.6);
+    g.lid.frequency.setTargetAtTime(diving ? 420 : 18000, now, 0.35);
+    if (diving && Math.random() < 0.006) g.drop(0.25); // 이따금 올라오는 공기 방울
+    g.sea.gain.setTargetAtTime((diving ? 0.14 : 0) + 0.05 + 0.13 * wave, now, 0.6);
     g.shore.gain.setTargetAtTime(0.75 + 0.75 * wave, now, 0.6);
-    g.crickets.gain.setTargetAtTime(0.014 * night, now, 0.8);
+    g.crickets.gain.setTargetAtTime(diving ? 0 : 0.014 * night, now, 0.8);
     if (now > this.next) {
       g.wash(now + 0.05, Math.min(1, wave * (0.6 + Math.random() * 0.7)));
       this.next = now + 4.6 + Math.random() * 2.6 - wave * 1.6;

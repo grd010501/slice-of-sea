@@ -34,7 +34,7 @@ const fragmentShader = /* glsl */ `
   uniform mat4 uInvViewProj, uMirrorMatrix, projectionMatrix;
   uniform vec2 uResolution;
   uniform vec3 uAbsorb, uDeep, uSun;
-  uniform float uTime, uNight;
+  uniform float uTime, uNight, uDusk;
   uniform sampler2D uRipple;
   varying vec3 vWorld, vFace;
   varying float vSurface;
@@ -70,6 +70,8 @@ const fragmentShader = /* glsl */ `
   vec3 studio(vec3 r) {
     vec3 c = mix(vec3(0.66, 0.78, 0.82), vec3(0.50, 0.74, 0.92), smoothstep(0.0, 0.9, r.y));
     vec3 dark = mix(vec3(0.055, 0.075, 0.16), vec3(0.02, 0.035, 0.1), smoothstep(0.0, 0.9, r.y));
+    vec3 glow = mix(vec3(1.0, 0.52, 0.27), vec3(0.62, 0.42, 0.58), smoothstep(0.05, 0.85, r.y)); // 노을 진 하늘
+    c = mix(c, glow, uDusk * 0.8);
     c = mix(c, dark, uNight);
     return c + mix(vec3(1.0, 0.97, 0.92), vec3(0.16, 0.22, 0.4), uNight) * 0.45 * smoothstep(0.55, 1.0, dot(r, normalize(vec3(-0.35, 0.9, -0.25))));
   }
@@ -133,9 +135,9 @@ const fragmentShader = /* glsl */ `
     // 3) 깊이별 흡수: 시선 거리 + 햇빛이 내려온 깊이
     float sunPath = len < exitD - 0.01 ? clamp(-hit.y, 0.0, 3.0) * 0.6 : 0.7;
     vec3 T = exp(-uAbsorb * (len + sunPath));
-    vec3 glow = mix(vec3(1.0), vec3(0.09, 0.13, 0.26), uNight); // 밤에는 물 스스로의 빛이 줄어든다
+    vec3 glow = mix(vec3(1.0), vec3(0.09, 0.13, 0.26), uNight) * mix(vec3(1.0), vec3(1.25, 0.66, 0.66), uDusk); // 밤에는 물 스스로의 빛이 줄고, 노을에는 붉게 물든다
     vec3 deep = uDeep * glow;
-    vec3 color = behind * T + deep * (1.0 + 1.6 * vSurface) * (1.0 - T);
+    vec3 color = behind * T * mix(vec3(1.0), vec3(1.2, 0.84, 0.8), uDusk) + deep * (1.0 + 1.6 * vSurface) * (1.0 - T);
 
     // 4) 물결의 명암과 해안 거품
     if (top) {
@@ -153,7 +155,7 @@ const fragmentShader = /* glsl */ `
       foam += 0.22 * exp(-ring * ring) * smoothstep(0.35, 0.75, drift); // 물러나며 남긴 옅은 띠
       float hull = texture2D(uHeight, muv).g - 0.02 * sin(uTime * 1.6 + drift * 9.0); // 기둥과 선체 둘레
       foam += (0.25 + 0.4 * drift) * smoothstep(0.075, 0.0, hull);
-      color = mix(color, vec3(0.93, 0.95, 0.93) * mix(vec3(1.0), vec3(0.16, 0.22, 0.4), uNight), clamp(foam, 0.0, 0.9));
+      color = mix(color, vec3(0.93, 0.95, 0.93) * mix(vec3(1.0), vec3(0.16, 0.22, 0.4), uNight) * mix(vec3(1.0), vec3(1.05, 0.8, 0.7), uDusk), clamp(foam, 0.0, 0.9));
     }
 
     // 5) 반사와 반짝임
@@ -176,7 +178,7 @@ const fragmentShader = /* glsl */ `
       spec += highlight(n, normalize(back - rd), rough + 0.006) * 0.003;
     }
     color += mix(vec3(1.0, 0.96, 0.88), vec3(0.4, 0.5, 0.8), uNight) * spec / (1.0 + 0.9 * spec);
-    color += (uDeep * 0.35 + 0.16) * mix(vec3(1.0), vec3(0.16, 0.25, 0.42), uNight) * rim * (top ? 0.8 : 1.0); // 밝은 젤리 테두리
+    color += (uDeep * 0.35 + 0.16) * mix(vec3(1.0), vec3(0.16, 0.25, 0.42), uNight) * mix(vec3(1.0), vec3(1.5, 0.95, 0.8), uDusk) * rim * (top ? 0.8 : 1.0); // 밝은 젤리 테두리
 
     // 밤바다: 물결이 이는 자리에서 발광 플랑크톤이 푸르게 빛난다
     if (top && uNight > 0.0) {
