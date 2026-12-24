@@ -1,0 +1,52 @@
+import * as THREE from 'three';
+import { BLOCK } from '../config';
+import { fbm } from './noise';
+
+/** 섬 중심(뒤쪽 모서리). 앞쪽은 수상 오두막이 들어갈 얕은 석호다. */
+export const ISLAND = { x: -2.1, z: -2.2, shore: 2.3, radius: 4.1 };
+const DEEP = { x: 3.6, z: -1.2, radius: 3.6 };
+
+const smooth = THREE.MathUtils.smoothstep;
+
+/** 모래 바닥 높이. 소품 배치와 물 깊이 계산에도 같은 함수를 쓴다. */
+export function terrainHeight(x: number, z: number): number {
+  let h = -1.2 + (fbm(x * 0.45 + 11, z * 0.45 + 5) - 0.5) * 0.55;
+  h -= 0.75 * (1 - smooth(Math.hypot(x - DEEP.x, z - DEEP.z), 0.8, DEEP.radius));
+  // 완만한 언덕 → 물가의 해변 → 물속 경사로 이어지는 모래섬
+  const wobble = (fbm(x * 0.55 + 3, z * 0.55 + 9) - 0.5) * 1.5;
+  const d = Math.hypot(x - ISLAND.x, z - ISLAND.z) + wobble;
+  const land = 0.1 + 0.5 * (1 - smooth(d, 0, ISLAND.shore)) + (fbm(x * 1.1, z * 1.1) - 0.5) * 0.1;
+  return THREE.MathUtils.lerp(land, h, smooth(d, ISLAND.shore * 0.85, ISLAND.radius));
+}
+
+export function createTerrain(): THREE.Mesh {
+  const seg = 180;
+  const geo = new THREE.PlaneGeometry(BLOCK.size, BLOCK.size, seg, seg);
+  geo.rotateX(-Math.PI / 2);
+
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const colors = new Float32Array(pos.count * 3);
+  const deep = new THREE.Color(0xd3c496);
+  const shallow = new THREE.Color(0xf6dfae);
+  const dry = new THREE.Color(0xffeecb);
+  const grass = new THREE.Color(0x86a457);
+  const c = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const h = terrainHeight(x, z);
+    pos.setY(i, h);
+    c.lerpColors(deep, shallow, smooth(h, -1.9, -0.7));
+    c.lerp(dry, smooth(h, -0.15, 0.2));
+    c.lerp(grass, smooth(h + (fbm(x * 2.4, z * 2.4) - 0.5) * 0.3, 0.27, 0.42) * 0.9);
+    c.multiplyScalar(0.95 + fbm(x * 5, z * 5) * 0.1); // 모래 얼룩
+    c.toArray(colors, i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  return mesh;
+}
