@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { stage } from '../core/stage';
 import type { Unit } from '../dive/life';
 import { type createCodex } from './codex';
+import { FACTS } from './facts';
 import { Plate, SERIF } from './plate';
 
 const BUTTON = 46;
+const PAD = 148;
 
 /** 바닷물이 화면을 채우고 비우며 장면을 바꾼다. */
 function createCurtain() {
@@ -35,13 +38,15 @@ function createCurtain() {
   }));
   mesh.renderOrder = 10;
   mesh.visible = false;
-  let phase: 'idle' | 'cover' | 'reveal' = 'idle', t = 0, down = true, swap = () => {};
+  let phase: 'idle' | 'cover' | 'wait' | 'reveal' = 'idle', t = 0, down = true, swap = (): Promise<void> | void => {};
   const ease = (x: number) => x * x * (3 - 2 * x);
   return {
     mesh, uniforms,
     get busy() { return phase !== 'idle'; },
+    /** 물이 화면을 다 가리고 다음 장면을 준비하는 중 */
+    get waiting() { return phase === 'wait'; },
     /** diving: 물이 차오르며 들어간다. 아니면 물이 빠지며 나온다. */
-    start(diving: boolean, change: () => void): void {
+    start(diving: boolean, change: () => Promise<void> | void): void {
       [phase, t, down, swap] = ['cover', 0, diving, change];
     },
     update(dt: number, night: number): void {
@@ -50,12 +55,17 @@ function createCurtain() {
       uniforms.uNight.value = night;
       t += dt;
       const k = ease(Math.min(t / 1.0, 1));
+      if (phase === 'wait') return;
       const covering = phase === 'cover';
       uniforms.uLevel.value = down ? (covering ? k : 1) : (covering ? 1 : 1 - k);
       uniforms.uAlpha.value = down ? (covering ? 1 : 1 - k) : (covering ? k : 1);
       mesh.visible = true;
       if (t < 1.12) return; // 완전히 가린 화면이 한 번은 그려진 뒤 바꾼다
-      if (covering) { swap(); phase = 'reveal'; t = 0; } else { phase = 'idle'; mesh.visible = false; }
+      if (covering) {
+        const show = () => { phase = 'reveal'; t = 0; };
+        const work = swap();
+        if (work) { phase = 'wait'; void work.then(show); } else show();
+      } else { phase = 'idle'; mesh.visible = false; }
     },
   };
 }
@@ -81,6 +91,63 @@ function createDaze() {
   return { mesh, uniforms };
 }
 
+/** 바다로 나갈 준비를 하는 동안: 가운데 Loading과 도는 물방울, 그 아래 바다 이야기 */
+function createLoader() {
+  const group = new THREE.Group(), ring = new Plate(76, 76), title = new Plate(220, 44), fact = new Plate(560, 60);
+  for (const { mesh } of [ring, title, fact]) { mesh.renderOrder = 12; group.add(mesh); }
+  group.visible = false;
+  const halo = (c: CanvasRenderingContext2D) => { c.shadowColor = 'rgba(6,62,78,0.75)'; c.shadowBlur = 9; }; // 밝은 물 위에서도 읽히게
+  ring.draw((c) => {
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      c.beginPath();
+      c.arc(38 + Math.cos(a) * 27, 38 + Math.sin(a) * 27, 2 + i * 0.36, 0, 7);
+      c.fillStyle = `rgba(255,255,255,${0.12 + i * 0.095})`;
+      c.fill();
+    }
+  });
+  title.draw((c) => {
+    c.font = `600 25px ${SERIF}`;
+    c.textAlign = 'center';
+    c.fillStyle = '#ffffff';
+    halo(c);
+    c.fillText('Loading…', 110, 30);
+  });
+  let index = Math.floor(Math.random() * FACTS.length), t = 0, alpha = 0;
+  const write = () => fact.draw((c) => {
+    c.font = `500 15px ${SERIF}`;
+    c.textAlign = 'center';
+    c.fillStyle = '#ffffff';
+    halo(c);
+    const lines = [''];
+    for (const word of FACTS[index].split(' ')) {
+      const longer = `${lines[lines.length - 1]} ${word}`.trim();
+      if (c.measureText(longer).width > fact.w - 16) lines.push(word); else lines[lines.length - 1] = longer;
+    }
+    lines.forEach((line, i) => c.fillText(line, fact.w / 2, 22 + i * 24));
+  });
+  return {
+    group,
+    layout(w: number, h: number): void {
+      ring.mesh.position.set(w / 2, h / 2 + 44, 0);
+      title.mesh.position.set(w / 2, h / 2 - 22, 0);
+      fact.resize(Math.min(560, w - 32), 60);
+      fact.mesh.position.set(w / 2, h / 2 - 84, 0);
+      write();
+    },
+    update(dt: number, on: boolean): void {
+      if (on && !group.visible) { index = (index + 1 + Math.floor(Math.random() * (FACTS.length - 1))) % FACTS.length; t = 0; write(); }
+      alpha += ((on ? 1 : 0) - alpha) * (1 - Math.exp(-dt * 8));
+      group.visible = on || alpha > 0.02;
+      if (!group.visible) return;
+      t += dt;
+      if (on && t > 5) { index = (index + 1) % FACTS.length; t = 0; write(); }
+      ring.mesh.rotation.z -= dt * 4.2;
+      for (const { mesh } of [ring, title, fact]) mesh.material.opacity = alpha;
+    },
+  };
+}
+
 interface Actions { nextDay: () => void; sound: () => void; sail: () => void; home: () => void; codex: () => void }
 export interface HudState {
   night: number; day: number; hour: string; sound: boolean; diving: boolean; fresh: boolean;
@@ -93,8 +160,10 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   const camera = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
   const skip = new Plate(BUTTON, BUTTON), speaker = new Plate(BUTTON, BUTTON), clock = new Plate(118, BUTTON);
   const sail = new Plate(168, 48), home = new Plate(168, 48), book = new Plate(112, 48), alert = new Plate(40, 40);
-  const curtain = createCurtain(), daze = createDaze();
-  scene.add(daze.mesh, clock.mesh, skip.mesh, speaker.mesh, sail.mesh, home.mesh, book.mesh, alert.mesh, codex.mesh, curtain.mesh);
+  const curtain = createCurtain(), daze = createDaze(), loader = createLoader();
+  const pad = new Plate(PAD, PAD), steer = new THREE.Vector2();
+  let padKey = '';
+  scene.add(daze.mesh, clock.mesh, skip.mesh, speaker.mesh, sail.mesh, home.mesh, book.mesh, alert.mesh, pad.mesh, codex.mesh, curtain.mesh, loader.group);
   sail.mesh.visible = home.mesh.visible = alert.mesh.visible = false;
   const buttons = [
     { plate: skip, act: actions.nextDay }, { plate: speaker, act: actions.sound },
@@ -116,7 +185,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   let key = '', pop = 0, asked = false, grow = 0, clockTime = 0, power = 0;
 
   const layout = () => {
-    const w = window.innerWidth, h = window.innerHeight;
+    const w = stage.w, h = stage.h;
     camera.right = w;
     camera.top = h;
     camera.updateProjectionMatrix();
@@ -130,6 +199,8 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       mesh.scale.set(w, h, 1);
     }
     curtain.uniforms.uAspect.value = w / h;
+    pad.mesh.position.set(20 + PAD / 2, 48 + 24 + 8 + PAD / 2, 0);
+    loader.layout(w, h);
     codex.layout();
   };
   layout();
@@ -208,8 +279,34 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     });
   };
 
+  /** 터치 화면의 방향키. 누르고 있는 쪽이 밝아진다 */
+  const paintPad = () => pad.draw((c) => {
+    c.translate(PAD / 2, PAD / 2);
+    c.lineJoin = 'round';
+    for (const [x, y] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      const on = steer.x * x - steer.y * y > 0.35;
+      c.save();
+      c.rotate(Math.atan2(x, -y));
+      c.beginPath();
+      c.roundRect(-23, -72, 46, 50, 14);
+      c.fillStyle = on ? 'rgba(255,255,255,0.92)' : 'rgba(255,253,248,0.5)';
+      c.fill();
+      c.lineWidth = 1;
+      c.strokeStyle = 'rgba(30,70,84,0.28)';
+      c.stroke();
+      c.beginPath();
+      c.moveTo(0, -57); c.lineTo(10, -41); c.lineTo(-10, -41);
+      c.closePath();
+      c.fillStyle = c.strokeStyle = on ? '#1f7f8c' : 'rgba(40,72,84,0.85)';
+      c.lineWidth = 3;
+      c.fill();
+      c.stroke();
+      c.restore();
+    }
+  });
+
   const at = (x: number, y: number) => buttons.find(({ plate: { mesh, w, h } }) => mesh.visible
-    && Math.abs(x - mesh.position.x) < w / 2 + 3 && Math.abs(window.innerHeight - y - mesh.position.y) < h / 2 + 3);
+    && Math.abs(x - mesh.position.x) < w / 2 + 3 && Math.abs(stage.h - y - mesh.position.y) < h / 2 + 3);
   const p = new THREE.Vector3();
   const { clamp } = THREE.MathUtils;
 
@@ -224,6 +321,18 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       b?.act();
       return !!b;
     },
+    /** 방향키가 가리키는 쪽 (x 오른쪽, y 앞) */
+    steer,
+    /** 손가락이 방향키 위에 있으면 true */
+    onPad: (x: number, y: number) => pad.mesh.visible && !codex.open && !curtain.busy
+      && Math.abs(x - pad.mesh.position.x) < PAD / 2 + 6 && Math.abs(stage.h - y - pad.mesh.position.y) < PAD / 2 + 4,
+    /** 누른 채 미끄러지면 방향이 따라 바뀐다. 대각선도 된다 */
+    pushPad(x: number, y: number): void {
+      const dx = x - pad.mesh.position.x, dy = stage.h - y - pad.mesh.position.y;
+      if (Math.hypot(dx, dy) < 12) return void steer.set(0, 0);
+      const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+      steer.set(Math.cos(a), Math.sin(a));
+    },
     /** 선착장 위에 '바다로 나가기' 버튼을 띄우거나 감춘다 */
     ask(open: boolean): void { asked = open; },
     /** 도감 버튼이 살짝 튄다 */
@@ -235,7 +344,11 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       key = next;
       clockTime += dt;
       curtain.update(dt, s.night);
+      loader.update(dt, curtain.waiting);
       home.mesh.visible = s.diving;
+      pad.mesh.visible = s.diving && stage.touch;
+      const aim = `${steer.x.toFixed(1)},${steer.y.toFixed(1)}`;
+      if (pad.mesh.visible && aim !== padKey) { padKey = aim; paintPad(); }
       pop *= Math.exp(-dt * 7);
       book.mesh.scale.setScalar(1 + 0.12 * pop);
       power = Math.max(0, power - dt * 0.75);
@@ -243,7 +356,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       daze.uniforms.uPower.value = Math.min(1, power);
       daze.uniforms.uTime.value = clockTime;
 
-      const w = window.innerWidth, h = window.innerHeight;
+      const w = stage.w, h = stage.h;
       const project = (at: THREE.Vector3) => p.copy(at).project(s.view).set((p.x + 1) / 2 * w, (p.y + 1) / 2 * h, p.z);
       bars.forEach(({ back, front }, i) => {
         const u = s.wounded[i];

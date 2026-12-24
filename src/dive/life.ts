@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { breathe } from '../core/breathe';
+import { stage } from '../core/stage';
 import { Glow } from '../props/glow';
 import { random } from '../world/noise';
 import { createHarpoon } from './harpoon';
@@ -28,7 +30,7 @@ export interface LifeEvents {
   bitten: (power: number) => void;
 }
 
-export function createLife(scene: THREE.Scene, on: LifeEvents) {
+export async function createLife(scene: THREE.Scene, on: LifeEvents) {
   const rnd = random(501), solid = seabedLight(creatureMaterial(), 0.14);
   const clear = seabedLight(creatureMaterial({ transparent: true, opacity: 0.78, roughness: 0.25 }), 0.32);
   const units: Unit[] = [], shoals: Shoal[] = [];
@@ -48,6 +50,7 @@ export function createLife(scene: THREE.Scene, on: LifeEvents) {
   };
 
   for (const s of SPECIES) {
+    await breathe();
     const kinds = shapesOf(s).map((shape) => {
       const geo = new THREE.InstancedBufferGeometry().copy(shape as THREE.InstancedBufferGeometry);
       const total = s.groups * s.each, beat = new THREE.InstancedBufferAttribute(new Float32Array(total * 2), 2);
@@ -235,13 +238,13 @@ export function createLife(scene: THREE.Scene, on: LifeEvents) {
     /** 화면 좌표 근처에서 잡을 수 있는 생물 */
     pick(x: number, y: number, camera: THREE.PerspectiveCamera): Unit | null {
       let best: Unit | null = null, near = 1;
-      const scale = (camera.projectionMatrix.elements[5] * window.innerHeight) / 2;
+      const scale = (camera.projectionMatrix.elements[5] * stage.h) / 2;
       for (const u of shown) {
         if (u.state !== 'live' || u.grow < 0.6) continue;
         a.copy(u.pos).project(camera);
         if (a.z > 1) continue;
         const reach = Math.max(17, (0.46 * u.size * scale) / camera.position.distanceTo(u.pos));
-        const d = Math.hypot(((a.x + 1) / 2) * window.innerWidth - x, ((1 - a.y) / 2) * window.innerHeight - y) / reach;
+        const d = Math.hypot(((a.x + 1) / 2) * stage.w - x, ((1 - a.y) / 2) * stage.h - y) / reach;
         if (d < near) [best, near] = [u, d];
       }
       return best;

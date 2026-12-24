@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { stage } from '../core/stage';
 import { SPECIES, type Species, TOTAL, shapesOf } from '../dive/species';
 import { Plate, SERIF } from './plate';
 
@@ -86,11 +87,11 @@ export function createCodex(renderer: THREE.WebGLRenderer, owned: Record<string,
       s.fillStyle = 'rgba(120,124,140,0.45)';
       s.fillRect(0, 0, shadows.width, shadows.height);
     }
-    const W = plate.w, H = plate.h, wide = W > 720;
+    const W = plate.w, H = plate.h, wide = W > 640, tall = wide && H > 520; // 휴대폰 가로 화면은 넓지만 낮다
     const ink = dark ? '#eef0ff' : '#463c34', soft = dark ? 'rgba(222,228,255,0.66)' : 'rgba(70,60,52,0.66)';
     const paper = dark ? '#2b3558' : '#fdf9f1', card = dark ? 'rgba(255,255,255,0.07)' : 'rgba(110,90,60,0.07)', accent = dark ? '#7fd0dc' : '#1f7f8c';
-    const side = wide ? 316 : W - 40, below = wide ? 0 : 236;
-    const gx = 20, gy = 68, gw = wide ? W - side - 60 : W - 40, gh = H - gy - below - 54;
+    const side = wide ? (tall ? 316 : 290) : W - 40, below = wide ? 0 : 236;
+    const gx = 20, gy = H < 520 ? 58 : 68, gw = wide ? W - side - 60 : W - 40, gh = H - gy - below - (H < 520 ? 44 : 54);
     const cols = Math.max(3, Math.floor(gw / 96)), rows = Math.max(1, Math.floor(gh / 104)), cw = gw / cols, ch = gh / rows, per = cols * rows;
     pages = Math.ceil(TOTAL / per);
     page = Math.min(page, pages - 1);
@@ -144,17 +145,17 @@ export function createCodex(renderer: THREE.WebGLRenderer, owned: Record<string,
       const s = SPECIES[chosen], known = seen.has(s.id);
       const dx = wide ? W - side - 20 : 20, dy = wide ? gy + 3 : H - below - 2, dh = wide ? H - gy - 23 : below - 16;
       box(dx, dy, side, dh, 18, card);
-      const art = wide ? 200 : 112, tx = wide ? dx + side / 2 : dx + art + 26, align = wide ? 'center' : 'left';
-      picture(c, chosen, wide ? dx + (side - art) / 2 : dx + 10, dy + (wide ? 8 : 6), art, known);
-      let y = wide ? dy + art + 36 : dy + 38;
+      const art = tall ? 200 : wide ? 92 : 112, tx = tall ? dx + side / 2 : dx + art + 26, align = tall ? 'center' : 'left';
+      picture(c, chosen, tall ? dx + (side - art) / 2 : dx + 10, dy + (tall ? 8 : 6), art, known);
+      let y = tall ? dy + art + 36 : dy + 38;
       text(known ? s.name : '???', tx, y, 23, ink, align);
-      text(`난이도 ${'★'.repeat(s.level)}${'☆'.repeat(5 - s.level)}`, tx, (y += 26), 14, soft, align);
+      text(`난이도 ${'★'.repeat(s.level)}${'☆'.repeat(5 - s.level)}`, tx, (y += 26), tall ? 14 : 13, soft, align);
       text(known ? `보유 ${owned[s.id] ?? 0}${UNIT(s)}` : '아직 잡지 못했어요', tx, (y += 26), 16, known ? accent : soft, align);
       if (known) {
-        y = wide ? y + 42 : dy + art + 26;
+        y = tall ? y + 42 : dy + art + 26;
         text('만들 수 있는 메뉴', dx + 20, y, 14, soft);
-        s.menus.forEach((m, i) => text(m, dx + 20 + (wide ? 0 : (i % 2) * (side / 2 - 8)), y + 28 + (wide ? i * 27 : Math.floor(i / 2) * 25), wide ? 17 : 15));
-      } else if (s.temper !== 'calm' && wide) text('건드리면 덤벼들 수 있어요', tx, y + 28, 14, soft, 'center');
+        s.menus.forEach((m, i) => text(m, dx + 20 + (wide ? 0 : (i % 2) * (side / 2 - 8)), y + 28 + (wide ? i * (tall ? 27 : 24) : Math.floor(i / 2) * 25), tall ? 17 : 15));
+      } else if (s.temper !== 'calm' && tall) text('건드리면 덤벼들 수 있어요', tx, y + 28, 14, soft, 'center');
     });
   };
 
@@ -168,13 +169,13 @@ export function createCodex(renderer: THREE.WebGLRenderer, owned: Record<string,
       plate.mesh.visible = open;
     },
     layout(): void {
-      const w = window.innerWidth, h = window.innerHeight;
+      const w = stage.w, h = stage.h;
       plate.resize(Math.min(1080, w - 20), Math.min(680, h - 24));
       plate.mesh.position.set(Math.round(w / 2), Math.round(h / 2), 0);
       if (open) draw();
     },
     press(x: number, y: number): void {
-      const px = x - plate.mesh.position.x + plate.w / 2, py = y - (window.innerHeight - plate.mesh.position.y) + plate.h / 2;
+      const px = x - plate.mesh.position.x + plate.w / 2, py = y - (stage.h - plate.mesh.position.y) + plate.h / 2;
       if (px < 0 || py < 0 || px > plate.w || py > plate.h) open = false; // 바깥을 누르면 닫는다
       else zones.find((z) => px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h)?.act();
       plate.mesh.visible = open;

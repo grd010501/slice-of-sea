@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { breathe } from '../core/breathe';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Glow } from '../props/glow';
 import { Kit, Strands, place } from '../props/kit';
@@ -88,11 +89,14 @@ export function seabedLight<T extends THREE.MeshStandardMaterial>(material: T, g
   });
 }
 
-function sand(): THREE.Mesh {
+async function sand(): Promise<THREE.Mesh> {
   const size = 120, seg = 250;
   const geo = new THREE.PlaneGeometry(size, size, seg, seg).rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) pos.setY(i, seabedHeight(pos.getX(i), pos.getZ(i)));
+  for (let i = 0; i < pos.count; i++) {
+    if (i % 1000 === 0) await breathe();
+    pos.setY(i, seabedHeight(pos.getX(i), pos.getZ(i)));
+  }
   geo.computeVertexNormals();
   const material = patch(seabedLight(new THREE.MeshStandardMaterial({ color: 0xe2c795, roughness: 0.95 }), 0.04), 'sand', (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
@@ -107,7 +111,7 @@ function sand(): THREE.Mesh {
   return mesh;
 }
 
-function rocks(): THREE.Group {
+async function rocks(): Promise<THREE.Group> {
   const group = new THREE.Group();
   const shell = new THREE.IcosahedronGeometry(1, 11);
   shell.deleteAttribute('normal');
@@ -115,7 +119,8 @@ function rocks(): THREE.Group {
   const base = mergeVertices(shell);
   const material = seabedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 0.05, true);
   const p = V(0, 0, 0), stone = new THREE.Color(0x8c8478), moss = new THREE.Color(0x6f9a6a), pink = new THREE.Color(0xc79aa0), c = new THREE.Color();
-  ROCKS.forEach(([x, z, r, h], i) => {
+  for (const [i, [x, z, r, h]] of ROCKS.entries()) {
+    await breathe();
     const geo = base.clone(), pos = geo.attributes.position as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
     for (let k = 0; k < pos.count; k++) {
@@ -131,16 +136,17 @@ function rocks(): THREE.Group {
     mesh.position.set(x, seabedHeight(x, z) + h * 0.12, z);
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
-  });
+  }
   return group;
 }
 
-function garden(): THREE.Group {
+async function garden(): Promise<THREE.Group> {
   const group = new THREE.Group(), rnd = random(202);
   const hard = seabedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), 0.16, true);
   const leaf = seabedLight(leafMaterial(), 0.1, true);
   // 바위마다 따로 묶어, 보이지 않는 산호는 그리지 않는다
-  ROCKS.forEach(([rx, rz, r], c) => {
+  for (const [c, [rx, rz, r]] of ROCKS.entries()) {
+    await breathe();
     const rich = Math.min(within(rx, rz, 'reef'), within(rx, rz, 'garden')) < 1.25;
     const count = Math.round((rich ? 6 : 2) + r * (rich ? 3 : 1.4)), kit = new Kit(201 + c);
     for (let i = 0; i < count; i++) {
@@ -151,7 +157,7 @@ function garden(): THREE.Group {
       for (const p of coral((i + c) % 5, rnd, color)) kit.add(p.geo, p.color, p.matrix ? base.clone().multiply(p.matrix) : base, 0.05);
     }
     group.add(kit.mesh(hard));
-  });
+  }
   const plant = (weeds: Strands) => {
     const mesh = new THREE.Mesh(weeds.geometry(), leaf);
     mesh.receiveShadow = true;
@@ -164,6 +170,7 @@ function garden(): THREE.Group {
   const groves: [number, number, number, number, number][] = [[-8.2, 0.8, 1.7, 40, 1], [8.6, -0.4, 1.5, 32, 1], [-1.6, -8.8, 1.8, 34, 1], [5.2, 7.6, 1.6, 30, 1], [26, 3, 1.8, 34, 1], [3, 24, 1.8, 34, 1], [-26, -12, 1.8, 34, 1.2]];
   for (let i = 0; i < 13; i++) groves.push([kx + Math.cos(i * 2.4) * 9 * Math.sqrt(i / 13), kz + Math.sin(i * 2.4) * 9 * Math.sqrt(i / 13), 1.5, 34, 1.5]);
   for (const [cx, cz, spread, n, tall] of groves) {
+    await breathe();
     const weeds = new Strands();
     for (let i = 0; i < n; i++) {
       const a = rnd() * 6.28, d = spread * Math.sqrt(rnd());
@@ -182,6 +189,7 @@ function garden(): THREE.Group {
   // 바닥의 바다풀. 칸으로 나누어 보이는 곳만 그린다
   const TILE = 14;
   for (let tx = -2; tx <= 2; tx++) for (let tz = -2; tz <= 2; tz++) {
+    await breathe();
     const weeds = new Strands();
     for (let i = 0; i < 420; i++) {
       const x = (tx + rnd() - 0.5) * TILE, z = (tz + rnd() - 0.5) * TILE;
@@ -273,7 +281,7 @@ const HORIZON = new THREE.Color();
 const DAY = new THREE.Color(0x3cb2bf), NIGHT = new THREE.Color(0x0b2a4e);
 
 /** 선착장에서 배를 타고 나가면 만나는 산호초 바닷속 */
-export function createSeabed() {
+export async function createSeabed() {
   const scene = new THREE.Scene();
   const fog = new THREE.FogExp2(0x000000, 0.031);
   scene.fog = fog;
@@ -286,8 +294,8 @@ export function createSeabed() {
   sun.shadow.bias = -0.0012;
   sun.shadow.normalBias = 0.07;
   Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 45 });
-  const shafts = rays(), far = water(), stones = rocks(), plants = garden();
-  scene.add(sky, sun, sun.target, far, sand(), stones, plants, shafts);
+  const shafts = rays(), far = water(), ground = await sand(), stones = await rocks(), plants = await garden();
+  scene.add(sky, sun, sun.target, far, ground, stones, plants, shafts);
   // 물빛에 가려 보이지 않는 먼 것은 그리지 않는다
   const chunks = [...stones.children, ...plants.children].map((o) => {
     const mesh = o as THREE.Mesh;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fitCanvas, measure, stage } from './core/stage';
 import { BLOCK, type WaterColor } from './config';
 import { DIVE_VIEW, ISLAND_VIEW, createCamera } from './core/camera';
 import { createDaylight } from './core/daylight';
@@ -38,7 +39,7 @@ const daylight = createDaylight(scene, lights.sun, lights.sky, water.sunDirectio
 const sound = new Sound();
 
 /** 수중맵은 처음 나갈 때 만든다 (섬 화면의 시작 시간을 늘리지 않는다) */
-let sea: { seabed: ReturnType<typeof createSeabed>; life: ReturnType<typeof createLife> } | null = null;
+let sea: { seabed: Awaited<ReturnType<typeof createSeabed>>; life: Awaited<ReturnType<typeof createLife>> } | null = null;
 let diving = false;
 let streak = 0;
 let shake = 0;
@@ -46,32 +47,61 @@ const travel = (dive: boolean) => {
   if (hud.curtain.busy || codex.open || dive === diving) return;
   hud.ask(false);
   sound.plunge();
-  hud.curtain.start(dive, () => {
-    if (dive && !sea) {
-      const seabed = createSeabed();
-      sea = {
-        seabed,
-        life: createLife(seabed.scene, {
-          caught: (s) => {
-            game.owned[s.id] = (game.owned[s.id] ?? 0) + 1;
-            if (!game.seen.has(s.id)) { game.seen.add(s.id); game.fresh = true; codex.select(s.id); }
-            hud.pop();
-            sound.chime(streak++);
-            save();
-          },
-          shot: () => sound.shot(),
-          hit: (last) => sound.thud(last),
-          warned: () => sound.growl(),
-          bitten: (power) => { sound.bump(); hud.daze(power * 1.3); shake = power; },
-        }),
-      };
-    }
+  const enter = () => {
     diving = dive;
     island.controls.enabled = !dive;
     reef.controls.enabled = dive;
     if (dive) reef.reset();
+  };
+  hud.curtain.start(dive, () => {
+    if (!dive || sea) return enter();
+    return openSea().then(enter, (error) => console.error('바닷속을 준비하지 못했습니다', error)); // 실패하면 섬에 남는다
   });
 };
+
+/** 화면을 멈추지 않고 바닷속을 조금씩 만든다 */
+let warmUp: (() => boolean) | null = null;
+const openSea = async () => {
+  const since = performance.now();
+  const seabed = await createSeabed();
+  const life = await createLife(seabed.scene, {
+    caught: (s) => {
+      game.owned[s.id] = (game.owned[s.id] ?? 0) + 1;
+      if (!game.seen.has(s.id)) { game.seen.add(s.id); game.fresh = true; codex.select(s.id); }
+      hud.pop();
+      sound.chime(streak++);
+      save();
+    },
+    shot: () => sound.shot(),
+    hit: (last) => sound.thud(last),
+    warned: () => sound.growl(),
+    bitten: (power) => { sound.bump(); hud.daze(power * 1.3); shake = power; },
+  });
+  await renderer.compileAsync(seabed.scene, reef.camera);
+  // 가림막 뒤에서 몇 개씩 미리 그려, 들어간 순간 멈칫하지 않게 한다
+  const parts: { o: THREE.Object3D; visible: boolean; culled: boolean }[] = [];
+  seabed.scene.traverse((o) => {
+    if (!(o instanceof THREE.Mesh || o instanceof THREE.Points)) return;
+    parts.push({ o, visible: o.visible, culled: o.frustumCulled });
+    o.visible = o.frustumCulled = false;
+  });
+  let next = 0;
+  await new Promise<void>((done) => {
+    warmUp = () => {
+      const batch = parts.slice(next, (next += 8));
+      for (const { o } of batch) o.visible = true;
+      renderer.render(seabed.scene, reef.camera);
+      for (const { o } of batch) o.visible = false;
+      if (next < parts.length) return false;
+      done();
+      return true;
+    };
+  });
+  for (const { o, visible, culled } of parts) { o.visible = visible; o.frustumCulled = culled; }
+  await new Promise((done) => setTimeout(done, Math.max(0, 2500 - (performance.now() - since)))); // 바다 이야기를 읽을 틈
+  sea = { seabed, life };
+};
+
 const save = () => { game.time = daylight.now; saveGame(game); };
 window.addEventListener('pagehide', save);
 const codex = createCodex(renderer, game.owned, game.seen);
@@ -95,7 +125,9 @@ reef.controls.enabled = false;
 const view = () => (diving ? reef : island);
 
 window.addEventListener('resize', () => {
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  measure();
+  renderer.setSize(stage.w, stage.h);
+  fitCanvas(renderer.domElement);
   island.resize();
   reef.resize();
   hud.layout();
@@ -110,7 +142,7 @@ const push = new THREE.Vector2();
 /** WASD와 방향키 */
 const steer = () => {
   const on = (...keys: string[]) => (keys.some((k) => held.has(k)) ? 1 : 0);
-  return codex.open ? push.set(0, 0) : push.set(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'));
+  return codex.open ? push.set(0, 0) : push.set(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown')).add(hud.steer);
 };
 window.addEventListener('wheel', (e) => {
   if (!codex.open) return;
@@ -141,7 +173,7 @@ const down = new THREE.Vector2();
 const hit = new THREE.Vector3();
 const pointer = new THREE.Vector2();
 const aim = (e: PointerEvent) =>
-  raycaster.setFromCamera(pointer.set((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2), view().camera);
+  raycaster.setFromCamera(pointer.set((e.clientX / stage.w) * 2 - 1, 1 - (e.clientY / stage.h) * 2), view().camera);
 
 // 선착장이나 돛단배를 가리켰는지: 넉넉한 상자로 확인한다
 const dockSpot = dockToWorld(0, 0.5, DOCK.length * 0.6);
@@ -159,6 +191,28 @@ const onHarbor = (e: PointerEvent) => {
 };
 let touches = 0; // 두 손가락 조작 뒤 떼는 손가락이 클릭이 되지 않게 한다
 let multi = false;
+
+// 방향키를 누른 손가락은 따로 다룬다. 다른 손가락은 그대로 각도를 바꾸거나 작살을 쏜다.
+let thumb = -1;
+window.addEventListener('pointerdown', (e) => {
+  if (thumb >= 0 || !hud.onPad(e.clientX, e.clientY)) return;
+  e.stopImmediatePropagation();
+  sound.wake();
+  thumb = e.pointerId;
+  hud.pushPad(e.clientX, e.clientY);
+}, true);
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== thumb) return;
+  e.stopImmediatePropagation();
+  hud.pushPad(e.clientX, e.clientY);
+}, true);
+for (const name of ['pointerup', 'pointercancel'] as const) window.addEventListener(name, (e) => {
+  if (e.pointerId !== thumb) return;
+  e.stopImmediatePropagation();
+  sound.wake();
+  thumb = -1;
+  hud.steer.set(0, 0);
+}, true);
 
 // 화면 안 버튼은 카메라보다 먼저 입력을 받는다.
 window.addEventListener('pointerdown', (e) => {
@@ -213,7 +267,9 @@ renderer.setAnimationLoop((now) => {
     wounded: diving ? sea!.life.wounded : [], attacker: (diving && sea!.life.attacker?.phase !== 'leave' && sea!.life.attacker?.u) || null,
   });
   renderer.shadowMap.needsUpdate = true;
-  if (diving && sea) {
+  if (hud.curtain.waiting) { // 물이 화면을 다 가렸으니 장면은 그리지 않고 준비에 힘을 쏟는다
+    if (warmUp?.()) warmUp = null;
+  } else if (diving && sea) {
     seaUniforms.uTime.value += dt;
     if (!codex.open) sea.life.update(time, dt, reef.camera, reef.controls.target); // 도감을 보는 동안 바다는 멈춘다
     sea.seabed.update(time, daylight.night, daylight.dusk, reef.controls.target);

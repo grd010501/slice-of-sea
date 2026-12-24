@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { stage } from './stage';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BLOCK } from '../config';
 import { seabedHeight } from '../dive/seabed';
@@ -26,19 +27,23 @@ export function createCamera(dom: HTMLElement, view: View) {
   /** 화면 비율에 맞춰 장면이 들어오는 거리 */
   const fitDistance = (aspect: number) =>
     view.radius / (Math.tan(THREE.MathUtils.degToRad(view.fov / 2)) * Math.min(1, aspect * 0.92));
-  const camera = new THREE.PerspectiveCamera(view.fov, window.innerWidth / window.innerHeight, view.fov > 30 ? 0.3 : 1, 300);
+  const camera = new THREE.PerspectiveCamera(view.fov, stage.w / stage.h, view.fov > 30 ? 0.3 : 1, 300);
   const controls = new OrbitControls(camera, dom);
   controls.enableDamping = true;
   controls.dampingFactor = 0.07;
   controls.rotateSpeed = 0.7;
-  // 한 손가락·왼쪽 드래그는 이동, 두 손가락·오른쪽 드래그는 각도 조절
+  // 섬: 한 손가락·왼쪽 드래그는 이동, 두 손가락·오른쪽 드래그는 각도 조절
   controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
-  controls.zoomToCursor = true; // 가리킨 곳으로 확대
+  if (view.ground) { // 바닷속: 드래그는 모두 각도 조절이고, 이동은 방향키가 맡는다
+    controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+    controls.touches.ONE = THREE.TOUCH.ROTATE;
+    controls.enablePan = false;
+  }
+  controls.zoomToCursor = !view.ground; // 가리킨 곳으로 확대
   controls.zoomSpeed = 2.2; // 휠 14칸 정도면 집 바로 앞까지 간다
   controls.minPolarAngle = THREE.MathUtils.degToRad(18);
   controls.maxPolarAngle = THREE.MathUtils.degToRad(view.ground ? 97 : 80); // 섬에서는 바닥 아래로 내려가지 않고, 바닷속에서는 위를 올려다볼 수 있다
-  if (view.ground) controls.panSpeed = 2; // 넓은 바다를 손가락으로도 시원하게 돌아다닌다
   // 이동은 바닥을 따라, 확대는 시선 방향으로 (OrbitControls가 한 값을 함께 쓴다)
   let fingers = 0;
   const count = (d: number) => () => { fingers = Math.max(0, fingers + d); controls.screenSpacePanning = fingers > 1; };
@@ -61,7 +66,7 @@ export function createCamera(dom: HTMLElement, view: View) {
   reset();
 
   const resize = () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.aspect = stage.w / stage.h;
     camera.updateProjectionMatrix();
     const next = fitDistance(camera.aspect);
     const zoom = camera.position.distanceTo(controls.target) / base;
