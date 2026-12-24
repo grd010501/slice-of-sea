@@ -155,7 +155,7 @@ function createLoader() {
 interface Actions { nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void }
 export interface HudState {
   night: number; day: number; hour: string; fps: string; diving: boolean; fresh: boolean; lives: number;
-  dock: THREE.Vector3; view: THREE.PerspectiveCamera; wounded: Unit[]; attacker: Unit | null;
+  dock: THREE.Vector3; view: THREE.PerspectiveCamera; aimed: boolean; wounded: Unit[]; attacker: Unit | null;
 }
 
 /**
@@ -168,10 +168,25 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   const hearts = new Plate(160, 52), eyes = createEyes();
   const meter = new Plate(96, 24), hint = new Plate(620, 30);
   const sail = new Plate(172, 52), home = new Plate(172, 52), book = new Plate(120, 52), alert = new Plate(40, 40);
+  const sights = [false, true].map((on) => { // 화면 한가운데의 조준점. 생물이 걸리면 노랗게 커진다
+    const plate = new Plate(44, 44);
+    plate.draw((c) => {
+      for (const [color, width] of [['rgba(8,40,54,0.45)', 5], [on ? '#ffd24a' : '#ffffff', 2.2]] as const) {
+        c.strokeStyle = c.fillStyle = color;
+        c.lineWidth = width;
+        c.lineCap = 'round';
+        c.beginPath(); c.arc(22, 22, 11, 0, 7); c.stroke();
+        for (const [x, y] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { c.beginPath(); c.moveTo(22 + x * 11, 22 + y * 11); c.lineTo(22 + x * 16, 22 + y * 16); c.stroke(); }
+        c.beginPath(); c.arc(22, 22, width * 0.8, 0, 7); c.fill();
+      }
+    });
+    return plate;
+  });
+  let lock = 0;
   const curtain = createCurtain(), daze = createDaze(), loader = createLoader();
   const pad = new Plate(PAD, PAD), steer = new THREE.Vector2();
   let padKey = '';
-  scene.add(daze.mesh, hearts.mesh, meter.mesh, hint.mesh, clock.mesh, skip.mesh, gear.mesh, sail.mesh, home.mesh, book.mesh, alert.mesh, pad.mesh, panel.mesh, codex.mesh, curtain.mesh, loader.group);
+  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, skip.mesh, gear.mesh, sail.mesh, home.mesh, book.mesh, alert.mesh, pad.mesh, panel.mesh, codex.mesh, curtain.mesh, loader.group);
   sail.mesh.visible = home.mesh.visible = alert.mesh.visible = false;
   const buttons = [
     { plate: skip, act: actions.nextDay }, { plate: gear, act: actions.settings },
@@ -407,6 +422,12 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       book.mesh.visible = skip.mesh.visible = clock.mesh.visible = !clean;
       pad.mesh.visible = s.diving && stage.touch && !clean;
       hearts.mesh.visible = s.diving && !clean;
+      lock += ((s.aimed ? 1 : 0) - lock) * (1 - Math.exp(-dt * 20));
+      sights.forEach(({ mesh }, i) => {
+        mesh.visible = s.diving && !clean && !panel.open && !busy() && s.aimed === !!i;
+        mesh.position.set(stage.w / 2, stage.h / 2, 0);
+        mesh.scale.setScalar(1 + 0.2 * lock);
+      });
       if (s.lives < lastLives) ache = 1;
       lastLives = s.lives;
       if (heartKey !== `${dark}${s.lives}`) { heartKey = `${dark}${s.lives}`; paintHearts(dark, s.lives); }
@@ -427,7 +448,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       if (hint.mesh.visible && hintKey !== `${place}${dark}`) {
         hintKey = `${place}${dark}`;
         const text = s.diving
-          ? (stage.touch ? '방향키로 이동   드래그로 둘러보기   생물을 눌러 작살' : '방향키 또는 WASD 이동   마우스로 둘러보기   생물을 클릭해 작살')
+          ? (stage.touch ? '방향키로 이동   드래그로 가운데에 맞추고   화면을 눌러 작살' : '방향키 또는 WASD 이동   마우스로 가운데에 맞추고   클릭해 작살')
           : (stage.touch ? '한 손가락 이동   두 손가락 회전과 확대   선착장을 눌러 바다로' : '드래그 이동   오른쪽 드래그 회전   휠 확대   선착장을 눌러 바다로');
         hint.draw((c) => {
           c.font = `700 ${14 * GROW}px ${FONT}`;

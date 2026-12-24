@@ -178,6 +178,14 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     for (let d = 1; d < 24; d += 0.25) { ray.at(d, a); if (a.y < seabedHeight(a.x, a.z)) break; }
     return a.clone();
   };
+  /** 눈과 생물 사이를 바위가 가리는지 */
+  const hiding = (eye: THREE.Vector3, u: Unit) => ROCKS.some(([x, z, r, h]) => {
+    const w = r * 0.85, t = h * 0.85, y = seabedHeight(x, z);
+    a.set((eye.x - x) / w, (eye.y - y) / t, (eye.z - z) / w);
+    b.set((u.pos.x - x) / w, (u.pos.y - y) / t, (u.pos.z - z) / w).sub(a); // 바위를 둥근 공으로 펴서 잰다
+    const k = -a.dot(b) / b.lengthSq();
+    return k > 0 && k < 1 && a.addScaledVector(b, k).lengthSq() < 1;
+  });
   let shown: Unit[] = [];
   const before = V(), heading = new THREE.Vector2();
 
@@ -299,7 +307,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
         if (a.z > 1) continue;
         const reach = Math.max(17, (0.46 * u.size * scale) / camera.position.distanceTo(u.pos));
         const d = Math.hypot(((a.x + 1) / 2) * stage.w - x, ((1 - a.y) / 2) * stage.h - y) / reach;
-        if (d < near) [best, near] = [u, d];
+        if (d < near && !hiding(camera.position, u)) [best, near] = [u, d];
       }
       return best;
     },

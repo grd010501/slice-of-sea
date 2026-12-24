@@ -235,6 +235,7 @@ const canvas = renderer.domElement;
 const raycaster = new THREE.Raycaster();
 const surface = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const down = new THREE.Vector2();
+let downAt = 0;
 const hit = new THREE.Vector3();
 const pointer = new THREE.Vector2();
 const aim = (e: PointerEvent) =>
@@ -289,6 +290,7 @@ window.addEventListener('pointerdown', (e) => {
   touches++;
   multi = touches > 1;
   down.set(e.clientX, e.clientY);
+  downAt = e.timeStamp;
 }, true);
 for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, () => { touches = Math.max(0, touches - 1); hud.release(); });
 window.addEventListener('pointermove', (e) => { if (panel.dragging) panel.drag(e.clientX, e.clientY); }, true);
@@ -296,11 +298,13 @@ window.addEventListener('pointermove', (e) => { if (panel.dragging) panel.drag(e
 // 드래그가 아닌 짧은 클릭: 버튼 → 작살(수중맵) 또는 선착장 → 물결 순서로 확인한다.
 canvas.addEventListener('pointerup', (e) => {
   sound.wake(); // 터치에서는 손을 뗄 때부터 소리를 켤 수 있다
-  if (multi || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > (e.pointerType === 'touch' ? 10 : 5)) return;
+  // 바닷속에서는 마우스로 둘러보면서 쏘므로, 짧게 눌렀다면 조금 움직였어도 클릭으로 본다
+  const quick = diving && e.pointerType === 'mouse' && e.timeStamp - downAt < 250;
+  if (multi || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > (e.pointerType === 'touch' ? 10 : quick ? 60 : 5)) return;
   if (hud.press(e.clientX, e.clientY)) return;
   if (diving) {
-    aim(e);
-    sea!.life.strike(e.clientX, e.clientY, reef.camera, raycaster.ray);
+    raycaster.setFromCamera(pointer.set(0, 0), reef.camera); // 어디를 누르든 화면 한가운데로 쏜다
+    sea!.life.strike(stage.w / 2, stage.h / 2, reef.camera, raycaster.ray);
     return;
   }
   const harborHit = onHarbor(e);
@@ -335,7 +339,7 @@ canvas.addEventListener('pointermove', (e) => {
   let active = hud.over(e.clientX, e.clientY);
   hud.hover(e.clientX, e.clientY);
   if (diving) {
-    canvas.style.cursor = active ? 'pointer' : sea!.life.pick(e.clientX, e.clientY, reef.camera) ? 'crosshair' : 'default';
+    canvas.style.cursor = active ? 'pointer' : 'default';
     return;
   }
   active ||= onHarbor(e);
@@ -365,6 +369,7 @@ renderer.setAnimationLoop((now) => {
   sound.update(water.wave, daylight.night, diving);
   hud.update(dt, {
     night: daylight.night, day: daylight.day, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, lives: lives(), dock: dockSpot, view: view().camera,
+    aimed: diving && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera),
     wounded: diving ? sea!.life.wounded : [], attacker: (diving && /warn|charge/.test(sea!.life.attacker?.phase ?? '') && sea!.life.attacker?.u) || null,
   });
   renderer.shadowMap.needsUpdate = frame++ % QUALITY[settings.quality].every === 0;
