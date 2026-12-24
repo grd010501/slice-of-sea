@@ -22,6 +22,7 @@ export function createCamera(dom: HTMLElement) {
   controls.rotateSpeed = 0.7;
   controls.enablePan = false;
   controls.zoomToCursor = true; // 가리킨 곳으로 확대
+  controls.zoomSpeed = 2.2; // 휠 14칸 정도면 집 바로 앞까지 간다
   controls.cursor.copy(TARGET);
   controls.maxTargetRadius = 5;
   controls.minPolarAngle = THREE.MathUtils.degToRad(18);
