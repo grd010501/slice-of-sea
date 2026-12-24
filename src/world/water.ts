@@ -254,8 +254,13 @@ export class Water {
   private behind: THREE.WebGLRenderTarget;
   private mirror: THREE.WebGLRenderTarget;
   private mirrorCamera = new THREE.PerspectiveCamera();
-  /** 수면에 비치지 않는 것 (배경 그림자 등) */
+  /** 수면에 비치지 않는 것 (배경, 물속에만 있는 것) */
   readonly unreflected: THREE.Object3D[] = [];
+  /** 물을 통해 볼 일이 없는 것 (땅 위의 집과 나무) */
+  readonly dry: THREE.Object3D[] = [];
+  private mirrorScale = 0.5;
+  private away = new THREE.PerspectiveCamera(1, 1, 0.1, 1);
+  private speck = new THREE.WebGLRenderTarget(1, 1);
   private uniforms;
 
   constructor(renderer: THREE.WebGLRenderer, sun: THREE.DirectionalLight) {
@@ -287,6 +292,12 @@ export class Water {
       mesh.frustumCulled = false;
       this.group.add(mesh);
     }
+  }
+
+  setQuality(q: { field: number; mirror: number; samples: number }): void {
+    this.field.setSize(q.field);
+    this.mirrorScale = q.mirror;
+    for (const rt of [this.behind, this.mirror]) if (rt.samples !== q.samples) { rt.samples = q.samples; rt.dispose(); }
   }
 
   setColor(name: WaterColor): void {
@@ -322,16 +333,25 @@ export class Water {
       .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
 
     this.group.visible = false;
+    if (renderer.shadowMap.needsUpdate) {
+      // 아무것도 없는 곳을 보는 카메라로 그림자만 먼저 그린다. 그래야 아래 두 화면에서 안 보이는 것을 뺄 수 있다
+      this.away.position.set(0, 900, 0);
+      this.away.lookAt(0, 1000, 1);
+      renderer.setRenderTarget(this.speck);
+      renderer.render(scene, this.away);
+    }
+    for (const o of this.dry) o.visible = false;
     renderer.setRenderTarget(this.behind);
     renderer.render(scene, camera);
+    for (const o of this.dry) o.visible = true;
     this.reflect(renderer, scene, camera, size);
     renderer.setRenderTarget(null);
     this.group.visible = true;
   }
 
-  /** 수면 아래로 뒤집은 카메라로 물 위 장면만 반 해상도로 그린다. */
+  /** 수면 아래로 뒤집은 카메라로 물 위 장면만 작게 그린다. */
   private reflect(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, size: THREE.Vector2): void {
-    const w = Math.ceil(size.x / 2), h = Math.ceil(size.y / 2);
+    const w = Math.ceil(size.x * this.mirrorScale), h = Math.ceil(size.y * this.mirrorScale);
     if (this.mirror.width !== w || this.mirror.height !== h) this.mirror.setSize(w, h);
     const cam = this.mirrorCamera, e = camera.matrixWorld.elements;
     cam.position.set(e[12], -e[13], e[14]);

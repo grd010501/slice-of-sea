@@ -1,15 +1,18 @@
 import * as THREE from 'three';
 import { fitCanvas, measure, stage } from './core/stage';
-import { BLOCK, type WaterColor } from './config';
+import { BLOCK } from './config';
 import { DIVE_VIEW, ISLAND_VIEW, createCamera } from './core/camera';
 import { createDaylight } from './core/daylight';
+import { loadFont } from './core/font';
 import { createLights } from './core/lights';
 import { createRenderer } from './core/renderer';
 import { createLife } from './dive/life';
 import { createSeabed } from './dive/seabed';
 import { createCodex } from './play/codex';
 import { createHud } from './play/hud';
+import { createPanel, toggleFullscreen } from './play/panel';
 import { loadGame, saveGame } from './play/save';
+import { type Level, QUALITY, loadSettings, saveSettings } from './play/settings';
 import { Sound } from './play/sound';
 import { createBoat } from './props/boat';
 import { createDock } from './props/dock';
@@ -26,6 +29,7 @@ import { createTerrain, terrainHeight } from './world/terrain';
 import { seaUniforms } from './world/underwater';
 import { Water } from './world/water';
 
+await loadFont();
 const renderer = createRenderer();
 const scene = new THREE.Scene();
 const lights = createLights();
@@ -35,6 +39,7 @@ const boat = createBoat(water.heightAt);
 const fish = createFish();
 const lamps = createLamps();
 const game = loadGame();
+const settings = loadSettings();
 const daylight = createDaylight(scene, lights.sun, lights.sky, water.sunDirection, backdrop.shade, game.time);
 const sound = new Sound();
 
@@ -77,6 +82,7 @@ const openSea = async () => {
     warned: () => sound.growl(),
     bitten: (power) => { sound.bump(); hud.daze(power * 1.3); shake = power; },
   });
+  seabed.setShadow(Math.min(2048, QUALITY[settings.quality].shadow));
   await renderer.compileAsync(seabed.scene, reef.camera);
   // 가림막 뒤에서 몇 개씩 미리 그려, 들어간 순간 멈칫하지 않게 한다
   const parts: { o: THREE.Object3D; visible: boolean; culled: boolean }[] = [];
@@ -105,19 +111,40 @@ const openSea = async () => {
 const save = () => { game.time = daylight.now; saveGame(game); };
 window.addEventListener('pagehide', save);
 const codex = createCodex(renderer, game.owned, game.seen);
-const openCodex = () => { game.fresh = false; codex.toggle(daylight.night > 0.5); };
+const openCodex = () => { panel.toggle(false); game.fresh = false; codex.toggle(daylight.night > 0.5); };
+
+/** 설정을 게임에 적용하고 저장한다 */
+let level: Level | null = null;
+const applySettings = () => {
+  water.setColor(settings.color);
+  water.wave = settings.wave;
+  sound.setVolume(settings.muted ? 0 : settings.volume);
+  saveSettings(settings);
+  if (level === settings.quality) return;
+  level = settings.quality;
+  const q = QUALITY[level], shadow = lights.sun.shadow;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.ratio));
+  water.setQuality(q);
+  if (shadow.mapSize.x !== q.shadow) { shadow.mapSize.set(q.shadow, q.shadow); shadow.map?.dispose(); shadow.map = null; }
+  sea?.seabed.setShadow(Math.min(2048, q.shadow));
+  frame = 0; // 새 그림자를 곧바로 그린다
+};
+const panel = createPanel(settings, applySettings);
+const mute = () => { settings.muted = !settings.muted; applySettings(); panel.refresh(); };
 const hud = createHud({
   nextDay: () => daylight.nextDay(),
-  sound: () => sound.toggle(),
+  settings: () => panel.toggle(),
   sail: () => travel(true),
   home: () => travel(false),
   codex: openCodex,
-}, codex);
+}, codex, panel);
+const block = createBlock(), coral = createReef(), house = createHouse(), foliage = createFoliage();
 scene.add(
-  lights.group, backdrop.group, createBlock(), createTerrain(), createRocks(), createReef(),
-  createHouse(), createDock(), createFoliage(), boat.group, fish.group, lamps.group, water.group,
+  lights.group, backdrop.group, block, createTerrain(), createRocks(), coral,
+  house, createDock(), foliage, boat.group, fish.group, lamps.group, water.group,
 );
-water.unreflected.push(backdrop.group);
+water.unreflected.push(backdrop.group, block, coral, fish.group);
+water.dry.push(house, foliage);
 
 const island = createCamera(renderer.domElement, ISLAND_VIEW);
 const reef = createCamera(renderer.domElement, DIVE_VIEW);
@@ -133,8 +160,6 @@ window.addEventListener('resize', () => {
   hud.layout();
 });
 
-// 확인용 임시 키. ⑤단계에서 화면 안 패널로 바꾼다.
-const colors: Record<string, WaterColor> = { Digit1: 'mint', Digit2: 'azure', Digit3: 'olive' };
 const held = new Set<string>();
 window.addEventListener('keyup', (e) => held.delete(e.code));
 window.addEventListener('blur', () => held.clear());
@@ -145,25 +170,28 @@ const steer = () => {
   return codex.open ? push.set(0, 0) : push.set(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown')).add(hud.steer);
 };
 window.addEventListener('wheel', (e) => {
+  if (panel.contains(e.clientX, e.clientY)) e.stopPropagation();
   if (!codex.open) return;
   e.stopPropagation(); // 도감을 보는 동안에는 확대 대신 책장을 넘긴다
   if (Math.abs(e.deltaY) > 20) codex.turn(Math.sign(e.deltaY));
 }, true);
 window.addEventListener('keydown', (e) => {
   sound.wake();
+  if (panel.open && /^(Arrow|Enter|Space)/.test(e.code) && panel.key(e.code)) return; // 설정판이 열려 있으면 방향키는 설정을 고른다
   held.add(e.code);
   if (e.repeat) return;
   if (e.code === 'KeyR') view().reset();
   if (e.code === 'Escape') {
     if (codex.open) openCodex();
-    else { hud.ask(false); travel(false); }
+    else if (hud.hidden) hud.hidden = false;
+    else if (!hud.curtain.busy) { hud.ask(false); panel.toggle(); }
   }
   if (e.code === 'KeyB' && !hud.curtain.busy) openCodex();
   if (e.code === 'KeyN') daylight.nextDay();
-  if (e.code === 'KeyM') sound.toggle();
-  if (colors[e.code]) water.setColor(colors[e.code]);
-  if (e.code === 'KeyQ') water.wave = Math.max(0, water.wave - 0.15);
-  if (e.code === 'KeyE') water.wave = Math.min(1, water.wave + 0.15);
+  if (e.code === 'KeyM') mute();
+  if (e.code === 'KeyF') toggleFullscreen();
+  if (e.code === 'KeyH') hud.hidden = !hud.hidden;
+  if (e.code === 'Backspace') travel(false);
 });
 
 const canvas = renderer.domElement;
@@ -217,11 +245,13 @@ for (const name of ['pointerup', 'pointercancel'] as const) window.addEventListe
 // 화면 안 버튼은 카메라보다 먼저 입력을 받는다.
 window.addEventListener('pointerdown', (e) => {
   if (hud.over(e.clientX, e.clientY)) e.stopPropagation();
+  if (e.button === 0) hud.hold(e.clientX, e.clientY);
   touches++;
   multi = touches > 1;
   down.set(e.clientX, e.clientY);
 }, true);
-for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, () => { touches = Math.max(0, touches - 1); });
+for (const name of ['pointerup', 'pointercancel']) window.addEventListener(name, () => { touches = Math.max(0, touches - 1); hud.release(); });
+window.addEventListener('pointermove', (e) => { if (panel.dragging) panel.drag(e.clientX, e.clientY); }, true);
 
 // 드래그가 아닌 짧은 클릭: 버튼 → 작살(수중맵) 또는 선착장 → 물결 순서로 확인한다.
 canvas.addEventListener('pointerup', (e) => {
@@ -245,6 +275,7 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch' || e.buttons) return;
   let active = hud.over(e.clientX, e.clientY);
+  hud.hover(e.clientX, e.clientY);
   if (diving) {
     canvas.style.cursor = active ? 'pointer' : sea!.life.pick(e.clientX, e.clientY, reef.camera) ? 'crosshair' : 'grab';
     return;
@@ -253,20 +284,38 @@ canvas.addEventListener('pointermove', (e) => {
   canvas.style.cursor = active ? 'pointer' : 'grab';
 });
 
+/** 초당 프레임을 재고, 직접 고르기 전이라면 느린 기기에서 그래픽을 한 단계씩 낮춘다 */
+let frame = 0, frames = 0, since = 0, slow = 0, fps = '';
+const measureSpeed = (now: number) => {
+  frames++;
+  if (now - since < 1000) return;
+  const rate = (frames * 1000) / (now - since), steady = now - since < 1500 && !hud.curtain.busy && !document.hidden;
+  fps = `${Math.round(rate)} fps`;
+  [frames, since] = [0, now];
+  slow = steady && rate < 42 ? slow + 1 : 0;
+  if (!settings.auto || slow < 4 || settings.quality === 'low') return;
+  slow = 0;
+  settings.quality = settings.quality === 'high' ? 'medium' : 'low';
+  applySettings();
+  panel.refresh();
+};
+applySettings();
+
 const timer = new THREE.Timer();
 renderer.shadowMap.autoUpdate = false; // 장면을 두 번 그려도 그림자는 프레임당 한 번만
 renderer.setAnimationLoop((now) => {
   timer.update(now);
+  measureSpeed(now);
   const dt = THREE.MathUtils.clamp(timer.getDelta(), 0, 0.1);
   const time = timer.getElapsed();
   view().update(dt, steer());
   daylight.update(dt);
   sound.update(water.wave, daylight.night, diving);
   hud.update(dt, {
-    night: daylight.night, day: daylight.day, hour: daylight.label, sound: sound.on, diving, fresh: game.fresh, dock: dockSpot, view: view().camera,
+    night: daylight.night, day: daylight.day, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, dock: dockSpot, view: view().camera,
     wounded: diving ? sea!.life.wounded : [], attacker: (diving && sea!.life.attacker?.phase !== 'leave' && sea!.life.attacker?.u) || null,
   });
-  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.needsUpdate = frame++ % QUALITY[settings.quality].every === 0;
   if (hud.curtain.waiting) { // 물이 화면을 다 가렸으니 장면은 그리지 않고 준비에 힘을 쏟는다
     if (warmUp?.()) warmUp = null;
   } else if (diving && sea) {

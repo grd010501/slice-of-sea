@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { stage } from '../core/stage';
 import { SPECIES, type Species, TOTAL, shapesOf } from '../dive/species';
 import { Plate, SERIF } from './plate';
+import { cross, framed, shell, tone } from './skin';
 
 const CELL = 192, ACROSS = 8;
 const FLAT = new Set(['stingray', 'manta', 'turtle']);
@@ -88,8 +89,7 @@ export function createCodex(renderer: THREE.WebGLRenderer, owned: Record<string,
       s.fillRect(0, 0, shadows.width, shadows.height);
     }
     const W = plate.w, H = plate.h, wide = W > 640, tall = wide && H > 520; // 휴대폰 가로 화면은 넓지만 낮다
-    const ink = dark ? '#eef0ff' : '#463c34', soft = dark ? 'rgba(222,228,255,0.66)' : 'rgba(70,60,52,0.66)';
-    const paper = dark ? '#2b3558' : '#fdf9f1', card = dark ? 'rgba(255,255,255,0.07)' : 'rgba(110,90,60,0.07)', accent = dark ? '#7fd0dc' : '#1f7f8c';
+    const look = tone(dark), { ink, soft, card, accent } = look;
     const side = wide ? (tall ? 316 : 290) : W - 40, below = wide ? 0 : 236;
     const gx = 20, gy = H < 520 ? 58 : 68, gw = wide ? W - side - 60 : W - 40, gh = H - gy - below - (H < 520 ? 44 : 54);
     const cols = Math.max(3, Math.floor(gw / 96)), rows = Math.max(1, Math.floor(gh / 104)), cw = gw / cols, ch = gh / rows, per = cols * rows;
@@ -104,16 +104,11 @@ export function createCodex(renderer: THREE.WebGLRenderer, owned: Record<string,
         c.fillText(t, x, y);
       };
       const box = (x: number, y: number, w: number, h: number, r: number, fill: string) => { c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = fill; c.fill(); };
-      box(1, 1, W - 2, H - 2, 24, paper);
-      text('도감', 26, 43, 25);
-      text(`${seen.size} / ${TOTAL}종`, 88, 42, 15, soft);
-      c.strokeStyle = ink;
-      c.lineWidth = 2;
-      c.lineCap = 'round';
-      c.beginPath();
-      c.moveTo(W - 42, 27); c.lineTo(W - 28, 41);
-      c.moveTo(W - 28, 27); c.lineTo(W - 42, 41);
-      c.stroke();
+      framed(c, 1, 1, W - 2, H - 2, 26, look, 9);
+      shell(c, 38, 36, 11, accent);
+      text('도감', 60, 44, 24);
+      text(`${seen.size} / ${TOTAL}종`, 122, 43, 15, soft);
+      cross(c, W - 40, 36, ink);
       zones.push({ x: W - 60, y: 8, w: 52, h: 52, act: () => { open = false; } });
 
       for (let k = 0; k < per; k++) {
@@ -127,7 +122,7 @@ export function createCodex(renderer: THREE.WebGLRenderer, owned: Record<string,
         if (known) {
           const n = String(owned[s.id] ?? 0), bw = 14 + n.length * 7;
           box(x + w - bw - 5, y + 5, bw, 19, 9.5, accent);
-          text(n, x + w - 5 - bw / 2, y + 19, 12, dark ? '#16203c' : '#ffffff', 'center');
+          text(n, x + w - 5 - bw / 2, y + 18.5, 12, look.onAccent, 'center');
         }
         zones.push({ x, y, w, h, act: () => { chosen = i; } });
       }

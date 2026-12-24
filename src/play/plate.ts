@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const SERIF = '"Nanum Myeongjo", "Noto Serif KR", "Apple SD Gothic Neo", serif';
+export const SERIF = '"Slice Serif", "Noto Serif KR", serif';
 
 /** 캔버스에 그린 그림을 화면 크기 그대로 붙이는 판 */
 export class Plate {

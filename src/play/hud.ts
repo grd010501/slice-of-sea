@@ -3,7 +3,9 @@ import { stage } from '../core/stage';
 import type { Unit } from '../dive/life';
 import { type createCodex } from './codex';
 import { FACTS } from './facts';
+import type { createPanel } from './panel';
 import { Plate, SERIF } from './plate';
+import { framed, shell, tone, write } from './skin';
 
 const BUTTON = 46;
 const PAD = 148;
@@ -148,25 +150,28 @@ function createLoader() {
   };
 }
 
-interface Actions { nextDay: () => void; sound: () => void; sail: () => void; home: () => void; codex: () => void }
+interface Actions { nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void }
 export interface HudState {
-  night: number; day: number; hour: string; sound: boolean; diving: boolean; fresh: boolean;
+  night: number; day: number; hour: string; fps: string; diving: boolean; fresh: boolean;
   dock: THREE.Vector3; view: THREE.PerspectiveCamera; wounded: Unit[]; attacker: Unit | null;
 }
 
-/** 게임 화면 안에 그리는 표시와 버튼. HTML을 쓰지 않는다. ⑤단계에서 전체 화면 구성으로 넓힌다. */
-export function createHud(actions: Actions, codex: ReturnType<typeof createCodex>) {
+/**
+ * 게임 화면 안에 그리는 표시와 버튼. HTML을 쓰지 않는다.
+ * 왼쪽 위 제목(바닷속에서는 돌아가기), 오른쪽 위 설정, 왼쪽 아래 도감, 오른쪽 아래 시간과 다음 날 */
+export function createHud(actions: Actions, codex: ReturnType<typeof createCodex>, panel: ReturnType<typeof createPanel>) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
-  const skip = new Plate(BUTTON, BUTTON), speaker = new Plate(BUTTON, BUTTON), clock = new Plate(118, BUTTON);
-  const sail = new Plate(168, 48), home = new Plate(168, 48), book = new Plate(112, 48), alert = new Plate(40, 40);
+  const skip = new Plate(126, 48), gear = new Plate(BUTTON, BUTTON), clock = new Plate(130, BUTTON);
+  const title = new Plate(260, 74), meter = new Plate(96, 24), hint = new Plate(620, 30);
+  const sail = new Plate(168, 48), home = new Plate(168, 48), book = new Plate(114, 48), alert = new Plate(40, 40);
   const curtain = createCurtain(), daze = createDaze(), loader = createLoader();
   const pad = new Plate(PAD, PAD), steer = new THREE.Vector2();
   let padKey = '';
-  scene.add(daze.mesh, clock.mesh, skip.mesh, speaker.mesh, sail.mesh, home.mesh, book.mesh, alert.mesh, pad.mesh, codex.mesh, curtain.mesh, loader.group);
+  scene.add(daze.mesh, title.mesh, meter.mesh, hint.mesh, clock.mesh, skip.mesh, gear.mesh, sail.mesh, home.mesh, book.mesh, alert.mesh, pad.mesh, panel.mesh, codex.mesh, curtain.mesh, loader.group);
   sail.mesh.visible = home.mesh.visible = alert.mesh.visible = false;
   const buttons = [
-    { plate: skip, act: actions.nextDay }, { plate: speaker, act: actions.sound },
+    { plate: skip, act: actions.nextDay }, { plate: gear, act: actions.settings },
     { plate: sail, act: actions.sail }, { plate: home, act: actions.home }, { plate: book, act: actions.codex },
   ];
   // 맞힌 생물의 남은 기운
@@ -182,16 +187,24 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     c.beginPath(); c.roundRect(17.6, 9, 4.8, 13, 2.4); c.fill();
     c.beginPath(); c.arc(20, 27.5, 2.8, 0, 7); c.fill();
   });
-  let key = '', pop = 0, asked = false, grow = 0, clockTime = 0, power = 0;
+  let key = '', hidden = false, hot: Plate | null = null, held: Plate | null = null, hintTime = 0, hintKey = '', fpsText = '';
+  const seen = new Set<string>(); // 이번에 이미 보여 준 조작 안내
+  let pop = 0, asked = false, grow = 0, clockTime = 0, power = 0;
 
   const layout = () => {
     const w = stage.w, h = stage.h;
     camera.right = w;
     camera.top = h;
     camera.updateProjectionMatrix();
-    skip.mesh.position.set(w - 48, 48, 0);
-    speaker.mesh.position.set(w - 48 - BUTTON - 10, 48, 0);
-    clock.mesh.position.set(w - 25 - clock.w / 2, 48 + BUTTON + 6, 0);
+    skip.mesh.position.set(w - 24 - skip.w / 2, 48, 0);
+    clock.mesh.position.set(w - 24 - skip.w - 8 - clock.w / 2, 48, 0);
+    gear.mesh.position.set(w - 24 - BUTTON / 2, h - 46, 0);
+    title.mesh.position.set(26 + title.w / 2, h - 24 - title.h / 2, 0);
+    meter.mesh.position.set(w / 2, h - 24, 0);
+    hint.resize(Math.min(620, w - 40), 30);
+    hint.mesh.position.set(w / 2, w > 1000 ? 48 : 96, 0);
+    hintKey = '';
+    panel.layout();
     book.mesh.position.set(24 + book.w / 2, 48, 0);
     home.mesh.position.set(24 + home.w / 2, h - 46, 0);
     for (const { mesh } of [curtain, daze]) {
@@ -206,76 +219,53 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   layout();
 
   const paint = (dark: boolean, s: HudState) => {
-    const ink = dark ? '#eef0ff' : '#4a4038', pane = dark ? 'rgba(52,64,104,0.82)' : 'rgba(255,253,248,0.88)';
-    const line = dark ? 'rgba(200,212,255,0.3)' : 'rgba(90,76,60,0.18)';
-    const pill = (plate: Plate, text: string, fill: string, color: string, shift = 0) => plate.draw((c) => {
-      c.beginPath();
-      c.roundRect(2, 2, plate.w - 4, plate.h - 4, plate.h / 2 - 2);
-      c.fillStyle = fill;
-      c.fill();
-      c.strokeStyle = line;
-      c.stroke();
-      c.fillStyle = color;
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.font = `600 17px ${SERIF}`;
-      c.fillText(text, plate.w / 2 + shift, plate.h / 2 + 1);
-      if (!shift) return;
-      c.strokeStyle = color; // 펼친 책
+    const t = tone(dark);
+    const pill = (plate: Plate, text: string, icon?: (c: CanvasRenderingContext2D) => void, fill = t.paper, color = t.ink) => plate.draw((c) => {
+      framed(c, 1, 1, plate.w - 2, plate.h - 2, plate.h / 2 - 1, t, 4, fill);
+      write(c, text, plate.w / 2 + (icon ? 16 : 0), plate.h / 2 + 6, 16.5, color, 'center');
+      if (!icon) return;
+      c.strokeStyle = c.fillStyle = color;
       c.lineWidth = 1.7;
-      c.lineJoin = 'round';
+      c.lineCap = c.lineJoin = 'round';
       c.translate(33, plate.h / 2);
+      icon(c);
+    });
+    pill(sail, '바다로 나가기', undefined, dark ? '#2f7f95' : '#1f7f8c', '#ffffff');
+    pill(home, '섬으로 돌아가기');
+    pill(book, '도감', (c) => { // 펼친 책
       for (const x of [-1, 1]) { c.beginPath(); c.moveTo(0, -6); c.quadraticCurveTo(x * 5, -9.5, x * 11, -7); c.lineTo(x * 11, 6); c.quadraticCurveTo(x * 5, 3.5, 0, 7); c.closePath(); c.stroke(); }
       if (s.fresh) { c.beginPath(); c.arc(12, -10, 5, 0, 7); c.fillStyle = '#e8573a'; c.fill(); } // 새로 해금된 것이 있다
     });
-    pill(sail, '바다로 나가기', dark ? '#2f7f95' : '#1f7f8c', '#ffffff');
-    pill(home, '섬으로 돌아가기', pane, ink);
-    pill(book, '도감', pane, ink, 17);
-    const disc = (c: CanvasRenderingContext2D) => {
-      c.beginPath();
-      c.arc(BUTTON / 2, BUTTON / 2, BUTTON / 2 - 2, 0, 7);
-      c.fillStyle = pane;
-      c.fill();
-      c.lineWidth = 1;
-      c.strokeStyle = line;
-      c.stroke();
-      c.translate(BUTTON / 2, BUTTON / 2);
-      c.strokeStyle = c.fillStyle = ink;
-      c.lineWidth = 1.7;
-      c.lineCap = c.lineJoin = 'round';
-    };
-    skip.draw((c) => { // 다음 날: 떠오르는 해
-      disc(c);
+    pill(skip, '다음 날', (c) => { // 떠오르는 해
       c.beginPath(); c.moveTo(-11, 7); c.lineTo(11, 7); c.stroke();
       c.beginPath(); c.arc(0, 7, 5.6, Math.PI, 0); c.stroke();
       for (const a of [-2.6, -2.05, -1.09, -0.54]) { c.beginPath(); c.moveTo(Math.cos(a) * 8.4, 7 + Math.sin(a) * 8.4); c.lineTo(Math.cos(a) * 11, 7 + Math.sin(a) * 11); c.stroke(); }
       c.beginPath(); c.moveTo(0, -2.5); c.lineTo(0, -11); c.moveTo(-3.6, -7.6); c.lineTo(0, -11.2); c.lineTo(3.6, -7.6); c.stroke();
     });
-    clock.draw((c) => {
-      c.font = `600 15px ${SERIF}`;
-      c.textAlign = 'right';
-      c.textBaseline = 'middle';
-      c.fillStyle = s.diving || dark ? '#ffffff' : ink;
-      if (s.diving || dark) { c.shadowColor = 'rgba(10,40,60,0.6)'; c.shadowBlur = 6; }
-      c.fillText(`${s.day}일째 ${s.hour}`, clock.w - 4, BUTTON / 2);
-      c.shadowBlur = 0;
-    });
-    speaker.draw((c) => {
-      disc(c);
+    gear.draw((c) => {
+      framed(c, 1, 1, BUTTON - 2, BUTTON - 2, BUTTON / 2 - 1, t, 4);
+      c.translate(BUTTON / 2, BUTTON / 2);
+      c.strokeStyle = t.ink;
+      c.lineWidth = 1.8;
+      c.lineJoin = 'round';
       c.beginPath();
-      for (const [x, y] of [[-9, -3], [-5.5, -3], [-1, -7], [-1, 7], [-5.5, 3], [-9, 3]]) c.lineTo(x, y);
+      for (let i = 0; i < 32; i++) { const a = ((i + 0.5) / 32) * Math.PI * 2, r = i % 4 < 2 ? 10.4 : 7.8; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
       c.closePath();
       c.stroke();
-      if (s.sound) for (const r of [4.5, 8.5]) {
-        c.beginPath();
-        c.arc(1, 0, r, -0.75, 0.75);
-        c.stroke();
-      } else {
-        c.beginPath();
-        c.moveTo(3.5, -3); c.lineTo(9.5, 3);
-        c.moveTo(9.5, -3); c.lineTo(3.5, 3);
-        c.stroke();
-      }
+      c.beginPath(); c.arc(0, 0, 3.2, 0, 7); c.stroke();
+    });
+    clock.draw((c) => {
+      const light = s.diving || dark;
+      if (light) { c.shadowColor = 'rgba(10,40,60,0.7)'; c.shadowBlur = 6; }
+      write(c, `${s.day}일째 ${s.hour}`, clock.w - 6, BUTTON / 2 + 5, 15, light ? '#ffffff' : t.ink, 'right');
+      c.shadowBlur = 0;
+    });
+    title.draw((c) => {
+      write(c, '한 조각 바다', 0, 34, 32, t.ink);
+      shell(c, 9, 55, 7, t.accent);
+      c.letterSpacing = '2.4px';
+      write(c, 'A SLICE OF SEA', 24, 59, 11, t.soft);
+      c.letterSpacing = '0px';
     });
   };
 
@@ -305,18 +295,30 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     }
   });
 
-  const at = (x: number, y: number) => buttons.find(({ plate: { mesh, w, h } }) => mesh.visible
+  const at = (x: number, y: number) => buttons.find(({ plate: { mesh, w, h } }) => !hidden && mesh.visible
     && Math.abs(x - mesh.position.x) < w / 2 + 3 && Math.abs(stage.h - y - mesh.position.y) < h / 2 + 3);
   const p = new THREE.Vector3();
   const { clamp } = THREE.MathUtils;
 
   return {
-    layout, curtain,
-    over: (x: number, y: number) => curtain.busy || codex.open || !!at(x, y),
+    layout, curtain, panel,
+    /** 화면의 표시를 모두 숨긴다 */
+    get hidden() { return hidden; },
+    set hidden(v: boolean) { hidden = v; if (v) panel.toggle(false); },
+    over: (x: number, y: number) => curtain.busy || codex.open || panel.contains(x, y) || !!at(x, y),
+    /** 마우스가 올라간 버튼이 살짝 커진다 */
+    hover(x: number, y: number): void { hot = curtain.busy || codex.open || panel.contains(x, y) ? null : at(x, y)?.plate ?? null; panel.hover(x, y); },
+    /** 누르는 순간: 버튼이 눌리고, 막대는 잡힌다 */
+    hold(x: number, y: number): void {
+      if (curtain.busy || codex.open) return;
+      if (panel.contains(x, y)) panel.grab(x, y); else held = at(x, y)?.plate ?? null;
+    },
+    release(): void { held = null; panel.release(); },
     /** 버튼을 눌렀으면 true. 장면을 바꾸거나 도감을 보는 동안에는 바다를 누를 수 없다. */
     press(x: number, y: number): boolean {
       if (curtain.busy) return true;
       if (codex.open) { codex.press(x, y); return true; }
+      if (panel.contains(x, y)) { panel.press(x, y); return true; }
       const b = at(x, y);
       b?.act();
       return !!b;
@@ -324,7 +326,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     /** 방향키가 가리키는 쪽 (x 오른쪽, y 앞) */
     steer,
     /** 손가락이 방향키 위에 있으면 true */
-    onPad: (x: number, y: number) => pad.mesh.visible && !codex.open && !curtain.busy
+    onPad: (x: number, y: number) => pad.mesh.visible && !codex.open && !curtain.busy && !panel.contains(x, y)
       && Math.abs(x - pad.mesh.position.x) < PAD / 2 + 6 && Math.abs(stage.h - y - pad.mesh.position.y) < PAD / 2 + 4,
     /** 누른 채 미끄러지면 방향이 따라 바뀐다. 대각선도 된다 */
     pushPad(x: number, y: number): void {
@@ -339,18 +341,51 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     pop(): void { pop = 1; },
     daze(amount: number): void { power = amount; },
     update(dt: number, s: HudState): void {
-      const dark = s.night > 0.5, next = [dark, s.day, s.hour, s.sound, s.diving, s.fresh].join();
+      const dark = s.night > 0.5, next = [dark, s.day, s.hour, s.diving, s.fresh].join();
       if (next !== key) paint(dark, s);
       key = next;
       clockTime += dt;
       curtain.update(dt, s.night);
       loader.update(dt, curtain.waiting);
-      home.mesh.visible = s.diving;
-      pad.mesh.visible = s.diving && stage.touch;
+      panel.update(dt, dark, s.diving);
+      for (const { plate } of buttons) if (plate !== sail) {
+        const goal = plate === held ? 0.94 : plate === hot ? 1.06 : 1, now = plate.mesh.scale.x;
+        plate.mesh.scale.setScalar(now + (goal - now) * (1 - Math.exp(-dt * 18)));
+      }
+      const clean = hidden || codex.open; // 도감을 펼치면 뒤의 표시는 치운다
+      home.mesh.visible = s.diving && !clean;
+      title.mesh.visible = !s.diving && !clean;
+      gear.mesh.visible = !panel.open && !clean;
+      book.mesh.visible = skip.mesh.visible = clock.mesh.visible = !clean;
+      pad.mesh.visible = s.diving && stage.touch && !clean;
+      meter.mesh.visible = !!s.fps && !codex.open;
+      if (s.fps && s.fps !== fpsText) {
+        fpsText = s.fps;
+        meter.draw((c) => { c.beginPath(); c.roundRect(0, 0, 96, 24, 12); c.fillStyle = 'rgba(20,34,44,0.55)'; c.fill(); write(c, fpsText, 48, 16.5, 12.5, '#ffffff', 'center'); });
+      }
+      // 조작 안내는 장면마다 처음 한 번, 잠깐만 보인다
+      const place = s.diving ? 'sea' : 'isle';
+      if (!curtain.busy && !seen.has(place)) { seen.add(place); hintTime = 11; hintKey = ''; }
+      hintTime = curtain.busy ? 0 : Math.max(0, hintTime - dt);
+      hint.mesh.visible = hintTime > 0 && !clean;
+      hint.mesh.material.opacity = clamp(hintTime, 0, 1) * clamp((11 - hintTime) * 1.5, 0, 1);
+      if (hint.mesh.visible && hintKey !== `${place}${dark}`) {
+        hintKey = `${place}${dark}`;
+        const text = s.diving
+          ? (stage.touch ? '방향키로 이동 · 드래그로 둘러보기 · 생물을 눌러 작살' : '방향키·WASD 이동 · 드래그 둘러보기 · 생물을 클릭해 작살')
+          : (stage.touch ? '한 손가락 이동 · 두 손가락 회전과 확대 · 선착장을 눌러 바다로' : '드래그 이동 · 오른쪽 드래그 회전 · 휠 확대 · 선착장을 눌러 바다로');
+        hint.draw((c) => {
+          c.font = `700 14px ${SERIF}`;
+          const long = Math.min(hint.w, c.measureText(text).width + 36);
+          c.beginPath(); c.roundRect((hint.w - long) / 2, 0, long, 30, 15);
+          c.fillStyle = s.diving || dark ? 'rgba(12,38,54,0.5)' : 'rgba(253,249,241,0.82)'; c.fill();
+          write(c, text, hint.w / 2, 20, 14, s.diving || dark ? '#ffffff' : tone(false).ink, 'center');
+        });
+      }
       const aim = `${steer.x.toFixed(1)},${steer.y.toFixed(1)}`;
       if (pad.mesh.visible && aim !== padKey) { padKey = aim; paintPad(); }
       pop *= Math.exp(-dt * 7);
-      book.mesh.scale.setScalar(1 + 0.12 * pop);
+      if (pop > 0.02) book.mesh.scale.setScalar(1 + 0.12 * pop);
       power = Math.max(0, power - dt * 0.75);
       daze.mesh.visible = power > 0.01;
       daze.uniforms.uPower.value = Math.min(1, power);
@@ -376,9 +411,9 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         alert.mesh.scale.setScalar(1 + 0.16 * Math.sin(clockTime * 16));
       }
 
-      grow += ((asked && !s.diving ? 1 : 0) - grow) * (1 - Math.exp(-dt * 14));
+      grow += ((asked && !s.diving && !hidden ? 1 : 0) - grow) * (1 - Math.exp(-dt * 14));
       sail.mesh.visible = grow > 0.02;
-      sail.mesh.scale.setScalar(grow);
+      sail.mesh.scale.setScalar(grow * (sail === held ? 0.95 : sail === hot ? 1.05 : 1));
       sail.mesh.material.opacity = grow;
       if (!s.diving) project(s.dock);
       sail.mesh.position.set(clamp(p.x, sail.w / 2 + 12, w - sail.w / 2 - 12), clamp(p.y + 44, 90, h - 40), 0);

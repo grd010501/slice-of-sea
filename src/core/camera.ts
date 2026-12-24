@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { stage } from './stage';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BLOCK } from '../config';
-import { keepClear } from '../dive/seabed';
+import { FIELD, keepClear } from '../dive/seabed';
 
 const AZIMUTH = THREE.MathUtils.degToRad(32);
 
@@ -18,7 +18,7 @@ interface View {
 
 /** 낮은 화각 = 아이소메트릭에 가까운 미니어처 느낌 */
 export const ISLAND_VIEW: View = { fov: 24, radius: BLOCK.size * 0.74, polar: 59, target: new THREE.Vector3(0, 0.1, 0), reach: 5, nearest: 0.2 };
-export const DIVE_VIEW: View = { fov: 46, radius: 4.4, polar: 81, target: new THREE.Vector3(0, 1.9, 1), reach: 33, nearest: 0.35, swim: keepClear };
+export const DIVE_VIEW: View = { fov: 46, radius: 4.4, polar: 81, target: new THREE.Vector3(0, 1.9, 1), reach: FIELD - 1, nearest: 0.35, swim: keepClear };
 
 const shift2 = new THREE.Vector2();
 

@@ -3,8 +3,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { BLOCK } from '../config';
 import { random } from './noise';
 
-export const FIELD_SIZE = 1024;
-const CAUSTIC_SIZE = 1024;
+const SIZE = 1024;
 const COUNT = 56; // 수면을 이루는 파도 수
 const CHOP = 14; // 마루를 뾰족하게 만드는 긴 파도 수
 const FOCUS = 18; // 바닥에 빛을 모으는 중간 길이 파도 수
@@ -59,8 +58,8 @@ export class WaveField {
       rt.texture.anisotropy = 8;
       return rt;
     };
-    this.field = make(FIELD_SIZE);
-    this.light = make(CAUSTIC_SIZE);
+    this.field = make(SIZE);
+    this.light = make(SIZE);
     this.texture = this.field.texture;
     this.caustics = this.light.texture;
 
@@ -134,6 +133,10 @@ export class WaveField {
         }`,
       depthTest: false, depthWrite: false,
     });
+  }
+
+  setSize(size: number): void {
+    for (const rt of [this.field, this.light]) if (rt.width !== size) rt.setSize(size, size);
   }
 
   update(renderer: THREE.WebGLRenderer, time: number, strength: number, ripple: THREE.Texture): void {

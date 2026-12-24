@@ -205,7 +205,7 @@ export function buildSound(ctx: BaseAudioContext) {
 
 /** 첫 클릭이나 키 입력 뒤에 소리를 켠다 (브라우저가 그 전에는 막는다). */
 export class Sound {
-  on = true;
+  private level = 0.8;
   private ctx: AudioContext | null = null;
   private graph: ReturnType<typeof buildSound> | null = null;
   private next = 0;
@@ -221,14 +221,14 @@ export class Sound {
     if (this.ctx.state !== 'running') void this.ctx.resume();
   }
 
-  toggle(): void {
-    this.on = !this.on;
-    this.wake();
+  /** 소리 크기 0~1 */
+  setVolume(level: number): void {
+    this.level = level;
     this.fade();
   }
 
   private fade(): void {
-    if (this.ctx) this.graph!.master.gain.setTargetAtTime(this.on && !document.hidden ? 1.2 : 0, this.ctx.currentTime, 0.5);
+    if (this.ctx) this.graph!.master.gain.setTargetAtTime(document.hidden ? 0 : 1.5 * this.level, this.ctx.currentTime, 0.12);
   }
 
   chime(step: number): void { this.graph?.chime(step); }

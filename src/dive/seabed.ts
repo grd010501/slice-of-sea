@@ -11,10 +11,10 @@ import { seaUniforms } from '../world/underwater';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const smooth = THREE.MathUtils.smoothstep;
-export const FIELD = 34; // 돌아다닐 수 있는 반지름
+export const FIELD = 48; // 돌아다닐 수 있는 반지름
 
 /** 구역 [x, z, 반지름]: 산호초, 해초 숲, 모래 평원, 깊은 골짜기, 산호 정원 */
-export const ZONES = { reef: [0, 0, 11], kelp: [-21, 7, 10], sand: [15, 18, 12], deep: [17, -16, 13], garden: [-13, -20, 10] } as const;
+export const ZONES = { reef: [0, 0, 15], kelp: [-30, 10, 14], sand: [21, 25, 17], deep: [24, -23, 18], garden: [-18, -28, 14] } as const;
 const within = (x: number, z: number, zone: keyof typeof ZONES) => Math.hypot(x - ZONES[zone][0], z - ZONES[zone][1]) / ZONES[zone][2];
 
 /** 큰 바위 [x, z, 반지름, 높이] */
@@ -24,8 +24,8 @@ export const ROCKS: [number, number, number, number][] = [
 ];
 {
   const rnd = random(220);
-  for (let tries = 0; tries < 900 && ROCKS.length < 66; tries++) {
-    const a = rnd() * 6.28, d = 12 + 25 * Math.sqrt(rnd()), x = Math.cos(a) * d, z = Math.sin(a) * d, tall = within(x, z, 'deep') < 1.1 ? 1.5 : 1;
+  for (let tries = 0; tries < 1800 && ROCKS.length < 112; tries++) {
+    const a = rnd() * 6.28, d = 12 + 39 * Math.sqrt(rnd()), x = Math.cos(a) * d, z = Math.sin(a) * d, tall = within(x, z, 'deep') < 1.1 ? 1.5 : 1;
     if (within(x, z, 'sand') < 0.95 && rnd() > 0.12) continue; // 모래 평원은 비워 둔다
     const r = 0.8 + 1.9 * rnd() ** 1.6 * tall, h = r * (0.7 + 0.7 * rnd()) * tall;
     if (ROCKS.some(([ox, oz, or]) => Math.hypot(x - ox, z - oz) < (r + or) * 1.05)) continue;
@@ -37,7 +37,7 @@ export const ROCKS: [number, number, number, number][] = [
 export function seabedHeight(x: number, z: number): number {
   const d = Math.hypot(x, z);
   return (fbm(x * 0.16 + 4, z * 0.16 + 7) - 0.5) * 1.9 + (fbm(x * 0.5, z * 0.5) - 0.5) * 0.35
-    - 3.4 * (1 - smooth(within(x, z, 'deep'), 0.35, 1.15)) + 6 * smooth(d, 34, 50) * (0.5 + noise(x * 0.12, z * 0.12));
+    - 3.4 * (1 - smooth(within(x, z, 'deep'), 0.35, 1.15)) + 6 * smooth(d, FIELD, FIELD + 16) * (0.5 + noise(x * 0.12, z * 0.12));
 }
 
 /** 헤엄치는 사람의 눈이 바닥과 바위 속으로 들어가지 않게 밀어낸다 */
@@ -96,7 +96,7 @@ export function seabedLight<T extends THREE.MeshStandardMaterial>(material: T, g
 }
 
 async function sand(): Promise<THREE.Mesh> {
-  const size = 120, seg = 250;
+  const size = 150, seg = 300;
   const geo = new THREE.PlaneGeometry(size, size, seg, seg).rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
@@ -173,8 +173,8 @@ async function garden(): Promise<THREE.Group> {
   // 넓은 잎의 키 큰 해초. 서쪽에는 빽빽한 숲을 이룬다
   const root = new THREE.Color(0x2b6b3c), tip = new THREE.Color(0xb4c74a);
   const [kx, kz] = ZONES.kelp;
-  const groves: [number, number, number, number, number][] = [[-8.2, 0.8, 1.7, 40, 1], [8.6, -0.4, 1.5, 32, 1], [-1.6, -8.8, 1.8, 34, 1], [5.2, 7.6, 1.6, 30, 1], [26, 3, 1.8, 34, 1], [3, 24, 1.8, 34, 1], [-26, -12, 1.8, 34, 1.2]];
-  for (let i = 0; i < 13; i++) groves.push([kx + Math.cos(i * 2.4) * 9 * Math.sqrt(i / 13), kz + Math.sin(i * 2.4) * 9 * Math.sqrt(i / 13), 1.5, 34, 1.5]);
+  const groves: [number, number, number, number, number][] = [[-8.2, 0.8, 1.7, 40, 1], [8.6, -0.4, 1.5, 32, 1], [-1.6, -8.8, 1.8, 34, 1], [11.5, 3.2, 1.6, 30, 1], [36, 4, 1.8, 34, 1], [3, 33, 1.8, 34, 1], [-37, -16, 1.8, 34, 1.2], [17, 7, 1.7, 34, 1], [-14, 18, 1.8, 34, 1.1], [2, -26, 1.8, 34, 1.2]];
+  for (let i = 0; i < 19; i++) groves.push([kx + Math.cos(i * 2.4) * 13 * Math.sqrt(i / 19), kz + Math.sin(i * 2.4) * 13 * Math.sqrt(i / 19), 1.5, 34, 1.5]);
   for (const [cx, cz, spread, n, tall] of groves) {
     await breathe();
     const weeds = new Strands();
@@ -194,7 +194,7 @@ async function garden(): Promise<THREE.Group> {
   }
   // 바닥의 바다풀. 칸으로 나누어 보이는 곳만 그린다
   const TILE = 14;
-  for (let tx = -2; tx <= 2; tx++) for (let tz = -2; tz <= 2; tz++) {
+  for (let tx = -3; tx <= 3; tx++) for (let tz = -3; tz <= 3; tz++) {
     await breathe();
     const weeds = new Strands();
     for (let i = 0; i < 420; i++) {
@@ -319,6 +319,12 @@ export async function createSeabed() {
 
   return {
     scene,
+    setShadow(size: number): void {
+      if (sun.shadow.mapSize.x === size) return;
+      sun.shadow.mapSize.set(size, size);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    },
     update(time: number, night: number, dusk: number, focus: THREE.Vector3): void {
       HORIZON.lerpColors(DAY, p2.setHex(0x7a8a98), dusk * 0.55).lerp(NIGHT, night);
       fog.color.copy(HORIZON);

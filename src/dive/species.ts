@@ -33,7 +33,8 @@ export interface Species {
 type Extra = Partial<Pick<Species, 'hp' | 'speed' | 'dodge' | 'temper' | 'height' | 'clear'>>;
 const LEVEL = { 1: [1, 0], 2: [2, 0.05], 3: [3, 0.12], 4: [4, 0.14], 5: [6, 0.16] } as const;
 const add = (id: string, name: string, make: Species['make'], habit: Habit, size: number, [groups, each]: [number, number], zones: Zone[], level: Species['level'], menus: string, extra: Extra = {}): Species => ({
-  id, name, make, habit, size, groups, each, zones, level, menus: menus.split(', '),
+  // 넓은 바다에 드문드문: 자리는 두 배로 넓지만 마릿수는 조금만 늘린다
+  id, name, make, habit, size, groups: habit === 'giant' ? groups : Math.round(groups * (each > 1 ? 1.35 : 1.2)), each: each > 4 ? Math.round(each * 0.85) : each, zones, level, menus: menus.split(', '),
   hp: LEVEL[level][0], dodge: LEVEL[level][1], speed: { school: 0.9, swim: 0.75, drift: 0.14, giant: 1.1, crawl: 0.16, bed: 0 }[habit], temper: 'calm', height: habit === 'giant' ? 4.5 : 1.8, ...extra,
 });
 const fish = (id: FishName) => () => [makeFish(id)];
@@ -96,7 +97,7 @@ export const SPECIES: Species[] = [
   add('stingray', '가오리', () => [A.ray({ span: 0.42, nose: 0.36, back: 0x9a7a52, spot: 0xd8b880, belly: 0xf8f0e0, tail: 0.65 })], 'swim', 1.6, [6, 1], ['sand', 'deep'], 3, '가오리찜, 가오리 회무침, 홍어 삼합', { temper: 'fight', height: 0.5, speed: 0.7 }),
   add('manta', '만타가오리', () => [A.ray({ span: 0.72, nose: 0.3, back: 0x1c2c48, spot: 0x4f7090, belly: 0xf4f8fa, horns: true, tail: 0.5 })], 'giant', 3.4, [2, 1], ['sand', 'garden'], 4, '만타 스테이크, 가오리 날개 튀김', { speed: 0.9, height: 3.6 }),
   add('turtle', '바다거북', () => [A.turtle(0x4f7a4a, 0x1f3a28, 0x9ab86a), A.turtle(0x2f5fae, 0x16305e, 0x6ab07a)], 'giant', 1.9, [4, 1], ['reef', 'garden', 'sand'], 3, '바다거북 수프, 거북 스튜', { speed: 0.6, height: 2.6 }),
-  add('dolphin', '돌고래', () => [giants.dolphin()], 'giant', 3, [2, 3], ['sand', 'reef'], 4, '돌고래 스튜, 돌고래 육포', { speed: 2.2 }),
+  add('dolphin', '돌고래', () => [giants.dolphin()], 'giant', 3, [2, 3], ['sand', 'deep'], 4, '돌고래 스튜, 돌고래 육포', { speed: 2.2 }),
   add('blacktip', '흑기흉상어', () => [giants.blacktip()], 'giant', 3.1, [3, 1], ['reef', 'deep', 'sand'], 4, '상어 스테이크, 상어 꼬치구이', { temper: 'hunt', speed: 1.5, height: 3 }),
   add('hammerhead', '귀상어', () => [giants.hammerhead()], 'giant', 4, [2, 1], ['deep', 'sand'], 5, '귀상어 스테이크, 상어 어묵', { temper: 'hunt', speed: 1.5, height: 3.6 }),
   add('orca', '범고래', () => [giants.orca()], 'giant', 5.6, [1, 1], ['deep'], 5, '범고래 스테이크, 바다의 왕 연회 코스', { temper: 'hunt', speed: 1.7, height: 3.4, hp: 7 }),
