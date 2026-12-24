@@ -26,6 +26,8 @@ export interface LifeEvents {
   shot: () => void;
   hit: (last: boolean) => void;
   warned: () => void;
+  /** 덤벼들다가 작살에 맞아 깨갱함 */
+  yelped: (size: number) => void;
   /** power 1: 큰 동물이 부딪힘, 0.5: 쏘이거나 집힘 */
   bitten: (power: number) => void;
 }
@@ -95,8 +97,8 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     }
   };
 
-  // ── 덤벼드는 생물: 노려본 뒤 돌진한다. 그 사이에 맞히면 물러난다
-  let attack: { u: Unit; phase: 'warn' | 'charge' | 'leave'; t: number } | null = null;
+  // ── 덤벼드는 생물: 노려본 뒤 돌진한다. 그 사이에 맞히면 깨갱하고 물러난다
+  let attack: { u: Unit; phase: 'warn' | 'charge' | 'yelp' | 'leave'; t: number } | null = null;
   let calm = 25; // 다음에 먼저 덤벼들기까지 남은 시간
   let stun = 0;
   const provoke = (u: Unit) => {
@@ -104,6 +106,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     attack = { u, phase: 'warn', t: 0 };
     on.warned();
   };
+  const YELP = 1.25; // 깨갱하는 시간(초)
   const bite = (power: number) => {
     stun = 0.8 + power * 0.9;
     on.bitten(power);
@@ -112,13 +115,20 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
   const harpoon = createHarpoon(scene);
   const burst = new Glow(140), twinkle = new Glow(70, true);
   scene.add(burst.points, twinkle.points);
+  const star = new THREE.Shape(Array.from({ length: 10 }, (_, i) => {
+    const r = i % 2 ? 0.5 : 1, a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r);
+  }));
+  const dizzy = new THREE.InstancedMesh(new THREE.ShapeGeometry(star), new THREE.MeshBasicMaterial({ color: 0xffc93c, toneMapped: false, fog: false }), 5);
+  dizzy.frustumCulled = dizzy.visible = false;
+  scene.add(dizzy);
   const bits: { p: THREE.Vector3; v: THREE.Vector3; life: number; gold: boolean }[] = [];
   const splash = (at: THREE.Vector3, n: number, power: number, gold = false) => {
     for (let i = 0; i < n && bits.length < burst.count; i++) bits.push({ p: at.clone(), v: V(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).multiplyScalar(power), life: 1, gold });
   };
 
   const strikeAt = (u: Unit) => {
-    const countered = attack?.u === u && attack.phase !== 'leave';
+    const countered = attack?.u === u && (attack.phase === 'warn' || attack.phase === 'charge');
     u.hp -= countered ? 2 : 1;
     u.hurt = 0;
     splash(u.pos, 12, 2.6);
@@ -130,7 +140,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
       u.t = 0;
       return u.size;
     }
-    if (countered) { attack!.phase = 'leave'; attack!.t = 0; }
+    if (countered) { attack!.phase = 'yelp'; attack!.t = 0; splash(u.pos, 16, 3.4); on.yelped(u.size); }
     else if (u.s.temper !== 'calm') {
       if (u.s.habit === 'drift' || u.s.habit === 'crawl') bite(0.4); // 쏘이거나 집힌다
       else provoke(u);
@@ -138,7 +148,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     return 0;
   };
 
-  const a = V(), b = V(), want = V(), tmp = V(), view = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere();
+  const a = V(), b = V(), want = V(), tmp = V(), tmp2 = new THREE.Euler(0, 0, 0, 'YXZ'), view = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere();
   const dummy = new THREE.Object3D(), color = new THREE.Color(), NONE = new THREE.Color(0);
   dummy.rotation.order = 'YXZ';
   const rayHit = (ray: THREE.Ray) => {
@@ -162,6 +172,10 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
         want.copy(a).multiplyScalar(5 + s.level * 1.3);
         if (far < 1.1 + u.size * 0.55) { bite(1); attack.phase = 'leave'; attack.t = 0; }
         else if (attack.t > 5) { attack.phase = 'leave'; attack.t = 0; }
+      } else if (attack.phase === 'yelp') { // 뒤로 튕겨 나가 움찔거린다
+        want.copy(a).multiplyScalar(-0.5);
+        if (attack.t <= dt) u.vel.copy(a).multiplyScalar(-7);
+        if (attack.t > YELP) { attack.phase = 'leave'; attack.t = 0; }
       } else {
         want.copy(a).multiplyScalar(-6).setY(1.2);
         if (attack.t > 2.2) { attack = null; calm = 40 + rnd() * 20; }
@@ -199,7 +213,12 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     const floor = seabedHeight(u.pos.x, u.pos.z) + 0.12 + u.size * 0.16;
     if (u.pos.y < floor) { u.pos.y = floor; u.vel.y = Math.max(u.vel.y, 0); }
     const pace = u.vel.length();
-    if (pace > 0.03) {
+    if (attack?.u === u && attack.phase === 'yelp') { // 돌아서지 않고 고개를 젖혔다가 떨군다
+      const { t } = attack;
+      u.pitch = lerp(u.pitch, t < 0.25 ? -0.75 : 0.4, 1 - Math.exp(-dt * 11));
+      u.roll = 0.75 * Math.sin(t * 9) * Math.exp(-t * 1.7);
+      u.phase += dt * 16;
+    } else if (pace > 0.03) {
       const turn = Math.atan2(Math.sin(Math.atan2(u.vel.x, u.vel.z) - u.yaw), Math.cos(Math.atan2(u.vel.x, u.vel.z) - u.yaw));
       const step = turn * (1 - Math.exp(-dt * (fast > 0.3 || attack?.u === u ? 12 : 4)));
       u.yaw += step;
@@ -235,6 +254,8 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     units,
     get stunned() { return stun > 0; },
     get attacker() { return attack; },
+    /** 다음에 들어올 때는 조용히 시작한다 */
+    rest(): void { attack = null; calm = 25; stun = 0; },
     /** 화면 좌표 근처에서 잡을 수 있는 생물 */
     pick(x: number, y: number, camera: THREE.PerspectiveCamera): Unit | null {
       let best: Unit | null = null, near = 1;
@@ -368,6 +389,11 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
         const shake = u.hurt < 0.35 ? Math.sin(u.hurt * 60) * 0.18 : 0;
         dummy.rotation.set(u.pitch, u.yaw + shake, u.roll);
         dummy.scale.setScalar(u.size * u.grow);
+        if (attack?.u === u && attack.phase === 'yelp') { // 몸이 움츠러들었다 펴지고 바르르 떤다
+          const { t } = attack, squash = 0.34 * Math.exp(-t * 3.6) * Math.cos(t * 15);
+          dummy.scale.multiply(tmp.set(1 + squash * 0.7, 1 + squash * 0.7, 1 - squash));
+          dummy.rotation.y += 0.13 * Math.sin(t * 42) * (1 - t / YELP);
+        }
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
         beat.setXY(i, u.phase, u.s.habit === 'bed' || u.s.habit === 'drift' ? 1 : 0.55 + Math.min(1.1, u.vel.length() * 0.2) + u.panic * 0.4);
@@ -386,6 +412,22 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
       }
       for (; n < twinkle.count; n++) twinkle.set(n, a.set(0, -99, 0), NONE, 0);
       twinkle.refresh();
+
+      dizzy.visible = attack?.phase === 'yelp';
+      if (attack && dizzy.visible) { // 머리 위를 도는 별
+        const { u, t } = attack, wide = 0.17 * u.size + 0.1, grow = clamp(Math.min(t * 8, (YELP - t) * 5), 0, 1);
+        b.set(0, 0, 0.3 * u.size).applyEuler(tmp2.set(u.pitch, u.yaw, 0)).add(u.pos).y += 0.2 * u.size + 0.12;
+        for (let i = 0; i < dizzy.count; i++) {
+          const turn = t * 7 + (i / dizzy.count) * Math.PI * 2;
+          dummy.position.set(Math.cos(turn) * wide, 0.05 * Math.sin(turn * 2), Math.sin(turn) * wide).add(b);
+          dummy.quaternion.copy(camera.quaternion);
+          dummy.rotateZ(turn * 0.6);
+          dummy.scale.setScalar((0.045 + 0.03 * u.size) * grow);
+          dummy.updateMatrix();
+          dizzy.setMatrixAt(i, dummy.matrix);
+        }
+        dizzy.instanceMatrix.needsUpdate = true;
+      }
 
       for (let i = bits.length - 1; i >= 0; i--) {
         const p = bits[i];

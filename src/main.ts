@@ -11,7 +11,7 @@ import { createSeabed } from './dive/seabed';
 import { createCodex } from './play/codex';
 import { createHud } from './play/hud';
 import { createPanel, toggleFullscreen } from './play/panel';
-import { loadGame, saveGame } from './play/save';
+import { LIVES, loadGame, saveGame } from './play/save';
 import { type Level, QUALITY, loadSettings, pixelRatio, saveSettings } from './play/settings';
 import { Sound } from './play/sound';
 import { createBoat } from './props/boat';
@@ -48,16 +48,35 @@ let sea: { seabed: Awaited<ReturnType<typeof createSeabed>>; life: Awaited<Retur
 let diving = false;
 let streak = 0;
 let shake = 0;
+const moveTo = (dive: boolean) => {
+  diving = dive;
+  island.controls.enabled = !dive;
+  reef.controls.enabled = dive;
+  if (dive) reef.reset();
+};
+
+/** 하루에 다섯 번 공격당하면 눈이 감기고, 다음 날 아침 메인섬에서 깨어난다 */
+const lives = () => (game.hitDay === daylight.day ? Math.max(0, LIVES - game.hits) : LIVES);
+const hurt = () => {
+  if (hud.busy) return;
+  if (game.hitDay !== daylight.day) [game.hitDay, game.hits] = [daylight.day, 0];
+  game.hits++;
+  if (lives() > 0) return save();
+  sound.faint();
+  hud.faint(() => {
+    daylight.wake();
+    sea!.life.rest();
+    shake = 0;
+    moveTo(false);
+    save();
+  });
+};
+
 const travel = (dive: boolean) => {
-  if (hud.curtain.busy || codex.open || dive === diving) return;
+  if (hud.busy || codex.open || dive === diving) return;
   hud.ask(false);
   sound.plunge();
-  const enter = () => {
-    diving = dive;
-    island.controls.enabled = !dive;
-    reef.controls.enabled = dive;
-    if (dive) reef.reset();
-  };
+  const enter = () => moveTo(dive);
   hud.curtain.start(dive, () => {
     if (!dive || sea) return enter();
     return openSea().then(enter, (error) => console.error('바닷속을 준비하지 못했습니다', error)); // 실패하면 섬에 남는다
@@ -80,7 +99,13 @@ const openSea = async () => {
     shot: () => sound.shot(),
     hit: (last) => sound.thud(last),
     warned: () => sound.growl(),
-    bitten: (power) => { sound.bump(); hud.daze(power * 1.3); shake = power; },
+    yelped: (size) => sound.yelp(size),
+    bitten: (power) => {
+      sound.bump();
+      hud.daze(power * 1.3);
+      shake = power;
+      if (power === 1) hurt(); // 쏘이거나 집힌 것은 목숨을 깎지 않는다
+    },
   });
   seabed.setShadow(QUALITY[settings.quality].shadow);
   await renderer.compileAsync(seabed.scene, reef.camera);
@@ -168,7 +193,7 @@ const push = new THREE.Vector2();
 /** WASD와 방향키 */
 const steer = () => {
   const on = (...keys: string[]) => (keys.some((k) => held.has(k)) ? 1 : 0);
-  return codex.open ? push.set(0, 0) : push.set(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown')).add(hud.steer);
+  return codex.open || hud.asleep ? push.set(0, 0) : push.set(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown')).add(hud.steer);
 };
 window.addEventListener('wheel', (e) => {
   if (panel.contains(e.clientX, e.clientY)) e.stopPropagation();
@@ -185,10 +210,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (codex.open) openCodex();
     else if (hud.hidden) hud.hidden = false;
-    else if (!hud.curtain.busy) { hud.ask(false); panel.toggle(); }
+    else if (!hud.busy) { hud.ask(false); panel.toggle(); }
   }
-  if (e.code === 'KeyB' && !hud.curtain.busy) openCodex();
-  if (e.code === 'KeyN') daylight.nextDay();
+  if (e.code === 'KeyB' && !hud.busy) openCodex();
+  if (e.code === 'KeyN' && !hud.asleep) daylight.nextDay();
   if (e.code === 'KeyM') mute();
   if (e.code === 'KeyF') toggleFullscreen();
   if (e.code === 'KeyH') hud.hidden = !hud.hidden;
@@ -228,6 +253,7 @@ window.addEventListener('pointerdown', (e) => {
   e.stopImmediatePropagation();
   sound.wake();
   thumb = e.pointerId;
+  hud.dismiss();
   hud.pushPad(e.clientX, e.clientY);
 }, true);
 window.addEventListener('pointermove', (e) => {
@@ -247,6 +273,7 @@ for (const name of ['pointerup', 'pointercancel'] as const) window.addEventListe
 window.addEventListener('pointerdown', (e) => {
   if (hud.over(e.clientX, e.clientY)) e.stopPropagation();
   if (e.button === 0) hud.hold(e.clientX, e.clientY);
+  hud.dismiss();
   touches++;
   multi = touches > 1;
   down.set(e.clientX, e.clientY);
@@ -293,6 +320,7 @@ const measureSpeed = (now: number) => {
   [frames, since] = [0, now];
 };
 applySettings();
+if (lives() === 0) daylight.wake(); // 눈이 감기던 중에 껐다면 다음 날부터
 
 const timer = new THREE.Timer();
 renderer.shadowMap.autoUpdate = false; // 장면을 두 번 그려도 그림자는 프레임당 한 번만
@@ -305,15 +333,15 @@ renderer.setAnimationLoop((now) => {
   daylight.update(dt);
   sound.update(water.wave, daylight.night, diving);
   hud.update(dt, {
-    night: daylight.night, day: daylight.day, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, dock: dockSpot, view: view().camera,
-    wounded: diving ? sea!.life.wounded : [], attacker: (diving && sea!.life.attacker?.phase !== 'leave' && sea!.life.attacker?.u) || null,
+    night: daylight.night, day: daylight.day, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, lives: lives(), dock: dockSpot, view: view().camera,
+    wounded: diving ? sea!.life.wounded : [], attacker: (diving && /warn|charge/.test(sea!.life.attacker?.phase ?? '') && sea!.life.attacker?.u) || null,
   });
   renderer.shadowMap.needsUpdate = frame++ % QUALITY[settings.quality].every === 0;
   if (hud.curtain.waiting) { // 물이 화면을 다 가렸으니 장면은 그리지 않고 준비에 힘을 쏟는다
     if (warmUp?.()) warmUp = null;
   } else if (diving && sea) {
     seaUniforms.uTime.value += dt;
-    if (!codex.open) sea.life.update(time, dt, reef.camera, reef.controls.target); // 도감을 보는 동안 바다는 멈춘다
+    if (!codex.open) sea.life.update(time, hud.asleep ? dt * 0.35 : dt, reef.camera, reef.controls.target); // 도감을 보는 동안 바다는 멈춘다
     sea.seabed.update(time, daylight.night, daylight.dusk, reef.controls.target);
     shake = Math.max(0, shake - dt * 1.6);
     const jolt = 0.22 * shake * shake;

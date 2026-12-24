@@ -95,6 +95,12 @@ export function createDaylight(scene: THREE.Scene, sun: THREE.DirectionalLight, 
       t = 0;
       skipping = DAWN + 24 * day() + (WAKE - DAWN);
     },
+    /** 과정을 보여 주지 않고 곧바로 다음 날 아침이 된다 (화면이 검을 때) */
+    wake(): void {
+      now = skipping || DAWN + 24 * day() + (WAKE - DAWN);
+      skipping = 0;
+      apply();
+    },
     update(dt: number): void {
       if (skipping) {
         t = Math.min(1, t + dt / 4.5);

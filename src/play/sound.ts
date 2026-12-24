@@ -173,6 +173,20 @@ export function buildSound(ctx: BaseAudioContext) {
       sweep(120, 38, 0.8, 0.4, ctx.currentTime);
       puff(700, 120, 1.0, 0.9);
     },
+    /** 깨갱: 짧게 두 번 솟았다 떨어지는 소리. 몸집이 클수록 낮다 */
+    yelp(size: number): void {
+      const now = ctx.currentTime, k = Math.min(1.25, Math.max(0.45, 1.5 / Math.sqrt(size)));
+      for (const [at, high, volume] of [[0, 1, 0.2], [0.2, 0.82, 0.13]]) {
+        sweep(560 * k * high, 1180 * k * high, volume, 0.08, now + at);
+        sweep(1180 * k * high, 430 * k * high, volume, 0.2, now + at + 0.06);
+      }
+    },
+    /** 정신을 잃을 때: 느리게 가라앉는 소리 */
+    faint(): void {
+      const now = ctx.currentTime;
+      [6, 4, 2, 0].forEach((n, i) => bell(note(n) / 2, now + 0.25 + i * 0.5, 0.1 - i * 0.015));
+      sweep(150, 42, 0.3, 2.4, now);
+    },
     /** 물에 들어가거나 나올 때의 물살 */
     plunge(): void {
       const now = ctx.currentTime, s = ctx.createBufferSource(), f = filter('lowpass', 2600, 0.6), g = gain(0);
@@ -236,6 +250,8 @@ export class Sound {
   shot(): void { this.graph?.shot(); }
   thud(last: boolean): void { this.graph?.thud(last); }
   growl(): void { this.graph?.growl(); }
+  yelp(size: number): void { this.graph?.yelp(size); }
+  faint(): void { this.graph?.faint(); }
   bump(): void { this.graph?.bump(); }
   drop(): void { this.graph?.drop(); }
 
