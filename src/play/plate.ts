@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 
-export const SERIF = '"Slice Serif", "Noto Serif KR", serif';
+/** 꾹꾹체는 같은 크기에서 조금 작아 보여 키워 쓴다 */
+export const GROW = 1.12;
+export const FONT = '"Kkukkuk", sans-serif';
+
+/** 글씨가 화면 화소만큼 또렷하도록 그리는 배율 */
+const SHARP = Math.min(3, Math.max(2, Math.ceil(window.devicePixelRatio)));
 
 /** 캔버스에 그린 그림을 화면 크기 그대로 붙이는 판 */
 export class Plate {
@@ -19,8 +24,8 @@ export class Plate {
   resize(w: number, h: number): void {
     if (w === this.w && h === this.h) return;
     [this.w, this.h] = [w, h];
-    this.canvas.width = w * 2;
-    this.canvas.height = h * 2;
+    this.canvas.width = w * SHARP;
+    this.canvas.height = h * SHARP;
     this.texture?.dispose();
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.generateMipmaps = false;
@@ -33,7 +38,7 @@ export class Plate {
 
   draw(paint: (c: CanvasRenderingContext2D) => void): void {
     const c = this.ctx;
-    c.setTransform(2, 0, 0, 2, 0, 0);
+    c.setTransform(SHARP, 0, 0, SHARP, 0, 0);
     c.clearRect(0, 0, this.w, this.h);
     paint(c);
     this.texture.needsUpdate = true;

@@ -1,4 +1,4 @@
-import { SERIF } from './plate';
+import { FONT, GROW } from './plate';
 
 /** 화면 안 판과 버튼의 모양: 나무 테두리에 조개빛 종이. 밤에는 짙은 나무와 남색 종이 */
 export interface Tone { ink: string; soft: string; paper: string; card: string; accent: string; onAccent: string; wood: [string, string]; grain: string; edge: string }
@@ -39,6 +39,17 @@ export function framed(c: C, x: number, y: number, w: number, h: number, r: numb
   c.stroke();
 }
 
+/** 테두리 없는 버튼과 표시 판. 옅은 그림자만 드리운다. 판 가장자리에 4만큼 비워 둔다 */
+export function plain(c: C, w: number, h: number, r: number, fill: string): void {
+  c.save();
+  c.shadowColor = 'rgba(30,24,20,0.22)';
+  c.shadowBlur = 8;
+  round(c, 4, 4, w - 8, h - 8, r);
+  c.fillStyle = fill;
+  c.fill();
+  c.restore();
+}
+
 /** 부챗살 조개 무늬 */
 export function shell(c: C, x: number, y: number, r: number, color: string): void {
   c.save();
@@ -60,7 +71,7 @@ export function shell(c: C, x: number, y: number, r: number, color: string): voi
 }
 
 export function write(c: C, text: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left'): void {
-  c.font = `700 ${size}px ${SERIF}`;
+  c.font = `700 ${size * GROW}px ${FONT}`;
   c.textAlign = align;
   c.fillStyle = color;
   c.fillText(text, x, y);

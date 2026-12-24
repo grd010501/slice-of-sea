@@ -4,7 +4,6 @@ import { BACKDROP } from '../config';
 
 export function createRenderer(): THREE.WebGLRenderer {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(stage.w, stage.h);
   renderer.setClearColor(BACKDROP);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;

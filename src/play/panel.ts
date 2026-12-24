@@ -102,7 +102,7 @@ export function createPanel(settings: Settings, changed: () => void) {
   };
   const pick = (r: Row, k: number) => {
     if (r.kind === 'color') settings.color = COLORS[k][0];
-    if (r.kind === 'level') { settings.quality = LEVELS[k][0]; settings.auto = false; }
+    if (r.kind === 'level') { settings.quality = LEVELS[k][0]; }
   };
 
   return {

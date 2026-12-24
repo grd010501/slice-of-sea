@@ -1,2 +1,5 @@
 node_modules/
 dist/
+
+# 재배포할 수 없는 글꼴. tools/font.mjs가 받아 온다
+src/assets/kkukkuk.woff2

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { stage } from '../core/stage';
 import { SPECIES, type Species, TOTAL, shapesOf } from '../dive/species';
-import { Plate, SERIF } from './plate';
+import { FONT, GROW, Plate } from './plate';
 import { cross, framed, shell, tone } from './skin';
 
 const CELL = 192, ACROSS = 8;
@@ -98,7 +98,7 @@ export function createCodex(renderer: THREE.WebGLRenderer, owned: Record<string,
     zones = [];
     plate.draw((c) => {
       const text = (t: string, x: number, y: number, size: number, color = ink, align: CanvasTextAlign = 'left', weight = 600) => {
-        c.font = `${weight} ${size}px ${SERIF}`;
+        c.font = `${weight} ${size * GROW}px ${FONT}`;
         c.textAlign = align;
         c.fillStyle = color;
         c.fillText(t, x, y);
@@ -131,7 +131,10 @@ export function createCodex(renderer: THREE.WebGLRenderer, owned: Record<string,
         text(`${page + 1} / ${pages}`, mid, y, 14, soft, 'center');
         for (const d of [-1, 1]) {
           const on = page + d >= 0 && page + d < pages;
-          text(d < 0 ? '‹' : '›', mid + d * 52, y + 3, 28, on ? ink : 'rgba(128,128,140,0.35)', 'center');
+          c.strokeStyle = on ? ink : 'rgba(128,128,140,0.35)';
+          c.lineWidth = 2.6;
+          c.lineCap = c.lineJoin = 'round';
+          c.beginPath(); c.moveTo(mid + d * 49, y - 12); c.lineTo(mid + d * 56, y - 5); c.lineTo(mid + d * 49, y + 2); c.stroke();
           zones.push({ x: mid + d * 52 - 28, y: y - 28, w: 56, h: 46, act: () => { page = THREE.MathUtils.clamp(page + d, 0, pages - 1); } });
         }
       }

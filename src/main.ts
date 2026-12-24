@@ -12,7 +12,7 @@ import { createCodex } from './play/codex';
 import { createHud } from './play/hud';
 import { createPanel, toggleFullscreen } from './play/panel';
 import { loadGame, saveGame } from './play/save';
-import { type Level, QUALITY, loadSettings, saveSettings } from './play/settings';
+import { type Level, QUALITY, loadSettings, pixelRatio, saveSettings } from './play/settings';
 import { Sound } from './play/sound';
 import { createBoat } from './props/boat';
 import { createDock } from './props/dock';
@@ -82,7 +82,7 @@ const openSea = async () => {
     warned: () => sound.growl(),
     bitten: (power) => { sound.bump(); hud.daze(power * 1.3); shake = power; },
   });
-  seabed.setShadow(Math.min(2048, QUALITY[settings.quality].shadow));
+  seabed.setShadow(QUALITY[settings.quality].shadow);
   await renderer.compileAsync(seabed.scene, reef.camera);
   // 가림막 뒤에서 몇 개씩 미리 그려, 들어간 순간 멈칫하지 않게 한다
   const parts: { o: THREE.Object3D; visible: boolean; culled: boolean }[] = [];
@@ -123,10 +123,10 @@ const applySettings = () => {
   if (level === settings.quality) return;
   level = settings.quality;
   const q = QUALITY[level], shadow = lights.sun.shadow;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.ratio));
+  renderer.setPixelRatio(pixelRatio(q, stage.w, stage.h));
   water.setQuality(q);
   if (shadow.mapSize.x !== q.shadow) { shadow.mapSize.set(q.shadow, q.shadow); shadow.map?.dispose(); shadow.map = null; }
-  sea?.seabed.setShadow(Math.min(2048, q.shadow));
+  sea?.seabed.setShadow(q.shadow);
   frame = 0; // 새 그림자를 곧바로 그린다
 };
 const panel = createPanel(settings, applySettings);
@@ -153,6 +153,7 @@ const view = () => (diving ? reef : island);
 
 window.addEventListener('resize', () => {
   measure();
+  renderer.setPixelRatio(pixelRatio(QUALITY[settings.quality], stage.w, stage.h));
   renderer.setSize(stage.w, stage.h);
   fitCanvas(renderer.domElement);
   island.resize();
@@ -284,20 +285,12 @@ canvas.addEventListener('pointermove', (e) => {
   canvas.style.cursor = active ? 'pointer' : 'grab';
 });
 
-/** 초당 프레임을 재고, 직접 고르기 전이라면 느린 기기에서 그래픽을 한 단계씩 낮춘다 */
-let frame = 0, frames = 0, since = 0, slow = 0, fps = '';
+let frame = 0, frames = 0, since = 0, fps = '';
 const measureSpeed = (now: number) => {
   frames++;
   if (now - since < 1000) return;
-  const rate = (frames * 1000) / (now - since), steady = now - since < 1500 && !hud.curtain.busy && !document.hidden;
-  fps = `${Math.round(rate)} fps`;
+  fps = `${Math.round((frames * 1000) / (now - since))} fps`;
   [frames, since] = [0, now];
-  slow = steady && rate < 42 ? slow + 1 : 0;
-  if (!settings.auto || slow < 4 || settings.quality === 'low') return;
-  slow = 0;
-  settings.quality = settings.quality === 'high' ? 'medium' : 'low';
-  applySettings();
-  panel.refresh();
 };
 applySettings();
 

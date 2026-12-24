@@ -4,10 +4,10 @@ import type { Unit } from '../dive/life';
 import { type createCodex } from './codex';
 import { FACTS } from './facts';
 import type { createPanel } from './panel';
-import { Plate, SERIF } from './plate';
-import { framed, shell, tone, write } from './skin';
+import { FONT, GROW, Plate } from './plate';
+import { plain, tone, write } from './skin';
 
-const BUTTON = 46;
+const BUTTON = 50;
 const PAD = 148;
 
 /** 바닷물이 화면을 채우고 비우며 장면을 바꾼다. */
@@ -109,7 +109,7 @@ function createLoader() {
     }
   });
   title.draw((c) => {
-    c.font = `600 25px ${SERIF}`;
+    c.font = `600 27px ${FONT}`;
     c.textAlign = 'center';
     c.fillStyle = '#ffffff';
     halo(c);
@@ -117,7 +117,7 @@ function createLoader() {
   });
   let index = Math.floor(Math.random() * FACTS.length), t = 0, alpha = 0;
   const write = () => fact.draw((c) => {
-    c.font = `500 15px ${SERIF}`;
+    c.font = `500 17px ${FONT}`;
     c.textAlign = 'center';
     c.fillStyle = '#ffffff';
     halo(c);
@@ -158,17 +158,17 @@ export interface HudState {
 
 /**
  * 게임 화면 안에 그리는 표시와 버튼. HTML을 쓰지 않는다.
- * 왼쪽 위 제목(바닷속에서는 돌아가기), 오른쪽 위 설정, 왼쪽 아래 도감, 오른쪽 아래 시간과 다음 날 */
+ * 왼쪽 위 날짜(바닷속에서는 옆에 돌아가기), 오른쪽 위 설정, 왼쪽 아래 도감, 오른쪽 아래 시간과 다음 날 */
 export function createHud(actions: Actions, codex: ReturnType<typeof createCodex>, panel: ReturnType<typeof createPanel>) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
-  const skip = new Plate(126, 48), gear = new Plate(BUTTON, BUTTON), clock = new Plate(130, BUTTON);
-  const title = new Plate(260, 74), meter = new Plate(96, 24), hint = new Plate(620, 30);
-  const sail = new Plate(168, 48), home = new Plate(168, 48), book = new Plate(114, 48), alert = new Plate(40, 40);
+  const skip = new Plate(132, 52), gear = new Plate(BUTTON, BUTTON), clock = new Plate(164, 60);
+  const meter = new Plate(96, 24), hint = new Plate(620, 30);
+  const sail = new Plate(172, 52), home = new Plate(172, 52), book = new Plate(120, 52), alert = new Plate(40, 40);
   const curtain = createCurtain(), daze = createDaze(), loader = createLoader();
   const pad = new Plate(PAD, PAD), steer = new THREE.Vector2();
   let padKey = '';
-  scene.add(daze.mesh, title.mesh, meter.mesh, hint.mesh, clock.mesh, skip.mesh, gear.mesh, sail.mesh, home.mesh, book.mesh, alert.mesh, pad.mesh, panel.mesh, codex.mesh, curtain.mesh, loader.group);
+  scene.add(daze.mesh, meter.mesh, hint.mesh, clock.mesh, skip.mesh, gear.mesh, sail.mesh, home.mesh, book.mesh, alert.mesh, pad.mesh, panel.mesh, codex.mesh, curtain.mesh, loader.group);
   sail.mesh.visible = home.mesh.visible = alert.mesh.visible = false;
   const buttons = [
     { plate: skip, act: actions.nextDay }, { plate: gear, act: actions.settings },
@@ -197,16 +197,15 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     camera.top = h;
     camera.updateProjectionMatrix();
     skip.mesh.position.set(w - 24 - skip.w / 2, 48, 0);
-    clock.mesh.position.set(w - 24 - skip.w - 8 - clock.w / 2, 48, 0);
+    clock.mesh.position.set(20 + clock.w / 2, h - 18 - clock.h / 2, 0);
     gear.mesh.position.set(w - 24 - BUTTON / 2, h - 46, 0);
-    title.mesh.position.set(26 + title.w / 2, h - 24 - title.h / 2, 0);
     meter.mesh.position.set(w / 2, h - 24, 0);
     hint.resize(Math.min(620, w - 40), 30);
     hint.mesh.position.set(w / 2, w > 1000 ? 48 : 96, 0);
     hintKey = '';
     panel.layout();
     book.mesh.position.set(24 + book.w / 2, 48, 0);
-    home.mesh.position.set(24 + home.w / 2, h - 46, 0);
+    home.mesh.position.set(20 + clock.w + 6 + home.w / 2, h - 18 - clock.h / 2, 0);
     for (const { mesh } of [curtain, daze]) {
       mesh.position.set(w / 2, h / 2, 0);
       mesh.scale.set(w, h, 1);
@@ -221,7 +220,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   const paint = (dark: boolean, s: HudState) => {
     const t = tone(dark);
     const pill = (plate: Plate, text: string, icon?: (c: CanvasRenderingContext2D) => void, fill = t.paper, color = t.ink) => plate.draw((c) => {
-      framed(c, 1, 1, plate.w - 2, plate.h - 2, plate.h / 2 - 1, t, 4, fill);
+      plain(c, plate.w, plate.h, plate.h / 2 - 4, fill);
       write(c, text, plate.w / 2 + (icon ? 16 : 0), plate.h / 2 + 6, 16.5, color, 'center');
       if (!icon) return;
       c.strokeStyle = c.fillStyle = color;
@@ -243,7 +242,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       c.beginPath(); c.moveTo(0, -2.5); c.lineTo(0, -11); c.moveTo(-3.6, -7.6); c.lineTo(0, -11.2); c.lineTo(3.6, -7.6); c.stroke();
     });
     gear.draw((c) => {
-      framed(c, 1, 1, BUTTON - 2, BUTTON - 2, BUTTON / 2 - 1, t, 4);
+      plain(c, BUTTON, BUTTON, BUTTON / 2 - 4, t.paper);
       c.translate(BUTTON / 2, BUTTON / 2);
       c.strokeStyle = t.ink;
       c.lineWidth = 1.8;
@@ -254,18 +253,27 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       c.stroke();
       c.beginPath(); c.arc(0, 0, 3.2, 0, 7); c.stroke();
     });
-    clock.draw((c) => {
-      const light = s.diving || dark;
-      if (light) { c.shadowColor = 'rgba(10,40,60,0.7)'; c.shadowBlur = 6; }
-      write(c, `${s.day}일째 ${s.hour}`, clock.w - 6, BUTTON / 2 + 5, 15, light ? '#ffffff' : t.ink, 'right');
-      c.shadowBlur = 0;
-    });
-    title.draw((c) => {
-      write(c, '한 조각 바다', 0, 34, 32, t.ink);
-      shell(c, 9, 55, 7, t.accent);
-      c.letterSpacing = '2.4px';
-      write(c, 'A SLICE OF SEA', 24, 59, 11, t.soft);
-      c.letterSpacing = '0px';
+    clock.draw((c) => { // 날짜 판: 며칠째인지와 지금 때
+      plain(c, clock.w, clock.h, 20, t.paper);
+      c.save();
+      c.translate(34, clock.h / 2);
+      const night = s.hour === '밤', low = s.hour === '아침' || s.hour === '저녁';
+      c.strokeStyle = c.fillStyle = night ? (dark ? '#ffe9a8' : '#5a6aa8') : s.hour === '저녁' ? '#e8703a' : '#eaa52c';
+      c.lineWidth = 2.2;
+      c.lineCap = c.lineJoin = 'round';
+      c.beginPath();
+      if (night) { c.arc(0, 0, 10, 0.5, 4.4); c.quadraticCurveTo(-1, 3, 8.8, 4.8); c.fill(); } // 초승달
+      else if (low) { // 수평선에 걸린 해
+        c.arc(0, 5, 7, Math.PI, 0); c.fill();
+        for (const a of [-2.7, -2.13, -1.57, -1.01, -0.44]) { c.beginPath(); c.moveTo(Math.cos(a) * 10.5, 5 + Math.sin(a) * 10.5); c.lineTo(Math.cos(a) * 14, 5 + Math.sin(a) * 14); c.stroke(); }
+        c.beginPath(); c.moveTo(-13, 9); c.lineTo(13, 9); c.stroke();
+      } else {
+        c.arc(0, 0, 6.5, 0, 7); c.fill();
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; c.beginPath(); c.moveTo(Math.cos(a) * 10, Math.sin(a) * 10); c.lineTo(Math.cos(a) * 13.5, Math.sin(a) * 13.5); c.stroke(); }
+      }
+      c.restore();
+      write(c, `${s.day}일째`, 58, clock.h / 2 + 7, 20, t.ink);
+      write(c, s.hour, clock.w - 20, clock.h / 2 + 6, 15, t.soft, 'right');
     });
   };
 
@@ -281,9 +289,6 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       c.roundRect(-23, -72, 46, 50, 14);
       c.fillStyle = on ? 'rgba(255,255,255,0.92)' : 'rgba(255,253,248,0.5)';
       c.fill();
-      c.lineWidth = 1;
-      c.strokeStyle = 'rgba(30,70,84,0.28)';
-      c.stroke();
       c.beginPath();
       c.moveTo(0, -57); c.lineTo(10, -41); c.lineTo(-10, -41);
       c.closePath();
@@ -354,7 +359,6 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       }
       const clean = hidden || codex.open; // 도감을 펼치면 뒤의 표시는 치운다
       home.mesh.visible = s.diving && !clean;
-      title.mesh.visible = !s.diving && !clean;
       gear.mesh.visible = !panel.open && !clean;
       book.mesh.visible = skip.mesh.visible = clock.mesh.visible = !clean;
       pad.mesh.visible = s.diving && stage.touch && !clean;
@@ -372,10 +376,10 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       if (hint.mesh.visible && hintKey !== `${place}${dark}`) {
         hintKey = `${place}${dark}`;
         const text = s.diving
-          ? (stage.touch ? '방향키로 이동 · 드래그로 둘러보기 · 생물을 눌러 작살' : '방향키·WASD 이동 · 드래그 둘러보기 · 생물을 클릭해 작살')
-          : (stage.touch ? '한 손가락 이동 · 두 손가락 회전과 확대 · 선착장을 눌러 바다로' : '드래그 이동 · 오른쪽 드래그 회전 · 휠 확대 · 선착장을 눌러 바다로');
+          ? (stage.touch ? '방향키로 이동   드래그로 둘러보기   생물을 눌러 작살' : '방향키 또는 WASD 이동   드래그 둘러보기   생물을 클릭해 작살')
+          : (stage.touch ? '한 손가락 이동   두 손가락 회전과 확대   선착장을 눌러 바다로' : '드래그 이동   오른쪽 드래그 회전   휠 확대   선착장을 눌러 바다로');
         hint.draw((c) => {
-          c.font = `700 14px ${SERIF}`;
+          c.font = `700 ${14 * GROW}px ${FONT}`;
           const long = Math.min(hint.w, c.measureText(text).width + 36);
           c.beginPath(); c.roundRect((hint.w - long) / 2, 0, long, 30, 15);
           c.fillStyle = s.diving || dark ? 'rgba(12,38,54,0.5)' : 'rgba(253,249,241,0.82)'; c.fill();

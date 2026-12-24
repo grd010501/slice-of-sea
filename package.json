@@ -4,7 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "font": "node tools/font.mjs",
+    "predev": "npm run font",
     "dev": "vite",
+    "prebuild": "npm run font",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },

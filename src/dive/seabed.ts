@@ -295,7 +295,7 @@ export async function createSeabed() {
   const sun = new THREE.DirectionalLight(0xfff3d6, 3.0);
   sun.position.set(-7, 20, 5);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.radius = 5;
   sun.shadow.bias = -0.0012;
   sun.shadow.normalBias = 0.07;

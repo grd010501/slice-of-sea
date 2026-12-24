@@ -15,6 +15,6 @@ npm run build    # dist/index.html 한 파일로 빌드
 
 설정(오른쪽 위): 물 색, 파도, 소리, 그래픽 3단계, 프레임 표시, 전체 화면
 
-글꼴: [고운바탕](https://github.com/yangheeryu/Gowun-Batang) (SIL Open Font License, `src/assets/OFL-GowunBatang.txt`)
+글꼴: 메모먼트 꾹꾹체 (저작권: 메모먼트). 재배포할 수 없어 저장소에는 없고, `npm run dev`와 `npm run build`가 받아 옵니다.
 
 진행 상황과 결정사항은 [CLAUDE.md](CLAUDE.md)에 있습니다.
