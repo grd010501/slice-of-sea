@@ -13,9 +13,9 @@ export type Bottled = 'dense' | 'rich' | 'pale' | 'water' | 'tinted' | 'foil';
 /**
  * 액체. 빛이 지나는 길이가 긴 가운데는 짙고 얇은 가장자리는 옅다. 왼쪽 위에서 든 빛은 병을 지나 오른쪽에 모인다.
  * 병 속을 끝까지 채운 모양에서 수면 위를 잘라 낸다. 병이 기울어도 수면은 수평이고, 잘린 곳으로 보이는 안쪽 면이 수면이 된다.
- * deep은 짙은 정도, opacity는 뒤가 가려지는 정도다
+ * deep은 짙은 정도, opacity는 뒤가 가려지는 정도, cloudy는 우유처럼 속이 안 비치는 것이다
  */
-const liquid = (deep: number, opacity: number) => patch(make({ roughness: 0.1, transparent: true, opacity }), `liquid${deep}`, (s) => {
+export const liquid = (deep: number, opacity: number, cloudy = false) => patch(make({ roughness: 0.1, transparent: true, opacity }), `liquid${deep}`, (s) => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFill;\nvarying float vOver;')
     .replace('#include <begin_vertex>', `#include <begin_vertex>
       { vec3 up = normalize(vec3(modelMatrix[0][1], modelMatrix[1][1], modelMatrix[2][1])); float lean = clamp(1.0 - up.y, 0.0, 1.0);
@@ -24,7 +24,8 @@ const liquid = (deep: number, opacity: number) => patch(make({ roughness: 0.1, t
     .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vOver > 0.0) discard;')
     .replace('#include <opaque_fragment>', /* glsl */ `
     if (!gl_FrontFacing) { // 수면
-      outgoingLight = pow(diffuseColor.rgb, vec3(${(0.5 + deep * 0.5).toFixed(2)})) * 0.95; diffuseColor.a = opacity * ${deep > 1.1 ? '1.0' : deep < 1 ? '1.3' : '0.55'};
+      outgoingLight = pow(diffuseColor.rgb, vec3(${(0.5 + deep * 0.5).toFixed(2)})) * ${cloudy ? '1.12' : '0.95'}; diffuseColor.a = opacity * ${deep > 1.1 ? '1.0' : cloudy ? '1.0' : deep < 1 ? '1.3' : '0.55'};
+    } else if (${cloudy}) { outgoingLight = outgoingLight * 0.78 + diffuseColor.rgb * 0.46; diffuseColor.a = 1.0;
     } else { vec3 e = normalize(vViewPosition); float f = clamp(dot(normal, e), 0.0, 1.0);
       float focus = smoothstep(0.7, 1.0, dot(normal, normalize(vec3(0.56, -0.1, 0.82)))), side = smoothstep(0.1, 0.0, abs(normal.x - 0.86)) * smoothstep(0.5, 0.1, abs(normal.y));
       float path = mix(0.5, ${deep.toFixed(2)}, smoothstep(0.0, 0.8, f)) * (1.0 - 0.4 * focus * focus - 0.25 * side);
@@ -54,7 +55,7 @@ export const isTinted = (m: THREE.Material): boolean => m === BOTTLED.tinted;
 
 type Warp = (a: number, y: number) => number;
 /** 돌려 깎은 모양. warp로 각을 주면 법선을 다시 구하고 이음매를 맞춘다 */
-const turned = (shape: THREE.Vector2[], sides: number, warp?: Warp, turn = 0): THREE.BufferGeometry => {
+export const turned = (shape: THREE.Vector2[], sides: number, warp?: Warp, turn = 0): THREE.BufferGeometry => {
   const g = new THREE.LatheGeometry(shape, sides);
   if (warp) {
     const p = g.attributes.position, row = shape.length;
@@ -66,19 +67,24 @@ const turned = (shape: THREE.Vector2[], sides: number, warp?: Warp, turn = 0): T
   return g.rotateY(Math.PI + turn);
 };
 
-interface Vessel { outer: number[][]; fill: number; color: Hue; stuff: 'dense' | 'rich' | 'pale' | 'water'; glass?: Hue; thick?: number; warp?: Warp; turn?: number; fine?: number }
+type Wet = 'dense' | 'rich' | 'pale' | 'water' | 'milk';
+/** 병 속을 끝까지 채운 액체. fill 위는 셰이더가 잘라 낸다 */
+export const wet = (m: Make, shape: THREE.Vector2[], fill: number, color: Hue, stuff: Wet, warp?: Warp, turn = 0) => {
+  const g = turned(shape, 44, warp, turn), n = g.attributes.position.count, c = new THREE.Color(color);
+  g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
+  g.setAttribute('aFill', new THREE.Float32BufferAttribute(new Array(n).fill(fill), 1));
+  g.deleteAttribute('uv');
+  m.raw(stuff, g);
+};
+interface Vessel { outer: number[][]; fill: number; color: Hue; stuff: Wet; glass?: Hue; thick?: number; warp?: Warp; turn?: number; fine?: number }
 /** 두께가 있는 병과 그 속의 액체 */
-const vessel = (m: Make, o: Vessel) => {
+export const vessel = (m: Make, o: Vessel) => {
   const t = o.thick ?? 0.016, base = t * 2.4, wall = smooth([[0, 0.012], [o.outer[0][0] * 0.8, 0.008], ...o.outer], o.fine ?? 46), top = wall[wall.length - 1];
   const inner = wall.filter((p) => p.x > t * 1.5 && p.y > base * 0.4).map((p) => new THREE.Vector2(Math.max(0.01, p.x - t), Math.max(base, p.y))).reverse();
   const glass = [...wall, new THREE.Vector2(top.x - t * 0.5, top.y + t * 0.6), ...inner, new THREE.Vector2(0, base * 1.25)];
-  m.kit(o.glass === undefined ? 'jar' : 'tinted').add(turned(glass, 72, o.warp, o.turn), o.glass ?? 0xf1f8f6);
-  const wet = wall.filter((p) => p.x > t * 2 && p.y > base * 0.4).map((p) => new THREE.Vector2(p.x - t - 0.002, Math.max(base + 0.002, p.y)));
-  const g = turned([new THREE.Vector2(0, base + 0.004), ...wet, new THREE.Vector2(0, top.y)], 48, o.warp, o.turn), n = g.attributes.position.count, c = new THREE.Color(o.color);
-  g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
-  g.setAttribute('aFill', new THREE.Float32BufferAttribute(new Array(n).fill(o.fill), 1));
-  g.deleteAttribute('uv');
-  m.raw(o.stuff, g);
+  m.kit(o.glass === undefined ? 'jar' : 'tinted').add(turned(glass, 60, o.warp, o.turn), o.glass ?? 0xf1f8f6);
+  const soak = wall.filter((p) => p.x > t * 2 && p.y > base * 0.4).map((p) => new THREE.Vector2(p.x - t - 0.002, Math.max(base + 0.002, p.y)));
+  wet(m, [new THREE.Vector2(0, base + 0.004), ...soak, new THREE.Vector2(0, top.y)], o.fill, o.color, o.stuff, o.warp, o.turn);
 };
 /** 세로로 잔 홈을 낸 돌려 여는 뚜껑과 그 아래 고리 */
 const screw = (m: Make, r: number, y: number, h: number, color: Hue, stuff: 'gloss' | 'metal', teeth = 48) => {

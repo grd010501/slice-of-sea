@@ -517,7 +517,7 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       // 불과 김
       kitchen.fire(served || !/pan|pot|fryer|steamer|tray|grill/.test(on) ? 0 : heat, Math.sin(time * 9));
       kitchen.update(dt);
-      larder.update(dt, camera.view ? Math.min(1.3, display.h / 720) : 1);
+      larder.update(dt, camera.view ? Math.min(1.3, display.h / 720) : 1, gaze === 'room' || gaze === 'work' ? null : gaze);
       aim(dt);
       fire.intensity = (served ? 0 : heat) * 0.18 * (0.9 + 0.1 * Math.sin(time * 21));
       const hot = heat > 0.05 && !served ? heat : served > 0.7 && menu && !raw && !/회|샐러드|무침|냉채|주$/.test(menu.name) ? 0.42 : 0;

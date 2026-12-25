@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { jar } from './pantry';
+import { detail, jar } from './pantry';
 import type { Place, PlaceId, Room } from './room';
 
 const { clamp, lerp } = THREE.MathUtils;
@@ -11,7 +11,7 @@ type Mode = 'home' | 'fly' | 'row' | 'pour' | 'gone' | 'back';
 type Manner = 'bottle' | 'shaker' | 'jar' | 'veg' | 'leaf' | 'show' | 'tool' | 'bowl';
 export interface Goods {
   name: string; body: THREE.Object3D; place: Place; home: THREE.Vector3; turn: number; tilt: number; manner: Manner; tall: number; lip: number; mouth: number;
-  box: THREE.Box3; mode: Mode; lift: number; speed: number; time: number; t: number; from: THREE.Vector3; to: THREE.Vector3; size: number; landed: (() => void) | null;
+  box: THREE.Box3; mode: Mode; lift: number; speed: number; time: number; t: number; near: boolean; from: THREE.Vector3; to: THREE.Vector3; size: number; landed: (() => void) | null;
 }
 export type Target = { item: Goods } | { place: Place };
 const MANNER: [RegExp, Manner][] = [
@@ -39,6 +39,7 @@ function createAura(scene: THREE.Scene) {
       if (power > 0.02) for (const root of roots) root.traverseVisible((o) => {
         if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial)) return;
         for (const [i, m] of [sheen, mask, rim].entries()) {
+          if (!i && o.material.transparent) continue; // 유리와 액체는 겹겹이라 빛을 더하면 하얗게 탄다
           const mesh = pool[n] ?? (pool[n] = new THREE.Mesh());
           if (!mesh.parent) { mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false; mesh.frustumCulled = false; scene.add(mesh); }
           o.updateWorldMatrix(true, false);
@@ -60,7 +61,7 @@ export function createLarder(scene: THREE.Scene, room: Room) {
     const holder = new THREE.Group();
     holder.add(body);
     scene.add(holder);
-    const g: Goods = { name, body: holder, place, home, turn, tilt, manner, tall: 1, lip: body.userData.lip ?? 0, mouth: body.userData.mouth ?? 1, box: new THREE.Box3(), mode: 'home', lift: 0, speed: 0, time: 0, t: 0, from: V(), to: V(), size: 1, landed: null };
+    const g: Goods = { name, body: holder, place, home, turn, tilt, manner, tall: 1, lip: body.userData.lip ?? 0, mouth: body.userData.mouth ?? 1, box: new THREE.Box3(), mode: 'home', lift: 0, speed: 0, time: 0, t: 0, near: true, from: V(), to: V(), size: 1, landed: null };
     pose(g);
     holder.updateMatrixWorld(true);
     g.box.setFromObject(holder).expandByScalar(0.05);
@@ -136,13 +137,15 @@ export function createLarder(scene: THREE.Scene, room: Room) {
     },
     /** 다 쓴 것을 제자리로 보낸다 */
     putAway(): void { let i = 0; for (const g of goods.values()) if (g.mode === 'row' || g.mode === 'gone') { if (g.place.id === 'low') continue; if (g.mode === 'gone') { g.mode = 'home'; g.lift = 0; continue; } g.mode = 'back'; g.t = -0.06 * i++; g.from.copy(g.body.position); } },
-    update(dt: number, zoom: number): void {
+    update(dt: number, zoom: number, open: Place['id'] | null): void {
       time += dt;
       shaking = Math.max(0, shaking - dt * 2.4);
       const item = hot && 'item' in hot ? hot.item : null, spot = hot && 'place' in hot ? hot.place : null;
       let i = 0;
       for (const g of goods.values()) {
         g.body.visible = g.mode === 'home' ? g.place.inside.visible : g.mode !== 'gone';
+        const near = g.mode !== 'home' || g.place.id === open;
+        if (near !== g.near) detail(g.body, (g.near = near));
         if (g.mode === 'home') {
           const want = g === item ? 1 : 0;
           g.time += dt;

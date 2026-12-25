@@ -8,6 +8,7 @@ import { Kit, place } from '../props/kit';
 import { patch } from '../props/patch';
 import { FONT } from './plate';
 import { BOTTLED, BOTTLES, type Bottled, isTinted } from './bottles';
+import { CREAMY, type Creamy, DAIRY } from './dairy';
 import { PANTRY } from './recipes';
 import { GRIT, type Grit, SPICES } from './spices';
 import { STAPLE, STAPLES, type Staple } from './staples';
@@ -16,7 +17,7 @@ import { STAPLE, STAPLES, type Staple } from './staples';
  * 찬장과 양념 트레이에 놓이는 부재료와 양념 47가지. 실제 크기의 비율로 만든다(1 = 약 13cm). 바닥이 y=0이고 앞이 +z다.
  * 재질마다 한 덩이로 합쳐 하나에 그리기 명령이 서너 번이다.
  */
-type Stuff = Grit | Staple | Bottled | 'solid' | 'gloss' | 'metal' | 'wood' | 'glass' | 'fluid' | 'grain' | 'dust';
+type Stuff = Grit | Staple | Bottled | Creamy | 'solid' | 'gloss' | 'metal' | 'wood' | 'glass' | 'fluid' | 'grain' | 'dust';
 type P3 = [number, number, number];
 const vertex = (extra: THREE.MeshPhysicalMaterialParameters = {}) => new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6, ...extra });
 /** 유리: 가장자리와 빛이 맺힌 곳만 또렷하다 */
@@ -34,17 +35,17 @@ const fluid = patch(vertex({ roughness: 0.08, clearcoat: 1 }), 'fluid', (s) => {
 });
 const LOOKS: Record<Stuff, THREE.Material> = {
   solid: vertex({ roughness: 0.72 }), gloss: vertex({ roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.2 }), metal: vertex({ roughness: 0.26, metalness: 0.92 }),
-  wood: relief(vertex({ roughness: 0.6 }), 'wood'), glass: clear, fluid, ...GRIT, ...STAPLE, ...BOTTLED, grain: relief(vertex({ roughness: 0.75 }), 'grain'), dust: relief(vertex({ roughness: 0.95 }), 'dust'),
+  wood: relief(vertex({ roughness: 0.6 }), 'wood'), glass: clear, fluid, ...GRIT, ...STAPLE, ...BOTTLED, ...CREAMY, grain: relief(vertex({ roughness: 0.75 }), 'grain'), dust: relief(vertex({ roughness: 0.95 }), 'dust'),
 };
 const fresh = foodMaterial();
 
 // ── 이름표 한 장에 모두 그려 둔다
-const TAGS = ['마요네즈', '고추장', '된장', '고추냉이', '김', '우유', '생크림', '콩물', '코코넛밀크', '버터', '두부', '김치'];
+const TAGS = ['고추장', '된장', '고추냉이', '김', '버터', '두부', '김치'];
 /** 바탕, 글씨, 띠의 색 */
 const DRESS: Record<string, [string, string, string]> = {
  
-  마요네즈: ['#fff6d6', '#b8261c', '#d83a2a'], 고추장: ['#c02418', '#fff2d8', '#f0c04a'], 된장: ['#8a5524', '#fff2d8', '#e8c27a'], 고추냉이: ['#7fa844', '#ffffff', '#e8f0c0'], 우유: ['#ffffff', '#1f6fb4', '#2f8fd4'], 생크림: ['#fff4e0', '#a8542c', '#e8a868'],
-  콩물: ['#f6ecd0', '#6a4c1c', '#c8a860'], 코코넛밀크: ['#e9f4ec', '#1f6a48', '#3f9a6a'], 버터: ['#fbe6a0', '#8a4a0c', '#e0a42c'], 두부: ['#f4f8f2', '#2f6a4a', '#6fae86'], 김: ['#1f4a34', '#f6e8b8', '#c9a94a'], 김치: ['#fff3e4', '#b5301c', '#d8502c'],
+  고추장: ['#c02418', '#fff2d8', '#f0c04a'], 된장: ['#8a5524', '#fff2d8', '#e8c27a'], 고추냉이: ['#7fa844', '#ffffff', '#e8f0c0'],
+  버터: ['#fbe6a0', '#8a4a0c', '#e0a42c'], 두부: ['#f4f8f2', '#2f6a4a', '#6fae86'], 김: ['#1f4a34', '#f6e8b8', '#c9a94a'], 김치: ['#fff3e4', '#b5301c', '#d8502c'],
 };
 let tags: THREE.MeshStandardMaterial | null = null;
 function tagSheet(): THREE.MeshStandardMaterial {
@@ -80,7 +81,7 @@ export class Make {
   private lids = new Map<Stuff, Kit>();
   readonly clay = new Clay();
   /** 곁에 놓인 것. 부을 때는 함께 기울지 않는다 */
-  beside: { at: P3; g: THREE.BufferGeometry } | null = null;
+  beside: { at: P3; g: THREE.BufferGeometry; stuff: Stuff } | null = null;
   organic = false;
   constructor(private name: string) {}
   kit(s: Stuff): Kit { let k = this.kits.get(s); if (!k) this.kits.set(s, (k = new Kit(900 + this.name.charCodeAt(0)))); return k; }
@@ -103,7 +104,7 @@ export class Make {
   /** 이미 다 빚은 모양 (위치, 법선, 색) */
   raw(s: Stuff, g: THREE.BufferGeometry): this { this.loose.push([s, g]); return this; }
   shift(s: Stuff, m: THREE.Matrix4): this { for (const [k, g] of this.loose) if (k === s) g.applyMatrix4(m); return this; }
-  aside(at: P3, build: (c: Clay) => void): this { const c = new Clay(); build(c); this.beside = { at, g: c.done() }; this.beside.g.morphAttributes = {}; return this; }
+  aside(at: P3, build: (c: Clay) => void, stuff: Stuff = 'root'): this { const c = new Clay(); build(c); this.beside = { at, g: c.done(), stuff }; this.beside.g.morphAttributes = {}; return this; }
   done(): [THREE.BufferGeometry, THREE.Material][] {
     const out: [THREE.BufferGeometry, THREE.Material][] = [];
     if (this.organic) { const g = this.clay.done(); g.morphAttributes = {}; out.push([g, fresh]); }
@@ -116,31 +117,10 @@ export class Make {
 
 // ── 자주 쓰는 그릇
 const GLASS = 0xf4fbfa;
-/** 목이 긴 병 */
-const bottle = (m: Make, o: { r: number; h: number; neck: number; color: number; full?: number; glass?: number; cap: number; capStuff?: Stuff; label?: [number, number]; square?: boolean; shoulder?: number }) => {
-  const { r, h, neck, full = 0.8 } = o, s = o.shoulder ?? 0.62, sides = o.square ? 4 : 40, turn = o.square ? place([0, 0, 0], [0, Math.PI / 4, 0]) : undefined, R = o.square ? r * 1.3 : r;
-  const shape = (k: number) => [[0, 0.01], [R * 0.9 * k, 0.01], [R * k, 0.06], [R * k, h * s], [lerp(R, neck, 0.45) * k, h * (s + 0.09)], [neck * 1.15 * k, h * (s + 0.17)], [neck * k, h * (s + 0.24)], [neck * k, h * 0.97]];
-  m.lathe('glass', shape(1), o.glass ?? GLASS, turn, sides);
-  const inner = shape(0.93).filter(([, y]) => y < h * full), top = inner[inner.length - 1];
-  m.lathe('fluid', [...inner, [top[0], h * full], [0, h * full]], o.color, turn, sides);
-  m.lathe(o.capStuff ?? 'gloss', [[neck * 1.02, h * 0.9], [neck * 1.3, h * 0.905], [neck * 1.3, h], [neck * 1.15, h * 1.015], [0, h * 1.015]], o.cap);
-  const [a, b] = o.label ?? [0.16, 0.5];
-  if (o.square) m.face(R * 1.28, h * (b - a), [0, h * (a + b) / 2, R * 0.707 + 0.012]); else m.wrap(r, h * a, h * b, 2.3);
-};
 /** 네모난 장 통 */
 const tub = (m: Make, body: number, lid: number) => {
   m.block('gloss', 0.98, 0.72, 0.74, [0, 0.36, 0], body, 0.07).block('gloss', 1.04, 0.12, 0.8, [0, 0.76, 0], lid, 0.05).block('gloss', 0.86, 0.03, 0.62, [0, 0.83, 0], lid, 0.015);
   m.face(0.78, 0.5, [0, 0.37, 0.374]);
-};
-/** 우유갑 */
-const carton = (m: Make, w: number, h: number, paper: number, band: number) => {
-  m.block('solid', w, h, w, [0, h / 2, 0], paper, 0.025);
-  const roof = new THREE.BufferGeometry(), a = w / 2, y = h - 0.01, t = h + w * 0.5;
-  roof.setAttribute('position', new THREE.Float32BufferAttribute([-a, y, a, a, y, a, a, t, 0.015, -a, y, a, a, t, 0.015, -a, t, 0.015, a, y, -a, -a, y, -a, -a, t, -0.015, a, y, -a, -a, t, -0.015, a, t, -0.015, -a, y, -a, -a, y, a, -a, t, 0, a, y, a, a, y, -a, a, t, 0], 3));
-  roof.computeVertexNormals();
-  roof.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(36), 2));
-  m.kit('solid').add(roof, paper).box(w, 0.13, 0.035, [0, t + 0.05, 0], band).box(w + 0.004, 0.09, w + 0.004, [0, h - 0.1, 0], band);
-  m.face(w * 0.9, w * 0.9, [0, h * 0.45, w / 2 + 0.006]);
 };
 
 // ── 채소와 과일
@@ -223,16 +203,12 @@ const basil = (m: Make) => {
 
 // ── 하나씩
 const BUILD: Record<string, (m: Make) => void> = {
-  ...SPICES, ...STAPLES, ...BOTTLES,
-  마요네즈: (m) => { m.lathe('gloss', [[0, 0], [0.24, 0], [0.27, 0.05], [0.26, 0.42], [0.22, 0.56], [0.27, 0.72], [0.22, 0.9], [0.1, 0.98], [0, 0.98]], 0xfff0c4).lathe('gloss', [[0.115, 0.95], [0.12, 1.12], [0.07, 1.16], [0.035, 1.28], [0, 1.29]], 0xd42a1c); m.wrap(0.27, 0.08, 0.42, 1.8, 0.262); },
+  ...SPICES, ...STAPLES, ...BOTTLES, ...DAIRY,
   고추장: (m) => tub(m, 0xb01c10, 0x8c140a), 된장: (m) => tub(m, 0x80501f, 0xe0b45c),
   고추냉이: (m) => { m.block('gloss', 0.34, 0.13, 0.26, [0, 0.065, 0], 0xf4f6ec, 0.05); m.kit('gloss').add(squeezed(0.2, 0.16, 0.92), 0x86b048, place([0, 0.12, 0])).box(0.46, 0.1, 0.022, [0, 1.08, 0], 0x6f9838); m.face(0.3, 0.44, [0, 0.46, 0.128], [-0.17, 0, 0]); },
 
   빵: (m) => loaf(m), 또띠아: (m) => tortilla(m),
   김: (m) => { for (let k = 0; k < 9; k++) m.kit('gloss').add(wavy(1.06, 0.8, k), mix(0x16241a, 0x24382a, 0.5 + 0.5 * Math.sin(k * 3)), place([0.012 * Math.sin(k * 2), 0.02 + k * 0.021, 0.012 * Math.cos(k * 3)], [0, 0.03 * Math.sin(k * 4), 0]), 0.1); m.block('solid', 0.36, 0.23, 0.86, [0, 0.112, 0], 0xf3e8cc, 0.02); m.face(0.33, 0.33, [0, 0.231, 0], [-Math.PI / 2, 0, 0]); m.face(0.34, 0.2, [0, 0.112, 0.432]); },
-  우유: (m) => carton(m, 0.62, 1.12, 0xfbfdff, 0x2f8fd4), 생크림: (m) => carton(m, 0.5, 0.72, 0xfff6e6, 0xe0924c),
-  콩물: (m) => { bottle(m, { r: 0.27, h: 1.38, neck: 0.12, color: 0xf2e4bc, full: 0.82, cap: 0xf0f0ea, shoulder: 0.58 }); m.kit('metal').add(new THREE.TorusGeometry(0.15, 0.012, 8, 28), 0xb9bec2, place([0, 1.23, 0], [Math.PI / 2, 0, 0])).tube([[0.15, 1.22, 0], [0.18, 1.34, 0], [0.1, 1.45, 0], [-0.1, 1.45, 0], [-0.18, 1.34, 0], [-0.15, 1.22, 0]], 0.012, 0xb9bec2, 8); },
-  코코넛밀크: (m) => { m.lathe('metal', [[0, 0.02], [0.27, 0.02], [0.29, 0], [0.3, 0.03], [0.28, 0.06], [0.28, 0.8], [0.3, 0.83], [0.29, 0.86], [0.27, 0.84], [0, 0.84]], 0xc6cbce); m.lathe('solid', [[0.283, 0.07], [0.286, 0.08], [0.286, 0.78], [0.283, 0.79]], 0xeef6f0); m.wrap(0.286, 0.1, 0.76, 2.2); m.kit('metal').add(new THREE.TorusGeometry(0.07, 0.012, 8, 20), 0xaeb4b8, place([0, 0.86, 0.06], [Math.PI / 2 - 0.12, 0, 0])); },
   버터: (m) => { m.lathe('gloss', [[0, 0.02], [0.4, 0.02], [0.52, 0.07], [0.54, 0.09], [0.4, 0.05], [0, 0.05]], 0xf4f0e6, place([0, 0, 0], [0, 0, 0], [1.16, 1, 0.8])); m.food((c) => c.ball([0.06, 0.25, 0], [0.42, 0.2, 0.24], (d) => mix(0xffe27c, 0xf6cc50, noise(d.x * 4, d.y * 5)), { ...squared, gloss: 0.7, thin: 0.35, seg: 48 })); m.block('solid', 0.52, 0.41, 0.5, [-0.2, 0.256, 0], 0xf6e3a6, 0.03); m.face(0.42, 0.34, [-0.2, 0.25, 0.256]); m.kit('solid').add(wavy(0.12, 0.44, 3), 0xf6ecc8, place([0.08, 0.46, 0], [0, 0, 0.5])); },
   치즈: (m) => { m.food((c) => cheese(c)); },
   두부: (m) => { m.block('glass', 1, 0.42, 0.72, [0, 0.21, 0], 0xf4fbf8, 0.06); m.food((c) => c.ball([0, 0.22, 0], [0.45, 0.17, 0.31], () => 0xfdf9ec, { ...squared, gloss: 0.6, thin: 0.4, seg: 48, kind: 'fiber', mark: 0.4 })); m.block('gloss', 1.06, 0.025, 0.78, [0, 0.425, 0], 0xf2f8f4, 0.012); m.face(0.7, 0.44, [0, 0.4395, 0], [-Math.PI / 2, 0, 0]); m.face(0.4, 0.3, [0, 0.2, 0.368]); },
@@ -282,7 +258,12 @@ const loaf = (m: Make) => m.food((c) => {
 const tortilla = (m: Make) => { m.food((c) => { for (let k = 0; k < 6; k++) c.within(place([0.015 * Math.sin(k * 2), 0.02 + k * 0.036, 0.015 * Math.cos(k * 3)], [0, k, 0]), () => { const y = (a: number, u: number) => 0.012 * Math.sin(a * 3 + k) * u * u; c.sheet({ nu: 26, nv: 54, wrapV: true, flip: true, kind: 'bread', mark: 0.5, gloss: 0.2, thin: 0.4, at: (u, v) => { const a = v * TAU, q = u * 1.12, r = Math.min(1, q) * 0.56 * (1 + 0.012 * Math.sin(a * 5 + k)); return V(Math.cos(a) * r, y(a, Math.min(1, q)) + (q > 1 ? 0.03 * (1 - (q - 1) * 14) : 0.03), Math.sin(a) * r); }, color: (u, v) => { const a = v * TAU, x = Math.cos(a) * u * 7, z = Math.sin(a) * u * 7; return mix(mix(0xf8e6b8, 0xeccf8c, noise(x + k * 3, z)), 0xa8692c, 0.75 * soft(noise(x * 1.5 + k * 5, z * 1.5), 0.7, 0.84)); } }); }); }); m.lathe('gloss', [[0, 0.004], [0.5, 0.004], [0.64, 0.03], [0.66, 0.05], [0.5, 0.022], [0, 0.022]], 0xdfe8e6); };
 
 /** 열린 그릇의 입술까지의 거리. 부을 때 가운데가 아니라 이 끝에서 쏟아진다 */
-const LIP: Record<string, number> = { 설탕: 0.22, 고춧가루: 0.29, 카레가루: 0.29, 강황: 0.26, 밀가루: 0.3, 빵가루: 0.37, 참깨: 0.29, 쌀: 0.37 };
+const LIP: Record<string, number> = { 설탕: 0.22, 고춧가루: 0.29, 카레가루: 0.29, 강황: 0.26, 밀가루: 0.3, 빵가루: 0.37, 참깨: 0.29, 쌀: 0.37, 생크림: 0.15, 콩물: 0.3, 코코넛밀크: 0.27 };
+/** 멀리서는 낱알의 일부만 그린다. 낱알은 자리가 뒤섞여 있어 앞에서부터 잘라도 고르게 성기다 */
+const SPARSE = new Set<THREE.Material>([GRIT.crystal, GRIT.chip, GRIT.powder, STAPLE.flour, STAPLE.crumb, STAPLE.seed, STAPLE.rice]);
+const sparse = (g: THREE.BufferGeometry): THREE.BufferGeometry => { const f = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) f.setAttribute(k, g.attributes[k]); f.setDrawRange(0, Math.floor((g.attributes.position.count * 0.42) / 3) * 3); return f; };
+/** 가까이 볼 때와 멀리서 볼 때를 바꾼다 */
+export const detail = (root: THREE.Object3D, near: boolean): void => root.traverse((o) => { const l = o.userData.lod as [THREE.BufferGeometry, THREE.BufferGeometry] | undefined; if (l) (o as THREE.Mesh).geometry = l[near ? 0 : 1]; });
 /** 곡물 찬장은 깊고 넓어 큰 그릇에 담는다 */
 const GROWN: Record<string, number> = { 빵가루: 1.28, 쌀: 1.28 };
 const cache = new Map<string, { parts: [THREE.BufferGeometry, THREE.Material][]; caps: [THREE.BufferGeometry, THREE.Material][]; beside: Make['beside']; size: THREE.Vector3; mouth: number }>();
@@ -302,13 +283,15 @@ export function jar(name: string): THREE.Group {
   const group = new THREE.Group();
   for (const [g, material] of made.parts) {
     const mesh = new THREE.Mesh(g, material), glass = material === clear || material === GRIT.jar || isTinted(material);
-    mesh.castShadow = !glass;
+    const grains = SPARSE.has(material); // 낱알의 그림자는 그릇과 바탕의 그림자에 묻힌다
+    if (grains) mesh.userData.lod = [g, sparse(g)];
+    mesh.castShadow = !glass && !grains;
     mesh.receiveShadow = !glass;
     mesh.renderOrder = glass ? 6 : material.transparent ? 5 : 0;
     group.add(mesh);
   }
   if (made.caps.length) { const lid = new THREE.Group(); lid.name = 'lid'; for (const [g, material] of made.caps) { const mesh = new THREE.Mesh(g, material); mesh.castShadow = mesh.receiveShadow = true; lid.add(mesh); } group.add(lid); }
-  if (made.beside) { const mesh = new THREE.Mesh(made.beside.g, GRIT.root); mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'beside'; mesh.position.set(...made.beside.at); group.add(mesh); }
+  if (made.beside) { const mesh = new THREE.Mesh(made.beside.g, LOOKS[made.beside.stuff]); mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'beside'; mesh.position.set(...made.beside.at); group.add(mesh); }
   group.name = name;
   Object.assign(group.userData, { tall: made.size.y, wide: made.size.x, lip: LIP[name] ?? 0, mouth: made.mouth });
   return group;
