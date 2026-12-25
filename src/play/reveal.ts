@@ -98,7 +98,7 @@ export function createReveal(scene: THREE.Scene) {
       const d = c.getImageData(0, 0, N, N).data;
       let low = 0, high = N;
       for (let i = 0; i < N * N; i++) if (d[i * 4 + 3] > 200) { const y = Math.floor(i / N); low = Math.max(low, y + 1); high = Math.min(high, y); }
-      drop = ((low + high) / 2 / N - 0.5) * 0.84;
+      drop = ((low + high) / 2 / N - 0.5) * 0.92;
     },
     /** 화면의 짧은 쪽에 맞춰 크기를 정한다 */
     fit(camera: THREE.PerspectiveCamera, look: number, away: number): void {
@@ -113,7 +113,7 @@ export function createReveal(scene: THREE.Scene) {
       const show = clamp((time - BURST) / 0.5, 0, 1), pop = show > 0 ? spring(show) : 0, idle = 1 + 0.006 * Math.sin(time * 1.8), k = (0.35 + 0.65 * pop) * idle;
       picture.visible = mat.visible = !!map && show > 0;
       picture.material.rotation = 0.07 * (1 - show) ** 2;
-      at(picture, 0, drop + 0.05 * Math.sin(show * Math.PI), 0.84 * k);
+      at(picture, 0, drop + 0.05 * Math.sin(show * Math.PI), 0.92 * k);
       at(mat, 0, 0, 1.2 * k, 0.9 * k);
       const flash = clamp(time / 0.08, 0, 1) * (1 - clamp((time - 0.15) / 0.75, 0, 1));
       glow.visible = flash > 0;
