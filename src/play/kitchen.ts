@@ -21,6 +21,7 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
   plate.mesh.renderOrder = 5;
   pan.mesh.renderOrder = 6;
   let open = false, page = 0, pages = 1, chosen = 0, dark = false, all = false, list: number[] = [];
+  let stale = false; // 사진이 새로 읽혀 다시 그려야 한다
   let cooking = -1; // cooking: 조리를 시작한 뒤 흐른 시간
   let zones: { x: number; y: number; w: number; h: number; act: () => void }[] = [];
 
@@ -193,7 +194,7 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
     }
   });
 
-  album.ready.then(() => { if (open && !session.active) draw(); });
+  album.loaded = () => { if (open && !session.active && cooking < 0) stale = true; };
   return {
     meshes: [plate.mesh, pan.mesh],
     get open() { return open; },
@@ -245,7 +246,7 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
     update(dt: number): void {
       pan.mesh.visible = open && cooking >= 0;
       session.update(dt);
-      if (session.active && session.dirty) draw();
+      if (stale || (session.active && session.dirty)) { stale = false; if (open) draw(); }
       if (cooking < 0) return;
       const before = cooking;
       cooking += dt;

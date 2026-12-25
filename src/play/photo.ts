@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { surroundings } from '../core/surface';
 import { SPECIES, TOTAL, shapesOf } from '../dive/species';
-import sheetUrl from '../assets/dishes.webp';
 import { DISH_NAMES } from './dishnames';
 import { MENUS } from './menus';
 import { jar } from './pantry';
 import { PANTRY } from './recipes';
 
-const CELL = 192, ACROSS = 8, TILE = 256;
+/** 메뉴 사진. 파일 번호는 `dishnames.ts`의 순서다 */
+const PHOTOS = import.meta.glob<string>('../assets/dishes/*.webp', { eager: true, query: '?url', import: 'default' });
+const CELL = 192, ACROSS = 8;
 const FLAT = new Set(['stingray', 'manta', 'turtle']);
 
 /** 실제 모델을 찍어 판에 붙일 그림을 만든다. pose는 i번째 모델과 보는 쪽을 돌려준다 */
@@ -87,8 +88,7 @@ type C = CanvasRenderingContext2D;
 /** 도감과 주방이 함께 쓰는 사진첩. 필요할 때 처음 한 번만 찍는다 */
 export function createAlbum(renderer: THREE.WebGLRenderer) {
   let creatures: { photo: HTMLCanvasElement; shadow: HTMLCanvasElement } | null = null;
-  const sheet = new Image(), names = Object.keys(PANTRY);
-  sheet.src = sheetUrl;
+  const names = Object.keys(PANTRY), dishes = new Map<string, HTMLImageElement>();
   let jars: HTMLCanvasElement | null = null;
   return {
     creature(c: C, i: number, x: number, y: number, size: number, known: boolean): void {
@@ -110,19 +110,28 @@ export function createAlbum(renderer: THREE.WebGLRenderer) {
       const i = names.indexOf(name);
       c.drawImage(jars, (i % ACROSS) * CELL, Math.floor(i / ACROSS) * CELL, CELL, CELL, x, y, size, size);
     },
-    /** 메뉴 사진. 이름으로 찾는다 */
+    /** 메뉴 사진. 아직 읽는 중이면 비워 두고, 다 읽으면 loaded를 부른다 */
     dish(c: C, i: number, x: number, y: number, size: number, alpha = 1): void {
-      if (!sheet.complete || !sheet.naturalWidth) return;
-      const k = DISH_NAMES.indexOf(MENUS[i].name);
-      if (k < 0) return;
+      const photo = this.photo(MENUS[i].name);
+      if (!photo) return;
       c.save();
       c.globalAlpha *= alpha;
       c.imageSmoothingQuality = 'high';
-      c.drawImage(sheet, (k % 12) * TILE, Math.floor(k / 12) * TILE, TILE, TILE, x, y, size, size);
+      c.drawImage(photo, x, y, size, size);
       c.restore();
     },
-    /** 메뉴 사진이 다 읽혔을 때 */
-    ready: sheet.decode().catch(() => undefined),
+    /** 이름으로 찾은 메뉴 사진. 처음 찾을 때 읽기 시작한다 */
+    photo(name: string): HTMLImageElement | null {
+      const old = dishes.get(name), k = DISH_NAMES.indexOf(name);
+      if (old || k < 0) return old?.dataset.ready ? old : null;
+      const image = new Image();
+      dishes.set(name, image);
+      image.src = PHOTOS[`../assets/dishes/${String(k).padStart(3, '0')}.webp`];
+      image.decode().then(() => { image.dataset.ready = '1'; this.loaded(); }, () => undefined);
+      return null;
+    },
+    /** 메뉴 사진 한 장이 읽혔을 때 */
+    loaded: (): void => undefined,
   };
 }
 export type Album = ReturnType<typeof createAlbum>;

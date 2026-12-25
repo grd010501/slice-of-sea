@@ -67,7 +67,9 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
   const serve = () => {
     served = true;
     perfect = marks.every((m) => m >= 0.7);
-    top!.serve();
+    talk = 0;
+    top!.serve(album.photo(menu!.name));
+    sound.poof();
     sound.dish(perfect);
     done(menu!, perfect);
     dirty = true;
@@ -125,6 +127,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
       served = perfect = false;
       talk = 0;
       top.begin(m);
+      album.photo(m.name); // 완성할 때 바로 띄우도록 미리 읽는다
       enter(0);
     },
     quit(): void { menu = null; top?.clear(); },
@@ -241,7 +244,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
           t += dt * (0.32 + 0.16 * t); // 끝까지 약 2.5초
           if (t >= 1) { t = 1; act(); }
         } else t += dt;
-        if (s.kind === 'season' && !rest && count >= need && !top!.pouring) finish(Math.max(0, 1 - wrong * 0.2), wrong ? '다 넣었어요' : '레시피대로예요');
+        if (!served && s.kind === 'season' && !rest && count >= need && !top!.pouring) finish(Math.max(0, 1 - wrong * 0.2), wrong ? '다 넣었어요' : '레시피대로예요');
         if (s.kind === 'stir' && !rest) {
           if (spinning) turned += dt * 6.5;
           count = Math.min(1, Math.abs(turned) / (TURNS * Math.PI * 2));

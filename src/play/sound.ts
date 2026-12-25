@@ -224,10 +224,12 @@ export function buildSound(ctx: BaseAudioContext) {
     stir(): void { puff(1300, 420, 0.16, 0.26); },
     /** 과정 하나를 마쳤을 때. 잘했으면 한 음 더 */
     step(good: boolean): void { const now = ctx.currentTime; bell(note(good ? 5 : 3), now, 0.09); if (good) bell(note(7), now + 0.09, 0.08); },
+    /** 펑 하고 연기가 피어오르는 소리 */
+    poof(): void { sweep(210, 42, 0.5, 0.24, ctx.currentTime); puff(1500, 160, 0.9, 0.2); puff(700, 240, 0.32, 0.9); },
     /** 요리 완성 */
     dish(first: boolean): void {
       const now = ctx.currentTime;
-      (first ? [2, 4, 5, 7] : [4, 7]).forEach((n, i) => bell(note(n), now + i * 0.11, 0.14));
+      (first ? [2, 4, 5, 7] : [4, 7]).forEach((n, i) => bell(note(n), now + 0.22 + i * 0.11, 0.14));
     },
     /** 물에 들어가거나 나올 때의 물살 */
     plunge(): void {
@@ -295,6 +297,7 @@ export class Sound {
   yelp(size: number): void { this.graph?.yelp(size); }
   faint(): void { this.graph?.faint(); }
   sizzle(seconds: number): void { this.graph?.sizzle(seconds); }
+  poof(): void { this.graph?.poof(); }
   dish(first: boolean): void { this.graph?.dish(first); }
   chop(): void { this.graph?.chop(); }
   rinse(): void { this.graph?.rinse(); }
