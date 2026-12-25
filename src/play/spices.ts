@@ -91,7 +91,7 @@ const flake = (h: Heap, at: THREE.Vector3, size: number, rnd: () => number, colo
 
 // ── 그릇과 병
 /** 모서리 점들을 부드럽게 이은 단면 */
-const smooth = (points: number[][], n: number) => new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, 0)), false, 'centripetal').getSpacedPoints(n).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y));
+export const smooth = (points: number[][], n: number) => new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, 0)), false, 'centripetal').getSpacedPoints(n).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y));
 const GLASS = 0xeef8f6;
 /** 두께가 있는 유리병: 바깥, 도톰한 입구, 안쪽이 이어진다. flute는 세로로 진 홈의 수 */
 const jarGlass = (m: Make, outer: number[][], thick: number, flute = 0) => {

@@ -545,13 +545,15 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
           if (t > 0.7) pouring.splice(pouring.indexOf(o), 1);
           continue;
         }
-        const tilt = clamp(t / 0.22, 0, 1) * (t > 0.85 ? Math.max(0, 1 - (t - 0.85) / 0.22) : 1), away = clamp((t - 0.98) / 0.36, 0, 1), k0 = near * (1 - away * away * (3 - 2 * away)), a = tilt * (it.lip ? (it.tall > 0.4 ? 1.65 : 1.2) : solid ? 1.75 : fall === 'powder' ? 2.2 : 2), size = lerp(it.size, Math.min(it.size, 0.92), near), h = it.tall * size, w = it.lip * size * tilt;
+        const tilt = clamp(t / 0.22, 0, 1) * (t > 0.85 ? Math.max(0, 1 - (t - 0.85) / 0.22) : 1), away = clamp((t - 0.98) / 0.36, 0, 1), k0 = near * (1 - away * away * (3 - 2 * away)), a = tilt * (it.lip ? (it.tall > 0.4 ? 1.65 : 1.2) : solid ? 1.75 : fall === 'powder' ? 2.2 : 2), size = lerp(it.size, Math.min(it.size, 0.92), near), h = it.mouth * size, w = it.lip * size * tilt;
         // 주둥이가 그릇 가운데 위에 오도록 몸통의 자리를 거꾸로 구한다
         const mx = -0.02, my = surface + (fall === 'powder' ? 0.85 : 0.72) + (fall === 'powder' ? 0.05 * Math.sin(t * 34) * tilt : 0);
         tmp3.set(mx + Math.sin(a) * h + Math.cos(a) * w, my - Math.cos(a) * h + Math.sin(a) * w + (1 - tilt) * h, 0.1);
         body.position.lerpVectors(o.from, tmp3, k0).add(work.position); body.position.y += 0.5 * Math.sin(k0 * Math.PI) * (away ? 0.4 : 1);
         body.rotation.set(0, 0, a);
         body.scale.setScalar(size);
+        const lid = body.getObjectByName('lid');
+        if (lid) lid.visible = k0 < 0.35; // 기울이기 전에 뚜껑을 연다
         body.getObjectByName('beside')?.scale.setScalar(Math.max(0.001, 1 - 1.6 * k0)); // 곁에 놓인 뿌리는 두고 간다
         if (fall === 'liquid' && !solid && t > 0.18 && t < 0.86) { // 매끈한 물줄기
           const k = clamp((t - 0.18) / 0.12, 0, 1), end = clamp((0.86 - t) / 0.14, 0, 1), top = V(mx, my, 0.1), high = (top.y - surface) * k;

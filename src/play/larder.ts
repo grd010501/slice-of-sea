@@ -10,7 +10,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 type Mode = 'home' | 'fly' | 'row' | 'pour' | 'gone' | 'back';
 type Manner = 'bottle' | 'shaker' | 'jar' | 'veg' | 'leaf' | 'show' | 'tool' | 'bowl';
 export interface Goods {
-  name: string; body: THREE.Object3D; place: Place; home: THREE.Vector3; turn: number; tilt: number; manner: Manner; tall: number; lip: number;
+  name: string; body: THREE.Object3D; place: Place; home: THREE.Vector3; turn: number; tilt: number; manner: Manner; tall: number; lip: number; mouth: number;
   box: THREE.Box3; mode: Mode; lift: number; speed: number; time: number; t: number; from: THREE.Vector3; to: THREE.Vector3; size: number; landed: (() => void) | null;
 }
 export type Target = { item: Goods } | { place: Place };
@@ -60,7 +60,7 @@ export function createLarder(scene: THREE.Scene, room: Room) {
     const holder = new THREE.Group();
     holder.add(body);
     scene.add(holder);
-    const g: Goods = { name, body: holder, place, home, turn, tilt, manner, tall: 1, lip: body.userData.lip ?? 0, box: new THREE.Box3(), mode: 'home', lift: 0, speed: 0, time: 0, t: 0, from: V(), to: V(), size: 1, landed: null };
+    const g: Goods = { name, body: holder, place, home, turn, tilt, manner, tall: 1, lip: body.userData.lip ?? 0, mouth: body.userData.mouth ?? 1, box: new THREE.Box3(), mode: 'home', lift: 0, speed: 0, time: 0, t: 0, from: V(), to: V(), size: 1, landed: null };
     pose(g);
     holder.updateMatrixWorld(true);
     g.box.setFromObject(holder).expandByScalar(0.05);
@@ -101,7 +101,7 @@ export function createLarder(scene: THREE.Scene, room: Room) {
       put(name, body, room.places.low, room.places.low.slots[slot], 'tool', turn, tilt);
     },
     /** 모두 제자리로 돌려놓는다 */
-    reset(): void { hot = null; glow = 0; shake = null; for (const g of goods.values()) { g.body.getObjectByName('beside')?.scale.setScalar(1); g.mode = 'home'; g.lift = g.speed = g.time = 0; g.landed = null; } },
+    reset(): void { hot = null; glow = 0; shake = null; for (const g of goods.values()) { g.body.getObjectByName('beside')?.scale.setScalar(1); const lid = g.body.getObjectByName('lid'); if (lid) lid.visible = true; g.mode = 'home'; g.lift = g.speed = g.time = 0; g.landed = null; } },
     /** 화면의 점이 가리키는 것. open이면 그 안의 물건만, 아니면 열 수 있는 곳을 찾는다 */
     find(point: THREE.Vector2, camera: THREE.Camera, open: PlaceId | null): Target | null {
       ray.setFromCamera(point, camera);
