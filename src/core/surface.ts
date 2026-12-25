@@ -49,7 +49,7 @@ export const TOOLS = /* glsl */ `${NOISE}
     return dot(bent, bent) > 1e-12 ? normalize(bent) : n;
   }`;
 
-type Skin = 'creature' | 'rock' | 'coral' | 'sand' | 'wood' | 'glaze' | 'quartz' | 'grain' | 'dust' | 'brushed';
+type Skin = 'creature' | 'rock' | 'coral' | 'sand' | 'wood' | 'glaze' | 'quartz' | 'grain' | 'dust' | 'brushed' | 'crystals' | 'sugar' | 'flakes' | 'pepper' | 'wrinkle' | 'powder' | 'stoneware' | 'root';
 /** at: 무늬를 매길 좌표를 고르는 GLSL, 높이는 h(표면 단위 길이), 어두워지는 정도는 shade로 돌려준다 */
 const HEIGHT: Record<Skin, string> = {
   // vKind 0 지느러미, 1 비늘, 2 껍질과 살갗, 3 매끈한 큰 동물
@@ -124,12 +124,80 @@ const HEIGHT: Record<Skin, string> = {
     float keep = 1.0 - smoothstep(0.003, 0.02, (fwidth(q.x) + fwidth(q.y) + fwidth(q.z)) * 0.5), n = sNoise(q * 5.0), d = sNoise(q * 70.0) * 0.6 + sNoise(q * 150.0) * 0.4;
     h = 0.012 * n + keep * 0.002 * d;
     shade = 0.93 + 0.1 * n + keep * 0.16 * (d - 0.5);`,
+  // 굵은 소금: 결정마다 면의 방향이 다르다
+  crystals: /* glsl */ `
+    vec4 g = grit(q * 64.0);
+    float keep = 1.0 - smoothstep(0.3, 1.1, gritSize(q) * 64.0);
+    normal = normalize(normal + 1.25 * keep * g.xyz);
+    shade = 1.0 + keep * (0.12 * g.x - 0.13 * (1.0 - smoothstep(0.0, 0.16, g.w)));
+    roughnessFactor = mix(roughnessFactor, 0.16, keep * step(0.1, g.z));`,
+  // 흰 설탕: 고운 알갱이가 군데군데 반짝인다
+  sugar: /* glsl */ `
+    vec4 g = grit(q * 104.0);
+    float keep = 1.0 - smoothstep(0.4, 1.5, gritSize(q) * 104.0), glint = step(0.36, g.y);
+    normal = normalize(normal + 0.95 * keep * g.xyz);
+    shade = 0.99 + keep * (0.1 * g.x + 0.2 * glint - 0.1 * (1.0 - smoothstep(0.0, 0.2, g.w)));
+    roughnessFactor = mix(roughnessFactor, 0.12, keep * glint);`,
+  // 고춧가루의 바탕: 조각마다 붉기가 다르다
+  flakes: /* glsl */ `
+    vec4 g = grit(q * vec3(80.0, 110.0, 80.0));
+    float keep = 1.0 - smoothstep(0.35, 1.3, gritSize(q) * 86.0);
+    normal = normalize(normal + 0.9 * keep * g.xyz);
+    shade = 0.85 + keep * (0.9 * g.x - 0.35 * (1.0 - smoothstep(0.0, 0.2, g.w)));`,
+  // 간 후추: 검은 껍질과 흰 속이 섞인다
+  pepper: /* glsl */ `
+    vec4 g = grit(q * 84.0);
+    float r = g.x + 0.5, keep = 1.0 - smoothstep(0.4, 1.5, gritSize(q) * 84.0);
+    vec3 tone = r < 0.45 ? vec3(0.018, 0.013, 0.01) : r < 0.78 ? vec3(0.09, 0.058, 0.034) : vec3(0.36, 0.26, 0.15);
+    diffuseColor.rgb = mix(diffuseColor.rgb, tone, 0.9 * keep);
+    normal = normalize(normal + 0.7 * keep * g.xyz);
+    shade = 1.0 - 0.5 * keep * (1.0 - smoothstep(0.0, 0.16, g.w));`,
+  // 통후추의 쪼글쪼글한 주름
+  wrinkle: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.003, 0.014, gritSize(q)), n = fold(q);
+    normal = tilt(normal, vec3(fold(q + vec3(0.002, 0.0, 0.0)), fold(q + vec3(0.0, 0.002, 0.0)), fold(q + vec3(0.0, 0.0, 0.002))) - n, 0.75 * keep);
+    shade = mix(1.0, 0.4 + 0.9 * n, keep);`,
+  // 카레와 강황: 고운 가루가 작게 뭉쳐 포슬포슬하다
+  powder: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.002, 0.012, gritSize(q)), n = fluff(q);
+    normal = tilt(normal, vec3(fluff(q + vec3(0.002, 0.0, 0.0)), fluff(q + vec3(0.0, 0.002, 0.0)), fluff(q + vec3(0.0, 0.0, 0.002))) - n, 2.2 * keep);
+    shade = 0.68 + 0.6 * n;`,
+  // 유약을 바른 석기: 물레 자국과 잔 철점
+  stoneware: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.003, 0.016, gritSize(q)), turn = sNoise(vec3(length(q.xz) * 3.0, q.y * 62.0, 1.0)), spot = 0.8 * smoothstep(0.86, 0.9, sNoise(q * 96.0)) + 0.6 * smoothstep(0.84, 0.88, sNoise(q * 170.0 + 5.0));
+    h = 0.0012 * turn * keep;
+    shade = 0.97 + 0.06 * sNoise(q * 9.0) - 0.42 * keep * min(1.0, spot);`,
+  // 흙 묻은 뿌리 껍질: 마디를 따라 거칠고 갈라진다
+  root: /* glsl */ `
+    float keep = (1.0 - smoothstep(0.002, 0.012, gritSize(q))) * (1.0 - 0.75 * smoothstep(0.5, 0.65, diffuseColor.r)), n = bark(q);
+    normal = tilt(normal, vec3(bark(q + vec3(0.002, 0.0, 0.0)), bark(q + vec3(0.0, 0.002, 0.0)), bark(q + vec3(0.0, 0.0, 0.002))) - n, 1.3 * keep);
+    shade = mix(1.0, 0.62 + 0.7 * n, keep);`,
   // 가로로 간 금속
   brushed: /* glsl */ `
     float keep = 1.0 - smoothstep(0.004, 0.03, fwidth(q.y) + fwidth(q.z)), n = sNoise(q * vec3(1.2, 120.0, 120.0));
     h = keep * 0.0006 * n;
     shade = 0.96 + keep * 0.1 * (n - 0.5) + 0.05 * sNoise(q * vec3(0.3, 2.0, 2.0));`,
 };
+
+/** 낱알 무늬에 쓰는 함수. 높이의 기울기를 물체의 좌표에서 바로 구해 네모난 계단이 생기지 않는다 */
+const GRITS = /* glsl */ `
+  uniform mat3 normalMatrix;
+  float gritSize(vec3 q) { return max(length(dFdx(q)), length(dFdy(q))); }
+  /** 흩어진 알갱이: xyz는 알갱이마다 다른 값(-0.5~0.5), w는 이웃과의 틈 */
+  vec4 grit(vec3 c) {
+    vec3 b = floor(c - 0.5), id = b; float d1 = 9.0, d2 = 9.0;
+    for (int i = 0; i < 8; i++) {
+      vec3 o = b + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2)), r = vec3(sHash(o), sHash(o + 17.0), sHash(o + 31.0)), v = c - o - 0.5 - 0.7 * (r - 0.5);
+      float d = dot(v, v);
+      if (d < d1) { d2 = d1; d1 = d; id = r; } else if (d < d2) d2 = d;
+    }
+    return vec4(id - 0.5, sqrt(d2) - sqrt(d1));
+  }
+  vec3 tilt(vec3 n, vec3 slope, float k) { vec3 v = normalMatrix * slope; v -= n * dot(n, v); return normalize(n - k * v / 0.12); }
+  float fold(vec3 q) { return smoothstep(0.0, 0.42, abs(sNoise(q * 88.0 + 1.6 * sNoise(q * 40.0)) - 0.5) * 2.0) * 0.8 + 0.2 * sNoise(q * 210.0); }
+  float fluff(vec3 q) { q = mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6) * q; return 0.34 * sNoise(q * 22.0) + 0.3 * sNoise(q * 55.0) + 0.22 * sNoise(q * 120.0) + 0.14 * sNoise(q * 230.0); }
+  float bark(vec3 q) { q = mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6) * q; return 0.4 * sNoise(q * 34.0 + 1.5 * sNoise(q * 17.0)) + 0.35 * sNoise(q * 95.0) + 0.25 * sNoise(q * 210.0); }`;
+const GRITTY = new Set<Skin>(['crystals', 'sugar', 'flakes', 'pepper', 'wrinkle', 'powder', 'stoneware', 'root']);
 
 /** 가까이서 보이는 잔무늬와 요철을 더한다. 멀어지면 저절로 사라져 깜빡이지 않는다. world면 놓인 자리의 좌표로 무늬를 매긴다 */
 export function relief<T extends THREE.MeshStandardMaterial>(material: T, skin: Skin, world = false): T {
@@ -145,7 +213,7 @@ export function relief<T extends THREE.MeshStandardMaterial>(material: T, skin: 
           #endif
           vSkin = (modelMatrix * w).xyz; }` : ''}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vSkin;${live ? '\nvarying float vKind;' : ''}\n${TOOLS}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vSkin;${live ? '\nvarying float vKind;' : ''}\n${TOOLS}${GRITTY.has(skin) ? GRITS : ''}`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         {
           vec3 q = vSkin;

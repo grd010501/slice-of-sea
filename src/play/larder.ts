@@ -8,14 +8,14 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 /** home 제자리, fly 날아가는 중, row 조리대 위, pour 넣는 중, gone 다 넣었다, back 돌아가는 중 */
 type Mode = 'home' | 'fly' | 'row' | 'pour' | 'gone' | 'back';
-type Manner = 'bottle' | 'shaker' | 'jar' | 'veg' | 'leaf' | 'show' | 'tool';
+type Manner = 'bottle' | 'shaker' | 'jar' | 'veg' | 'leaf' | 'show' | 'tool' | 'bowl';
 export interface Goods {
-  name: string; body: THREE.Object3D; place: Place; home: THREE.Vector3; turn: number; tilt: number; manner: Manner; tall: number;
+  name: string; body: THREE.Object3D; place: Place; home: THREE.Vector3; turn: number; tilt: number; manner: Manner; tall: number; lip: number;
   box: THREE.Box3; mode: Mode; lift: number; speed: number; time: number; t: number; from: THREE.Vector3; to: THREE.Vector3; size: number; landed: (() => void) | null;
 }
 export type Target = { item: Goods } | { place: Place };
 const MANNER: [RegExp, Manner][] = [
-  [/간장|식초|식용유|올리브유|참기름|맛술|와인|콩물|우유|생크림|마요네즈/, 'bottle'], [/소금|후추|파스타면|국수|참깨|쌀/, 'shaker'], [/허브|채소|대파/, 'leaf'],
+  [/간장|식초|식용유|올리브유|참기름|맛술|와인|콩물|우유|생크림|마요네즈/, 'bottle'], [/고춧가루|카레가루|강황/, 'bowl'], [/소금|후추|파스타면|국수|참깨|쌀/, 'shaker'], [/허브|채소|대파/, 'leaf'],
   [/빵$|또띠아|김$|버터|치즈|두부|달걀/, 'show'], [/마늘|양파|생강|고추$|무$|감자|토마토|레몬|버섯/, 'veg'],
 ];
 
@@ -60,7 +60,7 @@ export function createLarder(scene: THREE.Scene, room: Room) {
     const holder = new THREE.Group();
     holder.add(body);
     scene.add(holder);
-    const g: Goods = { name, body: holder, place, home, turn, tilt, manner, tall: 1, box: new THREE.Box3(), mode: 'home', lift: 0, speed: 0, time: 0, t: 0, from: V(), to: V(), size: 1, landed: null };
+    const g: Goods = { name, body: holder, place, home, turn, tilt, manner, tall: 1, lip: body.userData.lip ?? 0, box: new THREE.Box3(), mode: 'home', lift: 0, speed: 0, time: 0, t: 0, from: V(), to: V(), size: 1, landed: null };
     pose(g);
     holder.updateMatrixWorld(true);
     g.box.setFromObject(holder).expandByScalar(0.05);
@@ -77,6 +77,7 @@ export function createLarder(scene: THREE.Scene, room: Room) {
     else if (manner === 'jar') ry = 0.42 * Math.sin(t * 1.9); // 유리병: 좌우로 돌려 보인다
     else if (manner === 'veg') { ry = t * 1.5; y = 0.24 + 0.04 * Math.sin(t * 3.2); } // 채소와 과일: 천천히 돈다
     else if (manner === 'leaf') { rz = 0.07 * Math.sin(t * 3.1); rx = 0.1 + 0.06 * Math.sin(t * 2.3 + 1); ry = 0.25 * Math.sin(t * 1.3); s = 1 + 0.1 * k + 0.015 * Math.sin(t * 5); } // 잎: 바람에 살랑인다
+    else if (manner === 'bowl') { rx = 0.26 + 0.03 * Math.sin(t * 2.4); y = 0.26; ry = 0.5 * Math.sin(t * 1.5); rz = 0.05 * Math.sin(t * 2.1 + 1); } // 그릇: 담긴 것이 보이게 앞으로 기울인다
     else if (manner === 'show') { rx = 0.34; y = 0.3 + 0.03 * Math.sin(t * 2.6); ry = 0.12 * Math.sin(t * 1.7); } // 납작한 것: 윗면이 보이게 든다
     else { z = 0.5; y = 0.08; rx = -g.tilt * 0.25; rz = 0.05 * Math.sin(t * 9) * calm; ry = 0.1 * Math.sin(t * 1.8); s = 1 + 0.06 * k; } // 도구: 앞으로 쓱 나온다
     if (shake === g) x = 0.09 * Math.sin(shaking * 42) * shaking;
@@ -100,7 +101,7 @@ export function createLarder(scene: THREE.Scene, room: Room) {
       put(name, body, room.places.low, room.places.low.slots[slot], 'tool', turn, tilt);
     },
     /** 모두 제자리로 돌려놓는다 */
-    reset(): void { hot = null; glow = 0; shake = null; for (const g of goods.values()) { g.mode = 'home'; g.lift = g.speed = g.time = 0; g.landed = null; } },
+    reset(): void { hot = null; glow = 0; shake = null; for (const g of goods.values()) { g.body.getObjectByName('beside')?.scale.setScalar(1); g.mode = 'home'; g.lift = g.speed = g.time = 0; g.landed = null; } },
     /** 화면의 점이 가리키는 것. open이면 그 안의 물건만, 아니면 열 수 있는 곳을 찾는다 */
     find(point: THREE.Vector2, camera: THREE.Camera, open: PlaceId | null): Target | null {
       ray.setFromCamera(point, camera);

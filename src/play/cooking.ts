@@ -194,8 +194,10 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
       put(note, W - nw - 10, b.y + high + 10);
       right = top!.gaze === 'work' ? 12 : nw + 16;
       if (top!.gaze !== 'room' && top!.gaze !== 'work') {
-        back.draw((c) => { pad(c, 0, 0, 150, 52, 26, paper); c.strokeStyle = ink; c.lineWidth = 3; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(31, 18); c.lineTo(23, 26); c.lineTo(31, 34); c.moveTo(24, 26); c.lineTo(41, 26); c.stroke(); write(c, '주방 전체', 53, 32, 16.5, ink); });
-        press(put(back, 12, H - 62), () => go('room'));
+        const k = low ? 0.78 : 1; // 작은 화면에서는 물건을 가리지 않게 왼쪽 위에 작게 둔다
+        back.resize(150 * k, 52 * k);
+        back.draw((c) => { c.scale(k, k); pad(c, 0, 0, 150, 52, 26, paper); c.strokeStyle = ink; c.lineWidth = 3; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(31, 18); c.lineTo(23, 26); c.lineTo(31, 34); c.moveTo(24, 26); c.lineTo(41, 26); c.stroke(); write(c, '주방 전체', 53, 32, 16.5, ink); });
+        press(put(back, 12, low ? b.y + high + 8 : H - 62), () => go('room'));
       }
     } else if (working) {
       const kw = low ? 108 : 132;
@@ -222,7 +224,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
       named = text;
       tag.draw((c) => { write(c, '', 0, 0, 18, '#fff'); const w = Math.min(212, c.measureText(text).width + 36); pad(c, 110 - w / 2, 4, w, 38, 19, dark ? 'rgba(34,43,74,0.96)' : 'rgba(70,60,52,0.94)'); c.beginPath(); c.moveTo(103, 41); c.lineTo(117, 41); c.lineTo(110, 48); c.fill(); fit(c, text, 110, 30, 18, 190, '#fff6e2', 'center'); });
     }
-    const box = 'item' in hot ? hot.item.box : hot.place.hit, p = top!.project(new THREE.Vector3((box.min.x + box.max.x) / 2, 'item' in hot ? box.max.y + 0.3 : hot.place.id === 'tray' ? box.max.y : lerp(box.min.y, box.max.y, 0.6), box.max.z));
+    const box = 'item' in hot ? hot.item.box : hot.place.hit, p = top!.project(new THREE.Vector3((box.min.x + box.max.x) / 2, 'item' in hot ? box.max.y + (hot.item.manner === 'bowl' ? 0.55 : 0.3) : hot.place.id === 'tray' ? box.max.y : lerp(box.min.y, box.max.y, 0.6), box.max.z));
     tag.mesh.position.set(Math.round(clamp(p.x, 100, stage.w - 100)), Math.round(stage.h - Math.max(86, p.y - 22)), 0);
   };
 
