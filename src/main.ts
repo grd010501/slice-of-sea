@@ -11,6 +11,7 @@ import { surroundings } from './core/surface';
 import { createLife } from './dive/life';
 import { createSeabed } from './dive/seabed';
 import { createCodex } from './play/codex';
+import { createCursor } from './play/cursor';
 import { type Spot, createHud } from './play/hud';
 import { EFFORT } from './play/economy';
 import { createGuide } from './play/guide';
@@ -282,10 +283,7 @@ const escape = () => {
 let unlocked = 0; // 브라우저가 Esc로 마우스를 풀어 준 때
 window.addEventListener('keydown', (e) => {
   sound.wake();
-  if (hud.leaving && e.code !== 'Escape') {
-    if (!e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter')) { hud.askLeave(false); travel(false); }
-    return;
-  }
+  if (hud.leaving && e.code !== 'Escape') return;
   if (panel.open && /^(Arrow|Enter|Space)/.test(e.code) && panel.key(e.code)) return; // 설정판이 열려 있으면 방향키는 설정을 고른다
   if (kitchen.cooking && e.code !== 'Escape') { // 요리하는 동안에는 스페이스와 엔터만 듣는다
     if (!e.repeat) kitchen.key(e.code, true);
@@ -345,6 +343,7 @@ const grab = () => {
 };
 document.addEventListener('pointerlockchange', () => {
   if (locked() || !roaming() || hud.busy || !document.hasFocus()) return;
+  mouse.inside = true; // 풀리자마자 커서가 보인다
   unlocked = performance.now(); // 게임이 풀지 않았으니 Esc를 누른 것이다
   escape();
 });
@@ -380,6 +379,7 @@ for (const name of ['pointerup', 'pointercancel'] as const) window.addEventListe
 // 화면 안 버튼은 카메라보다 먼저 입력을 받는다.
 window.addEventListener('pointerdown', (e) => {
   const aiming = blind(e);
+  if (e.pointerType !== 'mouse') mouse.inside = false; else if (!aiming) arrow.press();
   if (locked() || (!aiming && hud.over(e.clientX, e.clientY))) e.stopPropagation();
   if (e.button === 0 && !aiming) hud.hold(e.clientX, e.clientY);
   if (aiming) grab();
@@ -439,9 +439,10 @@ const lookOn = (dt: number) => {
   reef.look(pull(mouse.x, stage.w) * 1.6 * dt, pull(mouse.y, stage.h) * 1.1 * dt);
 };
 let over = false, cursor = '';
-/** 바닷속을 다니는 동안에는 커서를 감춘다. 알림창이나 도감을 펼치면 다시 보인다 */
+const arrow = createCursor();
+/** 바닷속을 다니는 동안에는 커서를 감춘다. 알림창이나 도감을 펼치면 다시 보인다. 커서 그림은 arrow가 그린다 */
 const showCursor = () => {
-  const now = roaming() ? 'none' : over ? 'pointer' : diving ? 'default' : 'grab';
+  const now = arrow.ready || roaming() ? 'none' : over ? 'pointer' : diving ? 'default' : 'grab';
   if (now !== cursor) canvas.style.cursor = cursor = now;
   if (locked() && !roaming()) document.exitPointerLock();
 };
@@ -511,4 +512,5 @@ renderer.setAnimationLoop((now) => {
     if (kitchen.cooking) still.take(renderer); else still.drop();
   }
   hud.render(renderer);
+  if (mouse.inside && !roaming()) arrow.render(renderer, dt, mouse.x, mouse.y, over);
 });

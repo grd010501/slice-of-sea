@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { stage } from '../core/stage';
 import { Plate } from './plate';
-import { framed, tone, write } from './skin';
+import { cross, framed, tone, write } from './skin';
 
-const W = 400, H = 178, BTN = { w: 160, h: 50, y: 106 };
-const SPOTS = [{ x: 32, home: true }, { x: W - 32 - BTN.w, home: false }];
+const W = 380, H = 178;
+const HOME = { x: W / 2 - 90, y: 106, w: 180, h: 50 }, CLOSE = { x: W - 58, y: 10, w: 48, h: 48 };
+const inside = (b: typeof HOME, x: number, y: number) => x >= b.x && x <= b.x + b.w && y >= b.y - 4 && y <= b.y + b.h + 4;
 
-/** 바닷속에서 Esc를 눌렀을 때: 섬으로 돌아갈지 묻는 알림창 */
+/** 바닷속에서 Esc를 눌렀을 때: 섬으로 돌아갈지 묻는 알림창. 오른쪽 위 X나 Esc로 닫는다 */
 export function createLeave() {
   const plate = new Plate(W, H), group = new THREE.Group();
   const shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x06222e, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false }));
@@ -14,40 +15,38 @@ export function createLeave() {
   plate.mesh.renderOrder = 8;
   group.add(shade, plate.mesh);
   group.visible = false;
-  let open = false, dark = false, show = 0, small = 1, hot = -1;
+  let open = false, dark = false, show = 0, small = 1, hot: 'home' | 'close' | null = null;
   const draw = () => {
     const t = tone(dark);
     plate.draw((c) => {
       framed(c, 1, 1, W - 2, H - 2, 26, t, 9);
-      write(c, '섬으로 돌아가시겠습니까?', W / 2, 54, 22, t.ink, 'center');
-      write(c, '잡은 것은 모두 가지고 돌아가요', W / 2, 82, 15, t.soft, 'center');
-      SPOTS.forEach(({ x, home }, i) => {
-        c.beginPath(); c.roundRect(x, BTN.y, BTN.w, BTN.h, BTN.h / 2);
-        c.fillStyle = home ? t.accent : t.card.replace(/0\.08/, i === hot ? '0.26' : '0.16');
-        c.fill();
-        if (home && i === hot) { c.fillStyle = 'rgba(255,255,255,0.14)'; c.fill(); }
-        const key = stage.touch ? '' : home ? '  Enter' : '  Esc';
-        write(c, home ? `돌아가기${key}` : `더 있기${key}`, x + BTN.w / 2, BTN.y + BTN.h / 2 + 6, 17, home ? t.onAccent : t.ink, 'center');
-      });
+      write(c, '섬으로 돌아가시겠습니까?', W / 2, 60, 21, t.ink, 'center');
+      write(c, '잡은 것은 모두 가지고 돌아가요', W / 2, 87, 15, t.soft, 'center');
+      if (hot === 'close') { c.beginPath(); c.arc(W - 34, 34, 15, 0, 7); c.fillStyle = t.card.replace(/0\.08/, '0.2'); c.fill(); }
+      cross(c, W - 34, 34, t.ink);
+      c.beginPath(); c.roundRect(HOME.x, HOME.y, HOME.w, HOME.h, HOME.h / 2);
+      c.fillStyle = t.accent; c.fill();
+      if (hot === 'home') { c.fillStyle = 'rgba(255,255,255,0.16)'; c.fill(); }
+      write(c, '돌아가기', W / 2, HOME.y + HOME.h / 2 + 6, 18, t.onAccent, 'center');
     });
   };
   const at = (x: number, y: number) => {
     const px = (x - stage.w / 2) / small + W / 2, py = (y - stage.h / 2) / small + H / 2;
-    return SPOTS.findIndex((b) => px >= b.x && px <= b.x + BTN.w && py >= BTN.y - 4 && py <= BTN.y + BTN.h + 4);
+    return inside(HOME, px, py) ? 'home' : inside(CLOSE, px, py) ? 'close' : null;
   };
   return {
     group,
     get open() { return open; },
-    toggle(on: boolean, night = dark): void { open = on; dark = night; hot = -1; if (on) draw(); },
+    toggle(on: boolean, night = dark): void { open = on; dark = night; hot = null; if (on) draw(); },
     layout(w: number, h: number): void {
       small = Math.min(1, (w - 32) / W, (h - 32) / H);
       shade.position.set(w / 2, h / 2, 0);
       shade.scale.set(w, h, 1);
       plate.mesh.position.set(w / 2, h / 2, 0);
     },
-    hover(x: number, y: number): boolean { const i = at(x, y); if (i !== hot) { hot = i; draw(); } return i >= 0; },
-    /** 누른 단추. true 돌아가기, false 더 있기, null 단추가 아님 */
-    press: (x: number, y: number): boolean | null => SPOTS[at(x, y)]?.home ?? null,
+    hover(x: number, y: number): boolean { const on = at(x, y); if (on !== hot) { hot = on; draw(); } return !!on; },
+    /** 누른 것. 둘 다 아니면 null */
+    press: at,
     update(dt: number): void {
       show += ((open ? 1 : 0) - show) * (1 - Math.exp(-dt * 16));
       group.visible = open || show > 0.02;

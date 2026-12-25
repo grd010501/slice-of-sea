@@ -198,7 +198,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     const cap = new Plate(28, 28);
     cap.mesh.visible = false;
     cap.draw((c) => {
-      c.beginPath(); c.roundRect(2, 2, 24, 24, 7); c.fillStyle = '#16303c'; c.fill();
+      c.beginPath(); c.arc(14, 14, 12, 0, 7); c.fillStyle = '#16303c'; c.fill();
       write(c, letter, 14, 19.5, 14, '#ffffff', 'center');
     });
     return { plate, cap };
@@ -228,6 +228,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   });
   let key = '', hidden = false, hot: Plate | null = null, held: Plate | null = null, hintTime = 0, hintKey = '', fpsText = '';
   const seen = new Set<string>(); // 이번에 이미 보여 준 조작 안내
+  let lastPlace = '';
   let lastDark = false, hintAlpha = 0, onHint = false, heartKey = '', lastLives = LIVES, ache = 0;
   let energy = -1, energyKey = '', tired = 0, lastEnergy = ENERGY, money = -1, moneyKey = '';
   const busy = () => curtain.busy || eyes.busy || rest.busy;
@@ -370,6 +371,22 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     write(c, text, purse.w - 22, purse.h / 2 + 6.5, size, t.ink, 'right');
   });
 
+  /** 바닷속 조작 안내(사용자가 그려 준 모양): 움직이기 W S A D, 돌아가기 esc */
+  const paintKeys = (c: CanvasRenderingContext2D, dark: boolean) => {
+    const t = tone(dark), y = hint.h / 2;
+    const key = (label: string, x: number, w: number) => { // 동그란 키. 긴 이름은 옆으로 늘린다
+      c.beginPath(); c.roundRect(x - w / 2, y - 15, w, 30, 15);
+      c.fillStyle = dark ? 'rgba(255,255,255,0.1)' : '#ffffff'; c.fill();
+      c.strokeStyle = t.ink; c.lineWidth = 1.7; c.stroke();
+      write(c, label, x, y + 5.5, 15.5, t.ink, 'center');
+    };
+    plain(c, hint.w, hint.h, hint.h / 2 - 4, t.paper);
+    write(c, '움직이기', 28, y + 6, 17, t.ink);
+    ['W', 'S', 'A', 'D'].forEach((label, i) => key(label, 119 + i * 35, 30));
+    write(c, '돌아가기', 256, y + 6, 17, t.ink);
+    key('esc', 359, 54);
+  };
+
   /** 남은 목숨. 잃은 것은 빈 자리로 남는다 */
   const paintHearts = (dark: boolean, lives: number) => hearts.draw((c) => {
     const t = tone(dark);
@@ -453,9 +470,9 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       if (busy()) return true;
       if (reading()) { (codex.open ? codex : market.open ? market : kitchen).press(x, y); return true; }
       if (leave.open) {
-        const home = leave.press(x, y);
-        if (home !== null) leave.toggle(false);
-        if (home) actions.home();
+        const on = leave.press(x, y);
+        if (on) leave.toggle(false);
+        if (on === 'home') actions.home();
         return true;
       }
       if (panel.contains(x, y)) { panel.press(x, y); return true; }
@@ -548,8 +565,9 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         fpsText = s.fps;
         meter.draw((c) => { c.beginPath(); c.roundRect(0, 0, 96, 24, 12); c.fillStyle = 'rgba(20,34,44,0.55)'; c.fill(); write(c, fpsText, 48, 16.5, 12.5, '#ffffff', 'center'); });
       }
-      // 조작 안내는 장면마다 처음 한 번, 잠깐만 보인다
+      // 조작 안내는 잠깐만 보인다. 섬에서는 처음 한 번, 바닷속은 들어갈 때마다
       const place = s.diving ? 'sea' : 'isle';
+      if (place !== lastPlace && !busy()) { lastPlace = place; if (place === 'sea') seen.delete(place); }
       if (guide.active) { seen.add(place); hintTime = 0; } // 튜토리얼이 대신 알려 준다
       if (!busy() && !seen.has(place)) { seen.add(place); hintTime = 11; hintKey = ''; }
       hintTime = busy() ? 0 : Math.max(0, hintTime - dt);
@@ -558,10 +576,12 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       hint.mesh.material.opacity = hintAlpha;
       if (hint.mesh.visible && hintKey !== `${place}${dark}`) {
         hintKey = `${place}${dark}`;
+        const byKey = s.diving && !stage.touch;
+        hint.resize(byKey ? 412 : Math.min(620, stage.w - 40), byKey ? 58 : 30);
         const text = s.diving
-          ? (stage.touch ? '방향키로 이동   드래그로 가운데에 맞추고   화면을 눌러 작살' : 'WASD 이동   마우스로 가운데에 맞추고   클릭해 작살   Esc 섬으로 돌아가기')
+          ? '방향키로 이동   드래그로 가운데에 맞추고   화면을 눌러 작살'
           : (stage.touch ? '한 손가락 이동   두 손가락 회전과 확대   선착장을 눌러 바다로   집을 눌러 요리' : '드래그 이동   오른쪽 드래그 회전   휠 확대   선착장을 눌러 바다로   집을 눌러 요리');
-        hint.draw((c) => {
+        if (byKey) hint.draw((c) => paintKeys(c, dark)); else hint.draw((c) => {
           c.font = `700 ${14 * GROW}px ${FONT}`;
           const long = Math.min(hint.w, c.measureText(text).width + 36);
           c.beginPath(); c.roundRect((hint.w - long) / 2, 0, long, 30, 15);
