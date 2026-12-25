@@ -238,7 +238,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
           rest = Math.max(0, rest - dt);
           if (!rest) { if (at + 1 < steps.length) enter(at + 1); else serve(); }
         } else if (s.kind === 'heat') {
-          t += dt * (0.2 + 0.1 * t);
+          t += dt * (0.32 + 0.16 * t); // 끝까지 약 2.5초
           if (t >= 1) { t = 1; act(); }
         } else t += dt;
         if (s.kind === 'season' && !rest && count >= need && !top!.pouring) finish(Math.max(0, 1 - wrong * 0.2), wrong ? '다 넣었어요' : '레시피대로예요');
