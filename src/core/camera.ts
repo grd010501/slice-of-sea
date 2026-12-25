@@ -85,11 +85,11 @@ export function createCamera(dom: HTMLElement, view: View) {
 
   /** 시선이 장면 밖으로 벗어나지 않게 붙잡는다 */
   const offset = new THREE.Vector3(), shift = new THREE.Vector3(), speed = new THREE.Vector2(), ahead = new THREE.Vector3();
-  /** 고개를 돌린다 (라디안, x 오른쪽, y 아래). 몇 프레임에 나누어 부드럽게 돈다 */
+  /** 고개를 돌린다 (라디안, x 오른쪽, y 아래). 아주 짧게 나누어 끊기지 않게 돈다 */
   const look = (x: number, y: number) => { turn.x += x; turn.y += y; };
   const applyLook = (dt: number) => {
     if (turn.lengthSq() < 1e-10) return;
-    const k = 1 - Math.exp(-dt * 20);
+    const k = 1 - Math.exp(-dt * 40);
     ball.setFromVector3(offset.copy(camera.position).sub(controls.target));
     ball.theta -= turn.x * k;
     ball.phi = THREE.MathUtils.clamp(ball.phi - turn.y * k, controls.minPolarAngle, controls.maxPolarAngle);

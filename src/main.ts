@@ -343,13 +343,12 @@ const grab = () => {
 };
 document.addEventListener('pointerlockchange', () => {
   if (locked() || !roaming() || hud.busy || !document.hasFocus()) return;
-  mouse.inside = true; // 풀리자마자 커서가 보인다
   unlocked = performance.now(); // 게임이 풀지 않았으니 Esc를 누른 것이다
   escape();
 });
 /** 커서가 보이지 않을 때의 마우스는 버튼을 누르지 않고 작살만 쏜다 */
 const blind = (e: PointerEvent) => e.pointerType === 'mouse' && roaming() && !hud.busy;
-const LOOK = 1.5; // 화면 높이만큼 움직였을 때 도는 각도(라디안)
+const LOOK = 2.6; // 화면 높이만큼 움직였을 때 도는 각도(라디안)
 let touches = 0; // 두 손가락 조작 뒤 떼는 손가락이 클릭이 되지 않게 한다
 let multi = false;
 
@@ -379,7 +378,7 @@ for (const name of ['pointerup', 'pointercancel'] as const) window.addEventListe
 // 화면 안 버튼은 카메라보다 먼저 입력을 받는다.
 window.addEventListener('pointerdown', (e) => {
   const aiming = blind(e);
-  if (e.pointerType !== 'mouse') mouse.inside = false; else if (!aiming) arrow.press();
+  if (e.pointerType !== 'mouse') mouse.inside = false; else if (!aiming) arrow.press(e.clientX, e.clientY);
   if (locked() || (!aiming && hud.over(e.clientX, e.clientY))) e.stopPropagation();
   if (e.button === 0 && !aiming) hud.hold(e.clientX, e.clientY);
   if (aiming) grab();
@@ -420,7 +419,7 @@ const looking = () => mouse.inside && roaming() && !hud.busy;
 window.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse') return;
   if (locked()) { // 가둔 동안에는 움직인 양만 온다. 가끔 튀는 값은 자른다
-    const far = (v: number) => THREE.MathUtils.clamp(v, -160, 160) * LOOK / stage.h;
+    const far = (v: number) => THREE.MathUtils.clamp(v, -260, 260) * LOOK / stage.h;
     if (roaming() && !hud.busy) reef.look(far(e.movementX), far(e.movementY));
     return;
   }
@@ -440,9 +439,10 @@ const lookOn = (dt: number) => {
 };
 let over = false, cursor = '';
 const arrow = createCursor();
-/** 바닷속을 다니는 동안에는 커서를 감춘다. 알림창이나 도감을 펼치면 다시 보인다. 커서 그림은 arrow가 그린다 */
-const showCursor = () => {
-  const now = arrow.ready || roaming() ? 'none' : over ? 'pointer' : diving ? 'default' : 'grab';
+/** 바닷속을 다니는 동안에는 커서를 감춘다. 알림창이나 도감을 펼치면 다시 보인다. */
+const showCursor = (dt: number) => {
+  const shape = arrow.style(dt, over, mouse.x, mouse.y); // 감춘 동안에도 물결의 시간은 흐른다
+  const now = roaming() ? 'none' : shape ?? (over ? 'pointer' : diving ? 'default' : 'grab');
   if (now !== cursor) canvas.style.cursor = cursor = now;
   if (locked() && !roaming()) document.exitPointerLock();
 };
@@ -451,6 +451,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (blind(e)) return hud.hover(-1, -1);
   hud.hover(e.clientX, e.clientY);
   over = hud.over(e.clientX, e.clientY) || (!diving && !!pointed(e));
+  showCursor(0);
 });
 
 let frame = 0, frames = 0, since = 0, fps = '';
@@ -473,7 +474,7 @@ renderer.setAnimationLoop((now) => {
   measureSpeed(now);
   const dt = THREE.MathUtils.clamp(timer.getDelta(), 0, 0.1);
   const time = timer.getElapsed();
-  showCursor();
+  showCursor(dt);
   lookOn(dt);
   view().update(dt, steer());
   if (diving && push.lengthSq() > 0.1 && !hud.busy && (swum += dt) > 1.2) guide.did('swim');
@@ -512,5 +513,5 @@ renderer.setAnimationLoop((now) => {
     if (kitchen.cooking) still.take(renderer); else still.drop();
   }
   hud.render(renderer);
-  if (mouse.inside && !roaming()) arrow.render(renderer, dt, mouse.x, mouse.y, over);
+  if (!roaming()) arrow.render(renderer);
 });
