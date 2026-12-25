@@ -231,6 +231,10 @@ export function buildSound(ctx: BaseAudioContext) {
       const now = ctx.currentTime;
       (first ? [2, 4, 5, 7] : [4, 7]).forEach((n, i) => bell(note(n), now + 0.22 + i * 0.11, 0.14));
     },
+    /** 동전 소리 */
+    coins(): void { const now = ctx.currentTime; [10, 13, 12, 15].forEach((n, i) => bell(note(n), now + i * 0.065, 0.075)); },
+    /** 잠들 때의 자장가 */
+    lull(): void { const now = ctx.currentTime; [7, 5, 6, 4, 2, 0].forEach((n, i) => bell(note(n) / 2, now + 0.2 + i * 0.42, 0.11 - i * 0.012)); },
     /** 물에 들어가거나 나올 때의 물살 */
     plunge(): void {
       const now = ctx.currentTime, s = ctx.createBufferSource(), f = filter('lowpass', 2600, 0.6), g = gain(0);
@@ -299,6 +303,8 @@ export class Sound {
   sizzle(seconds: number): void { this.graph?.sizzle(seconds); }
   poof(): void { this.graph?.poof(); }
   dish(first: boolean): void { this.graph?.dish(first); }
+  coins(): void { this.graph?.coins(); }
+  lull(): void { this.graph?.lull(); }
   chop(): void { this.graph?.chop(); }
   rinse(): void { this.graph?.rinse(); }
   pour(fall: 'powder' | 'liquid' | 'chunk'): void { this.graph?.pour(fall); }

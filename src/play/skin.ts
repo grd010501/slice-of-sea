@@ -77,6 +77,25 @@ export function write(c: C, text: string, x: number, y: number, size: number, co
   c.fillText(text, x, y);
 }
 
+/** 조개를 새긴 동전 */
+export function coin(c: C, x: number, y: number, r: number): void {
+  c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = '#d9921c'; c.fill();
+  c.beginPath(); c.arc(x, y, r * 0.86, 0, 7); c.fillStyle = '#ffcf4a'; c.fill();
+  shell(c, x, y + r * 0.04, r * 0.56, '#b8730f');
+}
+
+/** 에너지 번개. r은 키의 절반 */
+export function bolt(c: C, x: number, y: number, r: number, color: string): void {
+  c.beginPath();
+  for (const [u, v] of [[0.16, -1], [-0.58, 0.16], [-0.06, 0.16], [-0.18, 1], [0.58, -0.2], [0.06, -0.2]]) c.lineTo(x + u * r, y + v * r);
+  c.closePath();
+  c.fillStyle = c.strokeStyle = color;
+  c.lineWidth = r * 0.16;
+  c.lineJoin = 'round';
+  c.fill();
+  c.stroke();
+}
+
 /** 닫기 표시 */
 export function cross(c: C, x: number, y: number, color: string): void {
   c.strokeStyle = color;

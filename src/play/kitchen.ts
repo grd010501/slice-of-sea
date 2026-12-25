@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { stage } from '../core/stage';
 import { SPECIES } from '../dive/species';
 import { createCooking } from './cooking';
+import { EFFORT, coins, dishPrice } from './economy';
 import { type Menu, MENUS, canCook } from './menus';
 import type { Album } from './photo';
 import { Plate } from './plate';
 import { seasoning } from './recipes';
-import { cross, framed, pager, tone, write } from './skin';
+import { bolt, cross, framed, pager, tone, write } from './skin';
 import type { Sound } from './sound';
 
 const COOK = 1.9; // 바로 만들 때 걸리는 시간(초)
@@ -14,8 +15,8 @@ const clamp = THREE.MathUtils.clamp;
 
 interface Store { owned: Record<string, number>; seen: Set<string>; dishes: Record<string, number> }
 
-/** 주방: 잡아 온 해산물로 도감의 메뉴를 만든다 */
-export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store: Store, sound: Sound, save: () => void) {
+/** 주방: 잡아 온 해산물로 도감의 메뉴를 만든다. energy는 남은 에너지, cooked는 요리 하나를 마쳤을 때 */
+export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store: Store, sound: Sound, energy: () => number, cooked: () => void) {
   const plate = new Plate(100, 100), pan = new Plate(200, 200); // pan: 조리하는 모습만 따로 그려 가볍게 움직인다
   plate.mesh.visible = pan.mesh.visible = false;
   plate.mesh.renderOrder = 5;
@@ -39,7 +40,7 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
   const put = (m: Menu, plates: number) => {
     for (const { s, n } of m.needs) store.owned[s.id] -= n;
     store.dishes[m.name] = (store.dishes[m.name] ?? 0) + plates;
-    save();
+    cooked();
   };
   /** 한 번 만들어 본 요리는 과정을 건너뛸 수 있다 */
   const quick = () => {
@@ -86,6 +87,11 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
         tx += w + 8;
       }
 
+      if (W > 640) { // 남은 에너지
+        const text = `${energy()}   요리 한 번에 ${EFFORT.cook}`;
+        write(c, text, W - 74, 42, 14.5, soft, 'right');
+        bolt(c, W - 74 - c.measureText(text).width - 13, 37, 9, '#f2a51e');
+      }
       shown.forEach((i, k) => {
         const m = MENUS[i], x = gx + (k % cols) * cw + 3, y = gy + Math.floor(k / cols) * ch + 3, w = cw - 6, h = ch - 6, size = Math.min(w - 8, h - 28), can = canCook(m, store.owned), n = store.dishes[m.name] ?? 0;
         box(x, y, w, h, 14, card);
@@ -117,7 +123,7 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
       const nx = tall ? dx + side / 2 : dx + art + 24, align = tall ? 'center' : 'left', room = tall ? side - 30 : side - art - 36;
       let y = tall ? dy + art + 32 : dy + 38;
       fit(seen ? m.name : '???', nx, y, 22, room, ink, align);
-      write(c, made ? `만들어 둔 요리 ${made}접시` : m.makes > 1 && seen ? `한 번에 ${m.makes}접시` : seen ? '아직 만들어 보지 않았어요' : '재료를 먼저 찾아야 해요', nx, (y += 25), 14, made ? accent : soft, align);
+      fit(seen ? `${made ? `만들어 둔 요리 ${made}접시` : m.makes > 1 ? `한 번에 ${m.makes}접시` : '처음 만드는 요리'}   한 접시 ${coins(dishPrice(m))}코인` : '재료를 먼저 찾아야 해요', nx, (y += 25), 14, room, made ? accent : soft, align);
 
       const button = tall ? 52 : 42, bottom = dy + dh - button - 12, top = tall ? y + 14 : dy + art + 6, lines = m.needs.length;
       // 양념과 부재료
@@ -194,10 +200,11 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
     }
   });
 
-  album.loaded = () => { if (open && !session.active && cooking < 0) stale = true; };
   return {
     meshes: [plate.mesh, pan.mesh],
     get open() { return open; },
+    /** 조리하는 모습을 보여 주는 중 */
+    get busy() { return session.active || cooking >= 0; },
     /** 직접 요리하는 중 */
     get cooking() { return session.active; },
     toggle(night: boolean): void {
@@ -238,6 +245,8 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
       plate.mesh.visible = open;
       if (open) draw();
     },
+    /** 메뉴 사진이 새로 읽혔다 */
+    refresh(): void { if (open && !session.active && cooking < 0) stale = true; },
     turn(d: number): void {
       if (cooking >= 0 || session.active) return;
       page = clamp(page + d, 0, pages - 1);

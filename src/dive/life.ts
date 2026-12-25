@@ -288,6 +288,8 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     units,
     get stunned() { return stun > 0; },
     get attacker() { return attack; },
+    /** 작살이 날아가거나 감겨 오는 중 */
+    get reeling() { return harpoon.busy; },
     /** 다음에 들어올 때는 조용히 시작한다 */
     rest(): void { attack = null; calm = 25; stun = 0; },
     /** 새 바다에 생물을 새로 흩어 놓는다 */

@@ -1,3 +1,5 @@
+import { ENERGY, START } from './economy';
+
 const KEY = 'slice-of-sea';
 
 export const LIVES = 5;
@@ -9,17 +11,25 @@ export interface Game {
   seen: Set<string>; // 도감에 해금된 해산물
   hits: number; // hitDay에 공격당한 횟수. 날이 바뀌면 목숨이 다시 찬다
   hitDay: number;
+  spent: number; // spentDay에 쓴 에너지. 날이 바뀌면 다시 찬다
+  spentDay: number;
+  money: number;
+  sold: Record<string, number>; // soldDay에 판 개수. 많이 팔수록 값이 내린다
+  soldDay: number;
   fresh: boolean; // 아직 확인하지 않은 새 해금
 }
 
 export function loadGame(): Game {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    return { time: Number(d.time) || 8, owned: d.owned ?? {}, dishes: d.dishes ?? {}, seen: new Set<string>(d.seen ?? []), hits: Number(d.hits) || 0, hitDay: Number(d.hitDay) || 0, fresh: !!d.fresh };
+    return { time: Number(d.time) || 8, owned: d.owned ?? {}, dishes: d.dishes ?? {}, seen: new Set<string>(d.seen ?? []), hits: Number(d.hits) || 0, hitDay: Number(d.hitDay) || 0, spent: Number(d.spent) || 0, spentDay: Number(d.spentDay) || 0, money: Number.isFinite(d.money) ? d.money : START, sold: d.sold ?? {}, soldDay: Number(d.soldDay) || 0, fresh: !!d.fresh };
   } catch { // 저장소를 쓸 수 없는 환경이면 새로 시작한다
-    return { time: 8, owned: {}, dishes: {}, seen: new Set(), hits: 0, hitDay: 0, fresh: false };
+    return { time: 8, owned: {}, dishes: {}, seen: new Set(), hits: 0, hitDay: 0, spent: 0, spentDay: 0, money: START, sold: {}, soldDay: 0, fresh: false };
   }
 }
+
+/** 오늘 남은 에너지 */
+export const energyOf = (g: Game, day: number): number => (g.spentDay === day ? Math.max(0, ENERGY - g.spent) : ENERGY);
 
 export function saveGame(g: Game): void {
   try {

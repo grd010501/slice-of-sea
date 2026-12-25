@@ -1,0 +1,43 @@
+import type { Species } from '../dive/species';
+import type { Menu } from './menus';
+import { seasoning } from './recipes';
+
+/** 하루에 쓸 수 있는 에너지. 다 쓰면 저장하고 잠든다 */
+export const ENERGY = 100;
+/** 작살 한 번, 손으로 줍기, 요리 한 번 */
+export const EFFORT = { shot: 2, pick: 1, cook: 5 } as const;
+/** 처음 가진 돈 */
+export const START = 500;
+
+/** 해산물 한 마리의 값. 잡는 데 드는 에너지에 견주어, 어렵고 위험할수록 조금씩 더 이득이 되게 정했다 */
+const CATCH: Record<string, number> = {
+  sardine: 12, jack: 14, mackerel: 16, clown: 13, yellowTang: 14, blueTang: 14, butterfly: 13, trout: 34, salmon: 42, yellowtail: 44,
+  seabream: 45, snapper: 40, rockbream: 72, seabass: 40, rockfish: 16, cod: 38, grouper: 95, wahoo: 80, mahi: 84, hairtail: 36, eel: 46, puffer: 48, flounder: 18, barracuda: 88, tuna: 180, swordfish: 185, marlin: 195,
+  shrimp: 12, lobster: 84, blueCrab: 17, snowCrab: 48, hermit: 10, octopus: 74, squid: 32,
+  scallop: 9, oyster: 8, mussel: 6, clam: 6, abalone: 16, conch: 9, urchin: 11, cucumber: 11, starfish: 5, seahorse: 14, wakame: 5, kelp: 5,
+  jellyfish: 26, bigJelly: 78, stingray: 82, manta: 175, turtle: 95, dolphin: 170, blacktip: 185, hammerhead: 340, orca: 430, whaleShark: 440, whale: 500,
+};
+/** 양념과 부재료를 한 번 쓸 만큼의 값. 상인에게 살 때의 기준이고, 요리 값에도 들어 있다 */
+export const GOODS: Record<string, number> = {
+  소금: 2, 후추: 3, 설탕: 3, 고춧가루: 4, 카레가루: 8, 강황: 8, 밀가루: 3, 빵가루: 3, 참깨: 4, 간장: 4, 식초: 3, 식용유: 4, 올리브유: 7, 참기름: 7, 맛술: 5, 화이트와인: 12,
+  우유: 5, 생크림: 9, 콩물: 6, 코코넛밀크: 10, 마요네즈: 5, 고추장: 5, 된장: 5, 고추냉이: 8, 버터: 8, 치즈: 12, 두부: 5,
+  마늘: 4, 양파: 4, 생강: 4, 대파: 3, 고추: 4, 무: 4, 감자: 4, 토마토: 6, 레몬: 5, 버섯: 7, 허브: 6, 채소: 5, 김치: 6, 김: 4, 달걀: 5, 쌀: 5, 파스타면: 6, 국수: 5, 빵: 6, 또띠아: 5,
+};
+
+export const fishPrice = (s: Species): number => CATCH[s.id];
+export const goodsCost = (m: Menu): number => seasoning(m).reduce((sum, name) => sum + GOODS[name], 0);
+/** 요리 한 접시의 값. 재료를 그냥 파는 것보다 늘 이득이고, 어려운 재료일수록 솜씨 값이 붙는다 */
+export const dishPrice = (m: Menu): number => {
+  const fish = m.needs.reduce((sum, { s, n }) => sum + fishPrice(s) * n, 0), top = Math.max(...m.needs.map(({ s }) => s.level));
+  return 5 * Math.round(((1.5 * (fish + goodsCost(m))) / m.makes + 18) * (1 + 0.08 * (top - 1)) / 5);
+};
+
+/** 같은 것을 하루에 많이 팔수록 값이 조금씩 내린다. 다음 날이면 돌아온다 */
+const FADE = 0.95, FLOOR = 0.5;
+/** sold개를 이미 판 뒤 n개를 더 팔 때 받는 돈 */
+export const quote = (price: number, sold: number, n = 1): number => {
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += Math.max(1, Math.round(price * Math.max(FLOOR, FADE ** (sold + i))));
+  return sum;
+};
+export const coins = (n: number): string => n.toLocaleString('ko-KR');

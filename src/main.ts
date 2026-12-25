@@ -12,10 +12,12 @@ import { createLife } from './dive/life';
 import { createSeabed } from './dive/seabed';
 import { createCodex } from './play/codex';
 import { type Spot, createHud } from './play/hud';
+import { EFFORT } from './play/economy';
 import { createKitchen } from './play/kitchen';
+import { createMarket } from './play/market';
 import { createPanel, toggleFullscreen } from './play/panel';
 import { createAlbum } from './play/photo';
-import { LIVES, loadGame, saveGame } from './play/save';
+import { LIVES, energyOf, loadGame, saveGame } from './play/save';
 import { type Level, QUALITY, loadSettings, pixelRatio, saveSettings } from './play/settings';
 import { Sound } from './play/sound';
 import { createBoat } from './props/boat';
@@ -77,6 +79,31 @@ const hurt = () => {
   });
 };
 
+/** 작살, 줍기, 요리에 에너지를 쓴다. 다 쓰면 하던 동작이 끝난 뒤 저장하고 잠든다 */
+const energy = () => energyOf(game, daylight.day);
+const spend = (n: number) => {
+  if (game.spentDay !== daylight.day) [game.spentDay, game.spent] = [daylight.day, 0];
+  game.spent += n;
+};
+let drowsy = 0;
+const restWhenTired = (dt: number) => {
+  drowsy = energy() || hud.busy || daylight.skipping || kitchen.busy || (diving && sea!.life.reeling) ? 0 : drowsy + dt;
+  if (drowsy < 0.9) return;
+  drowsy = 0;
+  if (codex.open) codex.toggle(false);
+  if (kitchen.open) kitchen.toggle(false);
+  if (market.open) market.toggle(false);
+  save();
+  sound.lull();
+  hud.sleep(daylight.night > 0.5, () => {
+    daylight.wake();
+    if (diving) sea!.life.rest();
+    shake = 0;
+    moveTo(false);
+    save();
+  });
+};
+
 const travel = (dive: boolean) => {
   if (hud.busy || reading() || dive === diving) return;
   hud.ask(null);
@@ -104,11 +131,12 @@ const openSea = async () => {
     caught: (s) => {
       game.owned[s.id] = (game.owned[s.id] ?? 0) + 1;
       if (!game.seen.has(s.id)) { game.seen.add(s.id); game.fresh = true; codex.select(s.id); }
+      if (s.habit === 'bed') spend(EFFORT.pick);
       hud.pop();
       sound.chime(streak++);
       save();
     },
-    shot: () => sound.shot(),
+    shot: () => { spend(EFFORT.shot); sound.shot(); },
     hit: (last) => sound.thud(last),
     warned: () => sound.growl(),
     yelped: (size) => sound.yelp(size),
@@ -153,12 +181,17 @@ const save = () => { game.time = daylight.now; saveGame(game); };
 window.addEventListener('pagehide', save);
 const album = createAlbum(renderer);
 const codex = createCodex(album, game.owned, game.seen, game.dishes);
-const kitchen = createKitchen(renderer, album, game, sound, save);
-const reading = () => codex.open || kitchen.open;
-const openCodex = () => { if (kitchen.open) kitchen.toggle(false); if (kitchen.open) return; panel.toggle(false); game.fresh = false; codex.toggle(daylight.night > 0.5); };
+const kitchen = createKitchen(renderer, album, game, sound, energy, () => { spend(EFFORT.cook); save(); });
+const market = createMarket(album, game, () => daylight.day, () => { sound.coins(); save(); });
+album.loaded = () => { kitchen.refresh(); market.refresh(); };
+const reading = () => codex.open || kitchen.open || market.open;
+const openCodex = () => { if (kitchen.open) kitchen.toggle(false); if (kitchen.open) return; if (market.open) market.toggle(false); panel.toggle(false); game.fresh = false; codex.toggle(daylight.night > 0.5); };
 
 /** 주방은 메인섬의 집에 있다 */
-const openKitchen = () => { if (diving || hud.busy) return; if (codex.open) openCodex(); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
+const openKitchen = () => { if (diving || hud.busy) return; if (codex.open) openCodex(); if (market.open) market.toggle(false); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
+
+/** 요리와 해산물은 섬에서 판다 */
+const openMarket = () => { if (diving || hud.busy || kitchen.busy) return; if (codex.open) openCodex(); if (kitchen.open) kitchen.toggle(false); hud.ask(null); panel.toggle(false); market.toggle(daylight.night > 0.5); };
 
 /** 설정을 게임에 적용하고 저장한다 */
 let level: Level | null = null;
@@ -186,7 +219,8 @@ const hud = createHud({
   home: () => travel(false),
   codex: openCodex,
   cook: openKitchen,
-}, codex, kitchen, panel);
+  sell: openMarket,
+}, codex, kitchen, market, panel);
 const block = createBlock(), coral = createReef(), house = createHouse(), foliage = createFoliage();
 scene.add(
   lights.group, backdrop.group, block, createTerrain(), createRocks(), coral,
@@ -223,7 +257,7 @@ window.addEventListener('wheel', (e) => {
   if (panel.contains(e.clientX, e.clientY)) e.stopPropagation();
   if (!reading()) return;
   e.stopPropagation(); // 도감을 보는 동안에는 확대 대신 책장을 넘긴다
-  if (Math.abs(e.deltaY) > 20) (codex.open ? codex : kitchen).turn(Math.sign(e.deltaY));
+  if (Math.abs(e.deltaY) > 20) (codex.open ? codex : market.open ? market : kitchen).turn(Math.sign(e.deltaY));
 }, true);
 window.addEventListener('keydown', (e) => {
   sound.wake();
@@ -239,11 +273,13 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (codex.open) openCodex();
     else if (kitchen.open) openKitchen();
+    else if (market.open) openMarket();
     else if (hud.hidden) hud.hidden = false;
     else if (!hud.busy) { hud.ask(null); panel.toggle(); }
   }
   if (e.code === 'KeyB' && !hud.busy) openCodex();
   if (e.code === 'KeyC') openKitchen();
+  if (e.code === 'KeyP') openMarket();
   if (e.code === 'KeyN' && !hud.asleep) daylight.nextDay();
   if (e.code === 'KeyM') mute();
   if (e.code === 'KeyF') toggleFullscreen();
@@ -327,6 +363,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (multi || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > (e.pointerType === 'touch' ? 10 : quick ? 60 : 5)) return;
   if (hud.press(e.clientX, e.clientY)) return;
   if (diving) {
+    if (!energy()) return; // 곧 잠든다
     raycaster.setFromCamera(pointer.set(0, 0), reef.camera); // 어디를 누르든 화면 한가운데로 쏜다
     sea!.life.strike(stage.w / 2, stage.h / 2, reef.camera, raycaster.ray);
     return;
@@ -378,7 +415,8 @@ const measureSpeed = (now: number) => {
   [frames, since] = [0, now];
 };
 applySettings();
-if (lives() === 0) daylight.wake(); // 눈이 감기던 중에 껐다면 다음 날부터
+if (lives() === 0 || energy() === 0) daylight.wake(); // 눈이 감기거나 잠들던 중에 껐다면 다음 날부터
+let today = daylight.day;
 
 const timer = new THREE.Timer();
 renderer.shadowMap.autoUpdate = false; // 장면을 두 번 그려도 그림자는 프레임당 한 번만
@@ -392,10 +430,12 @@ renderer.setAnimationLoop((now) => {
   lookOn(dt);
   view().update(dt, steer());
   daylight.update(dt);
+  if (today !== daylight.day) { today = daylight.day; save(); } // 날이 바뀔 때마다 저장한다
+  restWhenTired(dt);
   scene.environmentIntensity = 0.34 - 0.26 * daylight.night;
   sound.update(water.wave, daylight.night, diving);
   hud.update(dt, {
-    night: daylight.night, day: daylight.day, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, lives: lives(), spots, view: view().camera,
+    night: daylight.night, day: daylight.day, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, lives: lives(), energy: energy(), money: game.money, spots, view: view().camera,
     aimed: diving && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera),
     wounded: diving ? sea!.life.wounded : [], attacker: (diving && /warn|charge/.test(sea!.life.attacker?.phase ?? '') && sea!.life.attacker?.u) || null,
   });
@@ -404,7 +444,7 @@ renderer.setAnimationLoop((now) => {
     if (warmUp?.()) warmUp = null;
   } else if (diving && sea) {
     seaUniforms.uTime.value += dt;
-    if (!reading()) sea.life.update(time, hud.asleep ? dt * 0.35 : dt, reef.camera, reef.controls.target); // 도감을 보는 동안 바다는 멈춘다
+    if (!reading() && !hud.resting) sea.life.update(time, hud.asleep ? dt * 0.35 : dt, reef.camera, reef.controls.target); // 도감을 보는 동안 바다는 멈춘다
     sea.seabed.update(time, daylight.night, daylight.dusk, reef.camera, reef.controls.target);
     shake = Math.max(0, shake - dt * 1.6);
     const jolt = 0.22 * shake * shake;

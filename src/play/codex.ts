@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { stage } from '../core/stage';
 import { SPECIES, type Species, TOTAL } from '../dive/species';
+import { coins, fishPrice } from './economy';
 import type { Album } from './photo';
 import { FONT, GROW, Plate } from './plate';
 import { cross, framed, pager, shell, tone } from './skin';
@@ -65,7 +66,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       let y = tall ? dy + art + 36 : dy + 38;
       text(known ? s.name : '???', tx, y, 23, ink, align);
       text(`난이도 ${'★'.repeat(s.level)}${'☆'.repeat(5 - s.level)}`, tx, (y += 26), tall ? 14 : 13, soft, align);
-      text(known ? `보유 ${owned[s.id] ?? 0}${UNIT(s)}` : '아직 잡지 못했어요', tx, (y += 26), 16, known ? accent : soft, align);
+      text(known ? `보유 ${owned[s.id] ?? 0}${UNIT(s)}   한 ${UNIT(s)} ${coins(fishPrice(s))}코인` : '아직 잡지 못했어요', tx, (y += 26), 16, known ? accent : soft, align);
       if (known) {
         y = tall ? y + 42 : dy + art + 26;
         text('만들 수 있는 메뉴', dx + 20, y, 14, soft);
