@@ -9,12 +9,13 @@ import { patch } from '../props/patch';
 import { FONT } from './plate';
 import { PANTRY } from './recipes';
 import { GRIT, type Grit, SPICES } from './spices';
+import { STAPLE, STAPLES, type Staple } from './staples';
 
 /**
  * 찬장과 양념 트레이에 놓이는 부재료와 양념 47가지. 실제 크기의 비율로 만든다(1 = 약 13cm). 바닥이 y=0이고 앞이 +z다.
  * 재질마다 한 덩이로 합쳐 하나에 그리기 명령이 서너 번이다.
  */
-type Stuff = Grit | 'solid' | 'gloss' | 'metal' | 'wood' | 'glass' | 'fluid' | 'grain' | 'dust';
+type Stuff = Grit | Staple | 'solid' | 'gloss' | 'metal' | 'wood' | 'glass' | 'fluid' | 'grain' | 'dust';
 type P3 = [number, number, number];
 const vertex = (extra: THREE.MeshPhysicalMaterialParameters = {}) => new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6, ...extra });
 /** 유리: 가장자리와 빛이 맺힌 곳만 또렷하다 */
@@ -32,12 +33,12 @@ const fluid = patch(vertex({ roughness: 0.08, clearcoat: 1 }), 'fluid', (s) => {
 });
 const LOOKS: Record<Stuff, THREE.Material> = {
   solid: vertex({ roughness: 0.72 }), gloss: vertex({ roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.2 }), metal: vertex({ roughness: 0.26, metalness: 0.92 }),
-  wood: relief(vertex({ roughness: 0.6 }), 'wood'), glass: clear, fluid, ...GRIT, grain: relief(vertex({ roughness: 0.75 }), 'grain'), dust: relief(vertex({ roughness: 0.95 }), 'dust'),
+  wood: relief(vertex({ roughness: 0.6 }), 'wood'), glass: clear, fluid, ...GRIT, ...STAPLE, grain: relief(vertex({ roughness: 0.75 }), 'grain'), dust: relief(vertex({ roughness: 0.95 }), 'dust'),
 };
 const fresh = foodMaterial();
 
 // ── 이름표 한 장에 모두 그려 둔다
-const TAGS = ['참깨', '간장', '식초', '식용유', '올리브유', '참기름', '맛술', '화이트와인', '마요네즈', '고추장', '된장', '고추냉이', '밀가루', '빵가루', '쌀', '파스타면', '국수', '김', '우유', '생크림', '콩물', '코코넛밀크', '버터', '두부', '김치'];
+const TAGS = ['간장', '식초', '식용유', '올리브유', '참기름', '맛술', '화이트와인', '마요네즈', '고추장', '된장', '고추냉이', '김', '우유', '생크림', '콩물', '코코넛밀크', '버터', '두부', '김치'];
 /** 바탕, 글씨, 띠의 색 */
 const DRESS: Record<string, [string, string, string]> = {
   간장: ['#f3e3bf', '#5a1c10', '#a32a1c'], 식초: ['#f4f1da', '#3f5a22', '#9ab24a'], 식용유: ['#fff3c4', '#a4500c', '#e39a1c'], 올리브유: ['#f1ecd2', '#3f4a18', '#6f7d2c'], 참기름: ['#f0d9a6', '#5a2c0c', '#b5762a'], 맛술: ['#f6f0dc', '#6a4a1c', '#c9a458'],
@@ -109,15 +110,7 @@ export class Make {
 }
 
 // ── 자주 쓰는 그릇
-const GLASS = 0xf4fbfa, BAMBOO = 0xcaa06a;
-/** 뚜껑 덮인 유리병과 그 속 */
-const canister = (m: Make, r: number, h: number, fill: number, color: number, kind: Stuff, lid: 'wood' | 'metal' = 'wood') => {
-  const f = h * fill;
-  m.lathe('glass', [[0, 0], [r * 0.94, 0], [r, 0.04], [r, h - 0.08], [r * 0.9, h]], GLASS);
-  m.lathe(kind, [[0, 0.03], [r * 0.9, 0.03], [r * 0.95, 0.07], [r * 0.95, f - 0.03], [r * 0.8, f + 0.01], [r * 0.4, f + 0.035], [0, f + 0.03]], color);
-  if (lid === 'wood') m.lathe('wood', [[0, h - 0.02], [r * 0.94, h - 0.02], [r * 1.03, h], [r * 1.03, h + 0.12], [r * 0.97, h + 0.15], [0, h + 0.15]], BAMBOO);
-  else m.lathe('metal', [[r * 0.97, h - 0.07], [r * 1.02, h - 0.06], [r * 1.02, h + 0.06], [r * 0.95, h + 0.085], [0, h + 0.085]], 0xc9ced2);
-};
+const GLASS = 0xf4fbfa;
 /** 목이 긴 병 */
 const bottle = (m: Make, o: { r: number; h: number; neck: number; color: number; full?: number; glass?: number; cap: number; capStuff?: Stuff; label?: [number, number]; square?: boolean; shoulder?: number }) => {
   const { r, h, neck, full = 0.8 } = o, s = o.shoulder ?? 0.62, sides = o.square ? 4 : 40, turn = o.square ? place([0, 0, 0], [0, Math.PI / 4, 0]) : undefined, R = o.square ? r * 1.3 : r;
@@ -225,8 +218,7 @@ const basil = (m: Make) => {
 
 // ── 하나씩
 const BUILD: Record<string, (m: Make) => void> = {
-  ...SPICES,
-  참깨: (m) => { canister(m, 0.27, 0.5, 0.76, 0xe2c48a, 'grain'); m.wrap(0.27, 0.1, 0.36, 1.5); },
+  ...SPICES, ...STAPLES,
   간장: (m) => bottle(m, { r: 0.25, h: 1.7, neck: 0.085, color: 0x2a0f06, glass: 0x6a3a22, full: 0.74, cap: 0xc4281c, label: [0.16, 0.48] }),
   식초: (m) => bottle(m, { r: 0.23, h: 1.55, neck: 0.075, color: 0xf0dc9a, full: 0.78, cap: 0x5a8a34 }),
   식용유: (m) => { bottle(m, { r: 0.28, h: 1.62, neck: 0.1, color: 0xf6bc26, full: 0.76, cap: 0xe8a21c, shoulder: 0.6 }); for (const y of [0.1, 0.86, 0.92]) m.lathe('glass', [[0.281, y], [0.292, y + 0.02], [0.281, y + 0.04]], 0xfff0b0); },
@@ -238,8 +230,6 @@ const BUILD: Record<string, (m: Make) => void> = {
   고추장: (m) => tub(m, 0xb01c10, 0x8c140a), 된장: (m) => tub(m, 0x80501f, 0xe0b45c),
   고추냉이: (m) => { m.block('gloss', 0.34, 0.13, 0.26, [0, 0.065, 0], 0xf4f6ec, 0.05); m.kit('gloss').add(squeezed(0.2, 0.16, 0.92), 0x86b048, place([0, 0.12, 0])).box(0.46, 0.1, 0.022, [0, 1.08, 0], 0x6f9838); m.face(0.3, 0.44, [0, 0.46, 0.128], [-0.17, 0, 0]); },
 
-  밀가루: (m) => { canister(m, 0.44, 1.25, 0.72, 0xfbf5e8, 'dust'); m.wrap(0.44, 0.26, 0.8, 1.3); }, 빵가루: (m) => { canister(m, 0.4, 1.1, 0.74, 0xe0a85c, 'grain'); m.wrap(0.4, 0.22, 0.72, 1.35); }, 쌀: (m) => { canister(m, 0.47, 1.3, 0.78, 0xfbf7ea, 'grain'); m.wrap(0.47, 0.26, 0.82, 1.25); },
-  파스타면: (m) => { canister(m, 0.33, 1.78, 0.02, 0xf2d27a, 'dust', 'metal'); strands(m, 0.27, 1.62, 0xf0c45e, 0.013); m.wrap(0.33, 0.5, 0.98, 1.6); }, 국수: (m) => { canister(m, 0.33, 1.6, 0.02, 0xf8efd8, 'dust', 'metal'); strands(m, 0.27, 1.42, 0xfaf0d8, 0.01); m.wrap(0.33, 0.44, 0.92, 1.6); },
   빵: (m) => loaf(m), 또띠아: (m) => tortilla(m),
   김: (m) => { for (let k = 0; k < 9; k++) m.kit('gloss').add(wavy(1.06, 0.8, k), mix(0x16241a, 0x24382a, 0.5 + 0.5 * Math.sin(k * 3)), place([0.012 * Math.sin(k * 2), 0.02 + k * 0.021, 0.012 * Math.cos(k * 3)], [0, 0.03 * Math.sin(k * 4), 0]), 0.1); m.block('solid', 0.36, 0.23, 0.86, [0, 0.112, 0], 0xf3e8cc, 0.02); m.face(0.33, 0.33, [0, 0.231, 0], [-Math.PI / 2, 0, 0]); m.face(0.34, 0.2, [0, 0.112, 0.432]); },
   우유: (m) => carton(m, 0.62, 1.12, 0xfbfdff, 0x2f8fd4), 생크림: (m) => carton(m, 0.5, 0.72, 0xfff6e6, 0xe0924c),
@@ -265,8 +255,6 @@ const BUILD: Record<string, (m: Make) => void> = {
 };
 /** 네모에 가깝게 부푼 덩어리 */
 const squared = { lump: (d: THREE.Vector3) => { const q = (Math.abs(d.x) ** 7 + Math.abs(d.y) ** 7 + Math.abs(d.z) ** 7) ** (-1 / 7); return q - 1; } };
-/** 병에 꽂힌 마른 면 */
-const strands = (m: Make, r: number, h: number, color: number, thick: number) => { const k = m.kit('gloss'); for (let i = 0; i < 90; i++) { const a = i * 2.4, d = r * Math.sqrt((i + 0.5) / 90), b = a + 0.25 * Math.sin(i * 3); k.rod([Math.cos(a) * d, 0.03, Math.sin(a) * d], [Math.cos(b) * d * 0.96, h * (0.95 + 0.05 * Math.sin(i * 5)), Math.sin(b) * d * 0.96], thick, thick, color, 0.1, 6); } };
 /** 아래는 둥글고 위는 납작하게 눌린 튜브 */
 const squeezed = (r: number, d: number, h: number) => { const g = new THREE.CylinderGeometry(1, 1, h, 40, 12, true).translate(0, h / 2, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = Math.max(0, p.getY(i) / h); p.setX(i, p.getX(i) * lerp(r, r * 1.14, t)); p.setZ(i, p.getZ(i) * lerp(d, 0.01, t ** 1.1)); } g.computeVertexNormals(); return g; };
 const wavy = (w: number, d: number, seed: number) => { const g = new THREE.BoxGeometry(w, 0.008, d, 16, 1, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + 0.007 * Math.sin(p.getX(i) * 9 + seed) * Math.cos(p.getZ(i) * 7 + seed * 2)); g.computeVertexNormals(); return g; };
@@ -296,7 +284,9 @@ const loaf = (m: Make) => m.food((c) => {
 const tortilla = (m: Make) => { m.food((c) => { for (let k = 0; k < 6; k++) c.within(place([0.015 * Math.sin(k * 2), 0.02 + k * 0.036, 0.015 * Math.cos(k * 3)], [0, k, 0]), () => { const y = (a: number, u: number) => 0.012 * Math.sin(a * 3 + k) * u * u; c.sheet({ nu: 26, nv: 54, wrapV: true, flip: true, kind: 'bread', mark: 0.5, gloss: 0.2, thin: 0.4, at: (u, v) => { const a = v * TAU, q = u * 1.12, r = Math.min(1, q) * 0.56 * (1 + 0.012 * Math.sin(a * 5 + k)); return V(Math.cos(a) * r, y(a, Math.min(1, q)) + (q > 1 ? 0.03 * (1 - (q - 1) * 14) : 0.03), Math.sin(a) * r); }, color: (u, v) => { const a = v * TAU, x = Math.cos(a) * u * 7, z = Math.sin(a) * u * 7; return mix(mix(0xf8e6b8, 0xeccf8c, noise(x + k * 3, z)), 0xa8692c, 0.75 * soft(noise(x * 1.5 + k * 5, z * 1.5), 0.7, 0.84)); } }); }); }); m.lathe('gloss', [[0, 0.004], [0.5, 0.004], [0.64, 0.03], [0.66, 0.05], [0.5, 0.022], [0, 0.022]], 0xdfe8e6); };
 
 /** 열린 그릇의 입술까지의 거리. 부을 때 가운데가 아니라 이 끝에서 쏟아진다 */
-const LIP: Record<string, number> = { 설탕: 0.22, 고춧가루: 0.29, 카레가루: 0.29, 강황: 0.26 };
+const LIP: Record<string, number> = { 설탕: 0.22, 고춧가루: 0.29, 카레가루: 0.29, 강황: 0.26, 밀가루: 0.3, 빵가루: 0.37, 참깨: 0.29, 쌀: 0.37 };
+/** 곡물 찬장은 깊고 넓어 큰 그릇에 담는다 */
+const GROWN: Record<string, number> = { 빵가루: 1.28, 쌀: 1.28 };
 const cache = new Map<string, { parts: [THREE.BufferGeometry, THREE.Material][]; beside: Make['beside']; size: THREE.Vector3 }>();
 /** 양념이나 부재료 하나. userData.tall은 높이, wide는 폭, lip은 입술까지의 거리다 */
 export function jar(name: string): THREE.Group {
@@ -305,7 +295,7 @@ export function jar(name: string): THREE.Group {
     const m = new Make(name), box = new THREE.Box3();
     BUILD[name](m);
     const parts = m.done();
-    for (const [g] of parts) { g.computeBoundingBox(); box.union(g.boundingBox!); }
+    for (const [g] of parts) { if (GROWN[name]) g.scale(GROWN[name], GROWN[name], GROWN[name]); g.computeBoundingBox(); box.union(g.boundingBox!); }
     if (m.beside) box.union(m.beside.g.boundingBox!.clone().translate(new THREE.Vector3(...m.beside.at)));
     cache.set(name, (made = { parts, beside: m.beside, size: box.getSize(new THREE.Vector3()) }));
   }
@@ -322,5 +312,5 @@ export function jar(name: string): THREE.Group {
   Object.assign(group.userData, { tall: made.size.y, wide: made.size.x, lip: LIP[name] ?? 0 });
   return group;
 }
-/** 병이나 통에 든 것은 기울여 붓고, 나머지는 냄비 위에서 조각이 된다 */
-export const pours = (name: string): boolean => (PANTRY[name].fall !== 'chunk' || /고추장|된장|고추냉이|마요네즈|파스타면|국수|김치/.test(name)) && name !== '달걀';
+/** 병이나 통에 든 것은 기울여 붓고, 나머지(면 다발도)는 냄비 위에서 조각이 된다 */
+export const pours = (name: string): boolean => (PANTRY[name].fall !== 'chunk' || /고추장|된장|고추냉이|마요네즈|김치/.test(name)) && name !== '달걀';

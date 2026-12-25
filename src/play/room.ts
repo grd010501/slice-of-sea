@@ -177,12 +177,12 @@ export function createRoom(scene: THREE.Scene) {
   const uppers: [PlaceId, string, number, [string, number][][]][] = [
     ['veg', '채소 찬장', -3.6, [[['대파', -0.85], ['버섯', 1.45]], [['채소', -1.35], ['무', 0.85]], [['양파', -1.2], ['감자', 1.05]]]],
     ['herb', '향채와 과일 찬장', 1.42, [[['허브', -1.72], ['코코넛밀크', -0.72], ['마늘', 0.42], ['고추', 1.72]], [['토마토', -1.45], ['레몬', 0.2], ['생강', 1.62]]]],
-    ['grain', '곡물과 면 찬장', 6.44, [[['빵', -1.3], ['또띠아', 0.38], ['김', 1.7]], [['밀가루', -1.85], ['쌀', -0.85], ['빵가루', 0.13], ['파스타면', 1.03], ['국수', 1.83]]]],
+    ['grain', '곡물과 면 찬장', 6.44, [[['빵', -1.3], ['또띠아', 0.38], ['김', 1.7]], [['밀가루', -1.88], ['쌀', -0.98], ['빵가루', -0.14], ['파스타면', 0.6], ['국수', 1.6]]]],
   ];
   for (const [id, label, x, rows] of uppers) {
     const slots: Record<string, THREE.Vector3> = {}, pitch = (TOP - LOW - 0.1) / rows.length, base = id === 'grain' ? 3.6 : LOW;
     rows.forEach((row, i) => row.forEach(([name, dx]) => { slots[name] = V(x + dx, base + 0.1 + pitch * (rows.length - 1 - i), WALL + 1.12); }));
-    const p = add(id, label, new THREE.Box3(V(x - 2.48, LOW, WALL), V(x + 2.48, TOP, WALL + DEEP + 0.35)), { at: V(x, (TOP + LOW) / 2 - 0.05, WALL + 1), dir: V(0, 0.07, 1), w: 5.3, h: 4.9 }, slots);
+    const p = add(id, label, new THREE.Box3(V(x - 2.48, LOW, WALL), V(x + 2.48, TOP, WALL + DEEP + 0.35)), { at: V(x, (TOP + LOW) / 2 - 0.05, WALL + 1), dir: V(0, id === 'grain' ? 0.2 : 0.07, 1), w: 5.3, h: 4.9 }, slots);
     const shell = new THREE.Group();
     scene.add(shell);
     build(shell, ({ slab }) => {

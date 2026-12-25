@@ -106,9 +106,12 @@ export function createAlbum(renderer: THREE.WebGLRenderer) {
     },
     /** 양념과 부재료 */
     item(c: C, name: string, x: number, y: number, size: number): void {
-      jars ??= shoot(renderer, names.length, (k) => ({ model: jar(names[k]), from: [-2.2, 2.6, 6] }));
+      jars ??= shoot(renderer, names.length, (k) => ({ model: jar(names[k]), from: names[k] === '국수' ? [2.4, 3.2, 5.5] : [-2.2, 2.6, 6] }));
       const i = names.indexOf(name);
+      c.save(); // 흰 재료가 크림색 쪽지에 묻히지 않게 그림자를 두른다
+      c.shadowColor = 'rgba(96, 62, 26, 0.55)'; c.shadowBlur = size * 0.16; c.shadowOffsetY = size * 0.03;
       c.drawImage(jars, (i % ACROSS) * CELL, Math.floor(i / ACROSS) * CELL, CELL, CELL, x, y, size, size);
+      c.restore();
     },
     /** 메뉴 사진. 아직 읽는 중이면 비워 두고, 다 읽으면 loaded를 부른다 */
     dish(c: C, i: number, x: number, y: number, size: number, alpha = 1): void {

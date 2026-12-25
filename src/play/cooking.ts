@@ -224,7 +224,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
       named = text;
       tag.draw((c) => { write(c, '', 0, 0, 18, '#fff'); const w = Math.min(212, c.measureText(text).width + 36); pad(c, 110 - w / 2, 4, w, 38, 19, dark ? 'rgba(34,43,74,0.96)' : 'rgba(70,60,52,0.94)'); c.beginPath(); c.moveTo(103, 41); c.lineTo(117, 41); c.lineTo(110, 48); c.fill(); fit(c, text, 110, 30, 18, 190, '#fff6e2', 'center'); });
     }
-    const box = 'item' in hot ? hot.item.box : hot.place.hit, p = top!.project(new THREE.Vector3((box.min.x + box.max.x) / 2, 'item' in hot ? box.max.y + (hot.item.manner === 'bowl' ? 0.55 : 0.3) : hot.place.id === 'tray' ? box.max.y : lerp(box.min.y, box.max.y, 0.6), box.max.z));
+    const box = 'item' in hot ? hot.item.box : hot.place.hit, p = top!.project(new THREE.Vector3((box.min.x + box.max.x) / 2, 'item' in hot ? box.max.y + (hot.item.manner === 'bowl' || hot.item.name === '국수' ? 0.55 : 0.3) : hot.place.id === 'tray' ? box.max.y : lerp(box.min.y, box.max.y, 0.6), box.max.z));
     tag.mesh.position.set(Math.round(clamp(p.x, 100, stage.w - 100)), Math.round(stage.h - Math.max(86, p.y - 22)), 0);
   };
 

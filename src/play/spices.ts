@@ -11,9 +11,9 @@ import type { Make } from './pantry';
  * 바탕 더미 위에 낱알을 하나씩 얹어, 가까이에서도 결정과 조각이 보이게 한다. 이름표가 없어 내용물만으로 알아볼 수 있어야 한다.
  */
 export type Grit = 'crystal' | 'salt' | 'sugar' | 'flake' | 'chip' | 'pepper' | 'corn' | 'powder' | 'ceramic' | 'jar' | 'root';
-const make = (extra: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, ...extra });
+export const make = (extra: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, ...extra });
 /** 빛이 속까지 스미는 흰 알갱이: 그늘이 회색으로 죽지 않는다 */
-const lit = (m: THREE.MeshPhysicalMaterial, k: number) => patch(m, `lit${k}`, (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * ${k.toFixed(2)};\n#include <opaque_fragment>`); });
+export const lit = (m: THREE.MeshPhysicalMaterial, k: number) => patch(m, `lit${k}`, (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * ${k.toFixed(2)};\n#include <opaque_fragment>`); });
 export const GRIT: Record<Grit, THREE.Material> = {
   crystal: lit(make({ roughness: 0.16, clearcoat: 0.5, clearcoatRoughness: 0.08 }), 0.3),
   salt: lit(relief(make({ roughness: 0.5 }), 'crystals'), 0.27),
@@ -41,7 +41,7 @@ const G = (1 + Math.sqrt(5)) / 2;
 const BALL = [[-1, G, 0], [1, G, 0], [-1, -G, 0], [1, -G, 0], [0, -1, G], [0, 1, G], [0, -1, -G], [0, 1, -G], [G, 0, -1], [G, 0, 1], [-G, 0, -1], [-G, 0, 1]].map(([x, y, z]) => new THREE.Vector3(x, y, z).normalize());
 const BALL_FACES = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
 /** 낱알을 한 덩이로 모은다. 면마다 법선이 따로라 모서리가 또렷하다 */
-class Heap {
+export class Heap {
   private p: number[] = [];
   private n: number[] = [];
   private c: number[] = [];
@@ -60,6 +60,13 @@ class Heap {
     const m = place([at.x, at.y, at.z], [rnd() * 6, rnd() * 6, 0]), v = BALL.map((d) => d.clone().multiplyScalar(size * (0.4 + rnd() * 0.2)).applyMatrix4(m));
     this.tint.set(color);
     for (const i of BALL_FACES) { const q = v[i]; this.a.subVectors(q, at).normalize(); this.p.push(q.x, q.y, q.z); this.n.push(this.a.x, this.a.y, this.a.z); this.c.push(this.tint.r, this.tint.g, this.tint.b); }
+  }
+  /** 법선이 이어진 세모들 */
+  smooth(v: { p: THREE.Vector3; n: THREE.Vector3 }[], color: Hue): void { this.tint.set(color); for (const { p, n } of v) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.c.push(this.tint.r, this.tint.g, this.tint.b); } }
+  /** 같은 틀로 찍은 낟알 하나. 색은 틀의 긴 쪽(x) 자리에 따라 정한다 */
+  stamp(g: THREE.BufferGeometry, m: THREE.Matrix4, color: (x: number) => Hue): void {
+    const p = g.attributes.position, n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) { this.tint.set(color(p.getX(i))); this.a.fromBufferAttribute(p, i).applyMatrix4(m); this.b.fromBufferAttribute(n, i).transformDirection(m); this.p.push(this.a.x, this.a.y, this.a.z); this.n.push(this.b.x, this.b.y, this.b.z); this.c.push(this.tint.r, this.tint.g, this.tint.b); }
   }
   done(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(), f = (k: number[]) => new THREE.Float32BufferAttribute(k, 3);
@@ -122,7 +129,7 @@ const corn = (m: Make, at: THREE.Vector3, r: number, seed: number, rnd: () => nu
   m.kit('corn').add(g, mix(0x15100d, 0x38281e, rnd() ** 1.4), place([at.x, at.y, at.z], [rnd() * 6, rnd() * 6, 0]));
 };
 /** 유약을 바른 작은 사발. 입술은 유약이 얇아 갈색이 비치고 굽은 흙색이다 */
-const bowl = (m: Make, r: number, h: number, glaze: Hue, at: P3 = [0, 0, 0]) => {
+export const bowl = (m: Make, r: number, h: number, glaze: Hue, at: P3 = [0, 0, 0]) => {
   const t = 0.02, shape = smooth([[0, 0.012], [r * 0.42, 0.012], [r * 0.46, 0], [r * 0.52, 0], [r * 0.53, 0.024], [r * 0.7, h * 0.24], [r * 0.9, h * 0.58], [r, h * 0.94], [r - t * 0.35, h], [r - t, h * 0.95], [r * 0.86 - t, h * 0.6], [r * 0.6, h * 0.27], [r * 0.3, h * 0.17], [0, h * 0.15]], 58);
   m.kit('ceramic').add(new THREE.LatheGeometry(shape, 72), (p) => {
     const d = Math.hypot(p.x, p.z), a = Math.atan2(p.z, p.x), lip = soft(p.y, h * (0.9 + 0.03 * Math.sin(a * 5)), h * 0.985), foot = 1 - soft(p.y, 0.016, 0.034 + 0.008 * Math.sin(a * 3 + 1));
@@ -130,15 +137,15 @@ const bowl = (m: Make, r: number, h: number, glaze: Hue, at: P3 = [0, 0, 0]) => 
   }, place(at));
 };
 /** 더미의 겉면. 산처럼 솟고 숟가락이 지나간 듯 고르지 않다 */
-type Hill = (x: number, z: number) => number;
-const hill = (R: number, base: number, high: number, seed: number, rough = 0.03, lean = 0): Hill => (x, z) => {
+export type Hill = (x: number, z: number) => number;
+export const hill = (R: number, base: number, high: number, seed: number, rough = 0.03, lean = 0): Hill => (x, z) => {
   const d = Math.min(1, Math.hypot(x - lean, z) / R), n = fbm(x * 9 + seed, z * 9 + seed * 2) - 0.5;
   return base + high * (1 - d ** 1.35) + rough * n * (1 - d ** 4);
 };
 /** 더미의 겉을 덮는 판. 아래는 그릇에 가려 만들지 않는다 */
-const cover = (m: Make, kind: Grit, R: number, at: Hill, color: (x: number, z: number) => Hue) => {
+export const cover = (m: Make, kind: Parameters<Make['raw']>[0], R: number, at: Hill, color: (x: number, z: number) => Hue, edge: (a: number) => number = () => 1) => {
   const nr = 26, na = 72, p: number[] = [], c: number[] = [], index: number[] = [], t = new THREE.Color();
-  for (let i = 0; i <= nr; i++) for (let j = 0; j < na; j++) { const r = (i / nr) * R, a = (j / na) * TAU, x = Math.cos(a) * r, z = Math.sin(a) * r; p.push(x, at(x, z), z); t.set(color(x, z)); c.push(t.r, t.g, t.b); }
+  for (let i = 0; i <= nr; i++) for (let j = 0; j < na; j++) { const a = (j / na) * TAU, r = (i / nr) * R * edge(a), x = Math.cos(a) * r, z = Math.sin(a) * r; p.push(x, at(x, z), z); t.set(color(x, z)); c.push(t.r, t.g, t.b); }
   for (let i = 0; i < nr; i++) for (let j = 0; j < na; j++) { const a = i * na + j, b = i * na + ((j + 1) % na); index.push(a, b, a + na, b, b + na, a + na); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
@@ -146,7 +153,7 @@ const cover = (m: Make, kind: Grit, R: number, at: Hill, color: (x: number, z: n
   m.raw(kind, g.toNonIndexed());
 };
 /** 더미 위에 고르게 흩은 자리 */
-const strew = (n: number, R: number, at: Hill, rnd: () => number, put: (p: THREE.Vector3, d: number) => void) => { for (let i = 0; i < n; i++) { const d = Math.sqrt(rnd()), a = rnd() * TAU, x = Math.cos(a) * d * R, z = Math.sin(a) * d * R; put(new THREE.Vector3(x, at(x, z), z), d); } };
+export const strew = (n: number, R: number, at: Hill, rnd: () => number, put: (p: THREE.Vector3, d: number) => void) => { for (let i = 0; i < n; i++) { const d = Math.sqrt(rnd()), a = rnd() * TAU, x = Math.cos(a) * d * R, z = Math.sin(a) * d * R; put(new THREE.Vector3(x, at(x, z), z), d); } };
 /** 유리에 닿은 옆면. 병 속을 채운 알갱이가 비친다 */
 const wall = (m: Make, kind: Grit, profile: number[][], color: Hue) => m.kit(kind).add(new THREE.LatheGeometry(smooth(profile, 26), 64), color);
 
@@ -169,7 +176,7 @@ const slice = (c: Clay, r: number) => c.sheet({ nu: 12, nv: 34, wrapV: true, fli
   at: (u, v) => { const a = v * TAU, w = r * (1 + 0.06 * Math.sin(a * 3 + 1) + 0.03 * Math.sin(a * 7)), k = [0, 0.3, 0.55, 0.74, 0.88, 0.97, 1, 1, 0.98, 0.7, 0.4, 0.2, 0][Math.round(u * 12)], y = u * 12 < 5.5 ? 0.034 : u * 12 < 7.5 ? lerp(0.029, 0.008, u * 12 - 6) : 0.002; return new THREE.Vector3(Math.cos(a) * w * k, y, Math.sin(a) * w * k); },
   color: (u, v) => (u * 12 > 5.6 ? mix(0x8a5420, 0x5c3614, noise(v * 20, 1)) : mix(mix(0xdc6202, 0xee8408, noise(Math.cos(v * TAU) * u * 9, Math.sin(v * TAU) * u * 9)), 0xae4402, 0.55 * bell(u - 0.27, 0.035))) });
 
-const STONE = 0xf1e7d4;
+export const STONE = 0xf1e7d4;
 export const SPICES: Record<string, (m: Make) => void> = {
   // 속이 비치는 소금통. 굵은 결정이 유리에 닿아 있다
   소금: (m) => {
