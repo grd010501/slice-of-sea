@@ -21,7 +21,7 @@ export function ring(plate: Plate, color: string): void {
   });
 }
 
-/** 하루치 에너지를 다 썼을 때: 알림창과 도는 고리가 뜨고, 어두워진 사이에 다음 날이 된다 */
+/** 하루치 에너지를 다 썼거나 밤이 깊었을 때: 알림창과 도는 고리가 뜨고, 어두워진 사이에 다음 날이 된다 */
 export function createRest() {
   const group = new THREE.Group(), notice = new Plate(W, H), wheel = new Plate(64, 64);
   const shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x0b1122, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
@@ -36,11 +36,11 @@ export function createRest() {
     group,
     get busy() { return t >= 0; },
     /** change: 화면이 다 어두워졌을 때 한 번 부른다 */
-    start(dark: boolean, change: () => void): void {
+    start(dark: boolean, why: string, change: () => void): void {
       const look = tone(dark);
       notice.draw((c) => {
         framed(c, 1, 1, W - 2, H - 2, 26, look, 9);
-        write(c, '에너지를 모두 사용하였습니다.', W / 2, 58, 20, look.ink, 'center');
+        write(c, why, W / 2, 58, 20, look.ink, 'center');
         write(c, '저장하고 잠에 듭니다.', W / 2, 88, 17, look.soft, 'center');
       });
       ring(wheel, look.accent);

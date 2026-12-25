@@ -4,8 +4,10 @@ import { seasoning } from './recipes';
 
 /** 하루에 쓸 수 있는 에너지. 다 쓰면 저장하고 잠든다 */
 export const ENERGY = 100;
+/** 가만히 있어도 1초마다 줄어드는 양. 섬에서는 1분에 6, 바닷속에서는 두 배인 12 */
+export const DRAIN = { isle: 0.1, sea: 0.2 } as const;
 /** 작살 한 번, 손으로 줍기, 요리 한 번 */
-export const EFFORT = { shot: 2, pick: 1, cook: 5 } as const;
+export const EFFORT = { shot: 1, pick: 0.5, cook: 3 } as const;
 /** 처음 가진 돈 */
 export const START = 500;
 

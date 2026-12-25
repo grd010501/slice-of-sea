@@ -90,7 +90,7 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
       }
 
       if (W > 640) { // 남은 에너지
-        const text = `${energy()}   요리 한 번에 ${EFFORT.cook}`;
+        const text = `${Math.ceil(energy())}   요리 한 번에 ${EFFORT.cook}`;
         write(c, text, W - 74, 42, 14.5, soft, 'right');
         bolt(c, W - 74 - c.measureText(text).width - 13, 37, 9, '#f2a51e');
       }

@@ -153,7 +153,7 @@ function createLoader() {
 export type Spot = 'dock' | 'house';
 interface Actions { nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void; cook: () => void; sell: () => void }
 export interface HudState {
-  night: number; day: number; hour: string; fps: string; diving: boolean; fresh: boolean; lives: number; energy: number; money: number; food: () => boolean;
+  night: number; date: string; hour: string; fps: string; diving: boolean; fresh: boolean; lives: number; energy: number; money: number; food: () => boolean;
   /** 물어보는 버튼이 뜰 자리 */
   spots: Record<Spot, THREE.Vector3>; view: THREE.PerspectiveCamera; aimed: boolean; far: boolean; wounded: Unit[]; attacker: Unit | null;
 }
@@ -166,8 +166,8 @@ export interface HudState {
 export function createHud(actions: Actions, codex: ReturnType<typeof createCodex>, kitchen: ReturnType<typeof createKitchen>, market: ReturnType<typeof createMarket>, panel: ReturnType<typeof createPanel>, guide: Guide) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
-  const skip = new Plate(132, 52), gear = new Plate(BUTTON, BUTTON), clock = new Plate(164, 60);
-  const hearts = new Plate(160, 52), eyes = createEyes();
+  const skip = new Plate(132, 52), gear = new Plate(BUTTON, BUTTON), clock = new Plate(208, 60);
+  const hearts = new Plate(108, 52), eyes = createEyes();
   const wheel = new Plate(76, 76), purse = new Plate(156, 52), sell = new Plate(120, 52), rest = createRest();
   const meter = new Plate(96, 24), hint = new Plate(620, 30);
   const sail = new Plate(172, 52), cook = new Plate(132, 52), out = new Plate(BUTTON, BUTTON), book = new Plate(120, 52), alert = new Plate(40, 40);
@@ -326,7 +326,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       c.stroke();
       c.beginPath(); c.arc(0, 0, 3.2, 0, 7); c.stroke();
     });
-    clock.draw((c) => { // 날짜 판: 며칠째인지와 지금 때
+    clock.draw((c) => { // 날짜 판: 몇 월 며칠인지와 지금 때
       plain(c, clock.w, clock.h, 20, t.paper);
       c.save();
       c.translate(34, clock.h / 2);
@@ -345,7 +345,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; c.beginPath(); c.moveTo(Math.cos(a) * 10, Math.sin(a) * 10); c.lineTo(Math.cos(a) * 13.5, Math.sin(a) * 13.5); c.stroke(); }
       }
       c.restore();
-      write(c, `${s.day}일째`, 58, clock.h / 2 + 7, 20, t.ink);
+      write(c, s.date, 58, clock.h / 2 + 7, 20, t.ink);
       write(c, s.hour, clock.w - 20, clock.h / 2 + 6, 15, t.soft, 'right');
     });
   };
@@ -450,7 +450,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     /** 섬으로 돌아갈지 묻는 알림창 */
     get leaving() { return leave.open; },
     askLeave(on: boolean): void { leave.toggle(on, lastDark); },
-    sleep(dark: boolean, change: () => void): void { panel.toggle(false); leave.toggle(false); asked = null; rest.start(dark, () => { power = 0; change(); }); },
+    sleep(dark: boolean, why: string, change: () => void): void { panel.toggle(false); leave.toggle(false); asked = null; rest.start(dark, why, () => { power = 0; change(); }); },
     faint(change: () => void): void { panel.toggle(false); leave.toggle(false); eyes.close(() => { power = 0; change(); }); },
     /** 화면을 누르면 조작 안내가 바로 사라진다 */
     dismiss(): void { if (hintAlpha > 0) hintTime = 0; },
@@ -502,7 +502,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     update(dt: number, s: HudState): void {
       const w = stage.w, h = stage.h;
       const project = (at: THREE.Vector3) => p.copy(at).project(s.view).set((p.x + 1) / 2 * w, (p.y + 1) / 2 * h, p.z);
-      const dark = s.night > 0.5, next = [dark, s.day, s.hour, s.diving, s.fresh].join();
+      const dark = s.night > 0.5, next = [dark, s.date, s.hour, s.diving, s.fresh].join();
       if (next !== key) paint(dark, s);
       key = next;
       clockTime += dt;
@@ -527,7 +527,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       if (panel.open) purse.mesh.visible = false;
       wheel.mesh.visible = !clean;
       // 에너지는 스르르 줄고, 쓸 때마다 살짝 튄다. 얼마 남지 않으면 두근거린다
-      if (s.energy < lastEnergy) tired = 1;
+      if (lastEnergy - s.energy > 0.4) tired = 1; // 저절로 줄어드는 것은 튀지 않는다
       lastEnergy = s.energy;
       energy = energy < 0 ? s.energy : Math.abs(s.energy - energy) < 0.15 ? s.energy : energy + (s.energy - energy) * (1 - Math.exp(-dt * 7));
       const nextEnergy = `${dark}${energy.toFixed(1)}`;

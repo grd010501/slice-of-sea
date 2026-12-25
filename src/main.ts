@@ -13,7 +13,7 @@ import { createSeabed } from './dive/seabed';
 import { createCodex } from './play/codex';
 import { createCursor } from './play/cursor';
 import { type Spot, createHud } from './play/hud';
-import { EFFORT } from './play/economy';
+import { DRAIN, EFFORT } from './play/economy';
 import { createGuide } from './play/guide';
 import { createKitchen } from './play/kitchen';
 import { createMarket } from './play/market';
@@ -66,7 +66,7 @@ const moveTo = (dive: boolean) => {
   if (dive) { reef.reset(); grab(); }
 };
 
-/** 하루에 다섯 번 공격당하면 눈이 감기고, 다음 날 아침 메인섬에서 깨어난다 */
+/** 하루에 세 번 공격당하면 눈이 감기고, 다음 날 아침 메인섬에서 깨어난다 */
 const lives = () => (game.hitDay === daylight.day ? Math.max(0, LIVES - game.hits) : LIVES);
 const hurt = () => {
   if (hud.busy) return;
@@ -83,7 +83,7 @@ const hurt = () => {
   });
 };
 
-/** 작살, 줍기, 요리에 에너지를 쓴다. 다 쓰면 하던 동작이 끝난 뒤 저장하고 잠든다 */
+/** 가만히 있어도, 작살과 줍기와 요리에도 에너지를 쓴다. 다 쓰거나 밤이 깊으면 하던 동작이 끝난 뒤 저장하고 잠든다 */
 const energy = () => energyOf(game, daylight.day);
 const spend = (n: number) => {
   if (game.spentDay !== daylight.day) [game.spentDay, game.spent] = [daylight.day, 0];
@@ -91,7 +91,7 @@ const spend = (n: number) => {
 };
 let drowsy = 0;
 const restWhenTired = (dt: number) => {
-  drowsy = energy() || hud.busy || daylight.skipping || kitchen.busy || (diving && sea!.life.reeling) ? 0 : drowsy + dt;
+  drowsy = (energy() && !daylight.late) || hud.busy || daylight.skipping || kitchen.busy || (diving && sea!.life.reeling) ? 0 : drowsy + dt;
   if (drowsy < 0.9) return;
   drowsy = 0;
   if (codex.open) codex.toggle(false);
@@ -99,7 +99,7 @@ const restWhenTired = (dt: number) => {
   if (market.open) market.toggle(false);
   save();
   sound.lull();
-  hud.sleep(daylight.night > 0.5, () => {
+  hud.sleep(daylight.night > 0.5, energy() ? '밤이 깊었습니다.' : '에너지를 모두 사용하였습니다.', () => {
     daylight.wake();
     if (diving) sea!.life.rest();
     shake = 0;
@@ -462,7 +462,7 @@ const measureSpeed = (now: number) => {
   [frames, since] = [0, now];
 };
 applySettings();
-if (lives() === 0 || energy() === 0) daylight.wake(); // 눈이 감기거나 잠들던 중에 껐다면 다음 날부터
+if (lives() === 0 || energy() === 0 || daylight.late) daylight.wake(); // 눈이 감기거나 잠들던 중에 껐다면 다음 날부터
 let today = daylight.day, swum = 0;
 
 const timer = new THREE.Timer();
@@ -478,14 +478,20 @@ renderer.setAnimationLoop((now) => {
   lookOn(dt);
   view().update(dt, steer());
   if (diving && push.lengthSq() > 0.1 && !hud.busy && (swum += dt) > 1.2) guide.did('swim');
-  daylight.update(dt);
+  const paused = !daylight.skipping && (hud.busy || hud.leaving || panel.open || codex.open); // 하루가 멈춰 있는 때
+  daylight.update(paused ? 0 : dt);
+  if (!paused && !daylight.skipping) {
+    const before = Math.ceil(energy());
+    spend(dt * (diving ? DRAIN.sea : DRAIN.isle));
+    if (kitchen.open && !kitchen.busy && Math.ceil(energy()) !== before) kitchen.refresh();
+  }
   if (today !== daylight.day) { today = daylight.day; save(); } // 날이 바뀔 때마다 저장한다
   restWhenTired(dt);
   scene.environmentIntensity = 0.34 - 0.26 * daylight.night;
   sound.update(water.wave, daylight.night, diving);
   const aimed = diving && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera);
   hud.update(dt, {
-    night: daylight.night, day: daylight.day, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, lives: lives(), energy: energy(), money: game.money, spots, view: view().camera,
+    night: daylight.night, date: daylight.date, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, lives: lives(), energy: energy(), money: game.money, spots, view: view().camera,
     aimed, far: diving && !aimed && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera, 20), food: hasFood,
     wounded: diving ? sea!.life.wounded : [], attacker: (diving && /warn|charge/.test(sea!.life.attacker?.phase ?? '') && sea!.life.attacker?.u) || null,
   });

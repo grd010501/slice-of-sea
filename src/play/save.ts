@@ -2,7 +2,7 @@ import { ENERGY, START } from './economy';
 
 const KEY = 'slice-of-sea';
 
-export const LIVES = 5;
+export const LIVES = 3;
 
 export interface Game {
   time: number; // 첫날 0시부터 흐른 게임 시간
@@ -24,9 +24,9 @@ export interface Game {
 export function loadGame(): Game {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    return { time: Number(d.time) || 8, owned: d.owned ?? {}, dishes: d.dishes ?? {}, seen: new Set<string>(d.seen ?? []), hits: Number(d.hits) || 0, hitDay: Number(d.hitDay) || 0, spent: Number(d.spent) || 0, spentDay: Number(d.spentDay) || 0, money: Number.isFinite(d.money) ? d.money : START, sold: d.sold ?? {}, soldDay: Number(d.soldDay) || 0, trader: !!d.trader, guide: Number.isInteger(d.guide) ? d.guide : d.time ? -1 : 0, fresh: !!d.fresh };
+    return { time: Number(d.time) || 7, owned: d.owned ?? {}, dishes: d.dishes ?? {}, seen: new Set<string>(d.seen ?? []), hits: Number(d.hits) || 0, hitDay: Number(d.hitDay) || 0, spent: Number(d.spent) || 0, spentDay: Number(d.spentDay) || 0, money: Number.isFinite(d.money) ? d.money : START, sold: d.sold ?? {}, soldDay: Number(d.soldDay) || 0, trader: !!d.trader, guide: Number.isInteger(d.guide) ? d.guide : d.time ? -1 : 0, fresh: !!d.fresh };
   } catch { // 저장소를 쓸 수 없는 환경이면 새로 시작한다
-    return { time: 8, owned: {}, dishes: {}, seen: new Set(), hits: 0, hitDay: 0, spent: 0, spentDay: 0, money: START, sold: {}, soldDay: 0, trader: false, guide: 0, fresh: false };
+    return { time: 7, owned: {}, dishes: {}, seen: new Set(), hits: 0, hitDay: 0, spent: 0, spentDay: 0, money: START, sold: {}, soldDay: 0, trader: false, guide: 0, fresh: false };
   }
 }
 

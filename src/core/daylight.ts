@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { lightUniforms } from '../props/materials';
 import { seaUniforms } from '../world/underwater';
 
-const HOUR = 30; // 게임 속 한 시간은 현실의 30초, 하루는 12분
+const HOUR = 24; // 게임 속 한 시간은 현실의 24초. 7시에 깨어 2시에 잠들 때까지 약 7분 반
 const DAWN = 5; // 새 하루가 시작되는 시각
 const WAKE = 7; // '다음 날'을 누르면 맞이하는 시각
+const BED = 2; // 이 시각까지 깨어 있으면 잠든다
+const FIRST = [3, 1]; // 첫날은 4월 1일 (달은 0부터)
 
 interface Sky { at: number; top: number; low: number; sun: number; power: number; sky: number; ground: number; fill: number; night: number; dusk: number }
 /** 시각마다의 하늘빛. 사이는 부드럽게 이어진다. */
@@ -23,7 +25,7 @@ const DAY: Sky[] = [
 ];
 
 /** 게임 시간. 아침 → 점심 → 노을 지는 저녁 → 밤이 저절로 이어진다. */
-export function createDaylight(scene: THREE.Scene, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight, sunDirection: THREE.Vector3, shade: (night: number) => void, start = 8) {
+export function createDaylight(scene: THREE.Scene, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight, sunDirection: THREE.Vector3, shade: (night: number) => void, start = WAKE) {
   const { lerp, smoothstep, degToRad } = THREE.MathUtils;
   let now = start; // 첫날 0시부터 흐른 시간
   let skipping = 0; // 넘어갈 시각. 0이면 평소대로 흐른다
@@ -83,6 +85,10 @@ export function createDaylight(scene: THREE.Scene, sun: THREE.DirectionalLight, 
     get now() { return now; },
     set now(v: number) { now = v; apply(); },
     get day() { return day(); },
+    /** 오늘 날짜. '4월 1일' */
+    get date() { const d = new Date(2001, FIRST[0], FIRST[1] + day() - 1); return `${d.getMonth() + 1}월 ${d.getDate()}일`; },
+    /** 잠들 시각이 지났는지 */
+    get late() { const h = now % 24; return h >= BED && h < DAWN; },
     get skipping() { return skipping > 0; },
     get label() {
       const h = now % 24;
