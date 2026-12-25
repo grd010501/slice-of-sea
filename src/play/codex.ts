@@ -4,12 +4,14 @@ import { SPECIES, type Species, TOTAL } from '../dive/species';
 import { coins, fishPrice } from './economy';
 import type { Album } from './photo';
 import { FONT, GROW, Plate } from './plate';
-import { cross, framed, pager, shell, tone } from './skin';
+import { MENUS } from './menus';
+import { isOpen } from './recipes';
+import { cross, framed, lock, pager, shell, tone } from './skin';
 
 const UNIT = (s: Species) => (s.id === 'wakame' || s.id === 'kelp' ? '묶음' : s.habit === 'bed' ? '개' : '마리');
 
-/** 도감: 얻은 해산물의 이름, 만들 수 있는 메뉴, 보유 개수 */
-export function createCodex(album: Album, owned: Record<string, number>, seen: Set<string>, dishes: Record<string, number>) {
+/** 도감: 얻은 해산물의 이름, 만들 수 있는 메뉴, 보유 개수. trader는 상인이 왔는지 */
+export function createCodex(album: Album, owned: Record<string, number>, seen: Set<string>, dishes: Record<string, number>, trader: () => boolean) {
   const plate = new Plate(100, 100);
   plate.mesh.visible = false;
   plate.mesh.renderOrder = 5;
@@ -70,7 +72,11 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       if (known) {
         y = tall ? y + 42 : dy + art + 26;
         text('만들 수 있는 메뉴', dx + 20, y, 14, soft);
-        s.menus.forEach((m, i) => text(dishes[m] ? `${m}  ${dishes[m]}접시` : m, dx + 20 + (wide ? 0 : (i % 2) * (side / 2 - 8)), y + 28 + (wide ? i * (tall ? 27 : 24) : Math.floor(i / 2) * 25), tall ? 17 : 15, dishes[m] ? accent : ink)); // 만들어 둔 요리는 접시 수와 함께
+        s.menus.forEach((m, i) => { // 만들어 둔 요리는 접시 수와 함께. 상인이 와야 만들 수 있는 것은 자물쇠와 함께
+          const x = dx + 20 + (wide ? 0 : (i % 2) * (side / 2 - 8)), v = y + 28 + (wide ? i * (tall ? 27 : 24) : Math.floor(i / 2) * 25), shut = !isOpen(MENUS.find((o) => o.name === m)!, trader());
+          if (shut) lock(c, x + 7, v - 5, 7, soft);
+          text(dishes[m] ? `${m}  ${dishes[m]}접시` : m, x + (shut ? 21 : 0), v, tall ? 17 : 15, dishes[m] ? accent : shut ? soft : ink);
+        });
       } else if (s.temper !== 'calm' && tall) text('건드리면 덤벼들 수 있어요', tx, y + 28, 14, soft, 'center');
     });
   };

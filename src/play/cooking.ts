@@ -118,15 +118,15 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
 
   return {
     get active() { return !!menu; },
-    begin(m: Menu, night: boolean): void {
+    begin(m: Menu, night: boolean, plain: boolean): void {
       top ??= createCooktop(renderer);
       menu = m;
       dark = night;
-      steps = stepsOf(m);
+      steps = stepsOf(m, plain);
       marks = [];
       served = perfect = false;
       talk = 0;
-      top.begin(m);
+      top.begin(m, plain);
       album.photo(m.name); // 완성할 때 바로 띄우도록 미리 읽는다
       enter(0);
     },

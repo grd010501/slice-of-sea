@@ -6,14 +6,14 @@ import { EFFORT, coins, dishPrice } from './economy';
 import { type Menu, MENUS, canCook } from './menus';
 import type { Album } from './photo';
 import { Plate } from './plate';
-import { seasoning } from './recipes';
-import { bolt, cross, framed, pager, tone, write } from './skin';
+import { isOpen, seasoning } from './recipes';
+import { bolt, cross, framed, lock, pager, tone, write } from './skin';
 import type { Sound } from './sound';
 
 const COOK = 1.9; // 바로 만들 때 걸리는 시간(초)
 const clamp = THREE.MathUtils.clamp;
 
-interface Store { owned: Record<string, number>; seen: Set<string>; dishes: Record<string, number> }
+interface Store { owned: Record<string, number>; seen: Set<string>; dishes: Record<string, number>; trader: boolean }
 
 /** 주방: 잡아 온 해산물로 도감의 메뉴를 만든다. energy는 남은 에너지, cooked는 요리 하나를 마쳤을 때 */
 export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store: Store, sound: Sound, energy: () => number, cooked: () => void) {
@@ -27,13 +27,15 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
   let zones: { x: number; y: number; w: number; h: number; act: () => void }[] = [];
 
   const known = (i: number) => store.seen.has(MENUS[i].main.id);
-  const ready = () => MENUS.map((_, i) => i).filter((i) => canCook(MENUS[i], store.owned));
+  const able = (m: Menu) => isOpen(m, store.trader) && canCook(m, store.owned);
+  const ready = () => MENUS.map((_, i) => i).filter((i) => able(MENUS[i]));
   /** 목록은 펼치거나 탭을 누를 때만 다시 정한다. 만들 때마다 자리가 바뀌면 누르기 어렵다 */
   const sort = (everything: boolean) => {
     const now = ready();
     all = everything;
     page = 0;
-    list = all ? [...now, ...MENUS.map((_, i) => i).filter((i) => known(i) && !now.includes(i)), ...MENUS.map((_, i) => i).filter((i) => !known(i) && !now.includes(i))] : now;
+    const met = MENUS.map((_, i) => i).filter((i) => known(i) && !now.includes(i)), free = (i: number) => isOpen(MENUS[i], store.trader);
+    list = all ? [...now, ...met.filter(free), ...met.filter((i) => !free(i)), ...MENUS.map((_, i) => i).filter((i) => !known(i) && !now.includes(i))] : now;
     if (list.length && !list.includes(chosen)) chosen = list[0];
   };
   /** 재료를 쓰고 접시 수를 바로 적는다 */
@@ -45,7 +47,7 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
   /** 한 번 만들어 본 요리는 과정을 건너뛸 수 있다 */
   const quick = () => {
     const m = MENUS[chosen];
-    if (cooking >= 0 || !canCook(m, store.owned)) return;
+    if (cooking >= 0 || !able(m)) return;
     put(m, m.makes);
     cooking = 0;
     sound.sizzle(COOK);
@@ -93,12 +95,13 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
         bolt(c, W - 74 - c.measureText(text).width - 13, 37, 9, '#f2a51e');
       }
       shown.forEach((i, k) => {
-        const m = MENUS[i], x = gx + (k % cols) * cw + 3, y = gy + Math.floor(k / cols) * ch + 3, w = cw - 6, h = ch - 6, size = Math.min(w - 8, h - 28), can = canCook(m, store.owned), n = store.dishes[m.name] ?? 0;
+        const m = MENUS[i], x = gx + (k % cols) * cw + 3, y = gy + Math.floor(k / cols) * ch + 3, w = cw - 6, h = ch - 6, size = Math.min(w - 8, h - 28), can = able(m), n = store.dishes[m.name] ?? 0;
         box(x, y, w, h, 14, card);
         if (i === chosen) { c.strokeStyle = accent; c.lineWidth = 2; c.stroke(); }
         if (known(i)) album.dish(c, i, x + (w - size) / 2, y + 3, size, can ? 1 : 0.4);
         else album.creature(c, SPECIES.indexOf(m.main), x + (w - size) / 2, y + 3, size, false);
         fit(known(i) ? m.name : '???', x + w / 2, y + h - 10, 13.5, w - 12, can ? ink : soft, 'center');
+        if (known(i) && !isOpen(m, store.trader)) lock(c, x + 16, y + 18, 8, soft);
         if (n) {
           const label = String(n), bw = 15 + label.length * 7;
           box(x + w - bw - 5, y + 5, bw, 20, 10, accent);
@@ -108,12 +111,12 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
       });
       if (!list.length) {
         write(c, '아직 만들 수 있는 요리가 없어요', gx + gw / 2, gy + gh / 2 - 6, 18, ink, 'center');
-        write(c, '바다에서 재료를 잡아 오세요', gx + gw / 2, gy + gh / 2 + 22, 15, soft, 'center');
+        write(c, store.trader ? '바다에서 재료를 잡아 오세요' : '상인이 오기 전에는 해산물만으로 만드는 요리만 할 수 있어요', gx + gw / 2, gy + gh / 2 + 22, 15, soft, 'center');
       }
       if (pages > 1) for (const { d, ...zone } of pager(c, gx + gw / 2, gy + gh + 28, page, pages, look)) zones.push({ ...zone, act: () => { page = clamp(page + d, 0, pages - 1); } });
 
       // 고른 요리: 그림, 재료, 만들기
-      const m = MENUS[chosen], seen = known(chosen), can = canCook(m, store.owned), made = store.dishes[m.name] ?? 0;
+      const m = MENUS[chosen], seen = known(chosen), free = isOpen(m, store.trader), can = able(m), made = store.dishes[m.name] ?? 0;
       const dx = wide ? W - side - 20 : 20, dy = wide ? gy + 3 : H - below - 2, dh = wide ? H - gy - 23 : below - 16, art = tall ? 164 : 84;
       box(dx, dy, side, dh, 18, card);
       const ax = tall ? dx + (side - art) / 2 : dx + 12, ay = dy + (tall ? 8 : 6);
@@ -123,11 +126,11 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
       const nx = tall ? dx + side / 2 : dx + art + 24, align = tall ? 'center' : 'left', room = tall ? side - 30 : side - art - 36;
       let y = tall ? dy + art + 32 : dy + 38;
       fit(seen ? m.name : '???', nx, y, 22, room, ink, align);
-      fit(seen ? `${made ? `만들어 둔 요리 ${made}접시` : m.makes > 1 ? `한 번에 ${m.makes}접시` : '처음 만드는 요리'}   한 접시 ${coins(dishPrice(m))}코인` : '재료를 먼저 찾아야 해요', nx, (y += 25), 14, room, made ? accent : soft, align);
+      fit(seen ? `${made ? `만들어 둔 요리 ${made}접시` : m.makes > 1 ? `한 번에 ${m.makes}접시` : '처음 만드는 요리'}   한 접시 ${coins(dishPrice(m, !store.trader && free))}코인` : '재료를 먼저 찾아야 해요', nx, (y += 25), 14, room, made ? accent : soft, align);
 
       const button = tall ? 52 : 42, bottom = dy + dh - button - 12, top = tall ? y + 14 : dy + art + 6, lines = m.needs.length;
       // 양념과 부재료
-      const spices = seen ? seasoning(m) : [], across = tall ? 3 : spices.length, cell = (side - 20) / Math.max(4, across), high = tall ? 74 : 50, deep = spices.length ? Math.ceil(spices.length / across) * high + (tall ? 24 : 0) : 0, sy = bottom - deep - 6;
+      const spices = seen && (store.trader || !free) ? seasoning(m) : [], across = tall ? 3 : spices.length, cell = (side - 20) / Math.max(4, across), high = tall ? 74 : 50, deep = spices.length ? Math.ceil(spices.length / across) * high + (tall ? 24 : 0) : 0, sy = bottom - deep - 6;
       if (tall && spices.length) write(c, '양념과 부재료', dx + 18, sy + 14, 14, soft);
       spices.forEach((name, k) => {
         const w = tall ? (side - 20) / 3 : cell, size = high - 20, x = dx + 10 + (k % across) * w + w / 2, yy = sy + (tall ? 22 : 0) + Math.floor(k / across) * high;
@@ -144,8 +147,8 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
       });
       const busy = cooking >= 0, live = can && !busy, twice = live && made > 0, half = twice ? (side - 36) / 2 : side - 28;
       box(dx + 14, bottom, half, button, button / 2, live ? accent : dark ? 'rgba(255,255,255,0.1)' : 'rgba(110,90,60,0.14)');
-      write(c, busy ? '만드는 중' : can ? '요리하기' : '재료가 모자라요', dx + 14 + half / 2, bottom + button / 2 + 6, tall ? 18 : 16, live ? look.onAccent : soft, 'center');
-      if (live) zones.push({ x: dx + 14, y: bottom, w: half, h: button, act: () => session.begin(m, dark) });
+      write(c, busy ? '만드는 중' : can ? '요리하기' : seen && !free ? '상인이 오면 만들 수 있어요' : '재료가 모자라요', dx + 14 + half / 2, bottom + button / 2 + 6, tall ? 18 : 16, live ? look.onAccent : soft, 'center');
+      if (live) zones.push({ x: dx + 14, y: bottom, w: half, h: button, act: () => session.begin(m, dark, !store.trader) });
       if (twice) {
         box(dx + 22 + half, bottom, half, button, button / 2, dark ? 'rgba(127,208,220,0.22)' : 'rgba(31,127,140,0.16)');
         write(c, '바로 만들기', dx + 22 + half * 1.5, bottom + button / 2 + 6, tall ? 17 : 15, accent, 'center');

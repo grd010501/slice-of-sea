@@ -61,6 +61,11 @@ const BOOK: Record<string, string> = {
 };
 export const seasoning = (m: Menu): string[] => (BOOK[m.name] ?? '소금 후추').split(' ');
 
+/** 양념과 부재료 없이 해산물만으로 만들 수 있는 요리. 상인이 오기 전에는 이것만 만든다 */
+const PLAIN = new Set('정어리 구이,송어 회,송어 스테이크,연어 스테이크,방어 회,방어 머리구이,붉은퉁돔 찜,돌돔 회,돌돔 맑은탕,능성어 찜,능성어 스테이크,삼치 구이,마히마히 스테이크,갈치 구이,복어 맑은탕,광어 회,꼬치고기 직화구이,참치 스테이크,황새치 스테이크,청새치 스테이크,대게 찜,갑각류 육수,문어 숙회,생굴 플래터,홍합탕,소라 숙회,소라 구이,성게 미역국,미역국,다시마 육수,불가사리 꼬치,만타 스테이크,상어 스테이크,귀상어 스테이크,범고래 스테이크,고래상어 찜,고래 수육'.split(','));
+/** trader: 상인이 와서 양념을 구할 수 있는지 */
+export const isOpen = (m: Menu, trader: boolean): boolean => trader || PLAIN.has(m.name);
+
 export type Vessel = 'board' | 'bowl' | 'pan' | 'pot' | 'grill' | 'steamer' | 'tray' | 'fryer';
 /**
  * 조리 과정 하나. wash 씻기, score 칼집, slice 토막 내기, even 두께 맞춰 썰기, season 양념, heat 불 조절, stir 젓기, shape 빚거나 쌓기.
@@ -108,8 +113,12 @@ function outline(m: Menu): Draft[] {
 
 /** 마지막에 뿌리거나 곁들이는 것 */
 const TOPPING = new Set(['레몬', '허브', '참깨', '김', '고추냉이', '대파']);
-/** 메뉴의 과정에 양념을 나누어 담는다. 튀김 기름은 튀김 솥에, 고명은 다 익은 뒤에 */
-export function stepsOf(m: Menu): Step[] {
+/** 메뉴의 과정에 양념을 나누어 담는다. 튀김 기름은 튀김 솥에, 고명은 다 익은 뒤에. plain이면 양념하는 과정이 없다 */
+export function stepsOf(m: Menu, plain = false): Step[] {
+  if (plain) {
+    const bare = outline(m).filter((s) => s.kind !== 'season').map((s): Step => ({ ...s, items: [] }));
+    return bare.length === 1 && bare[0].kind !== 'wash' ? [{ kind: 'wash', tab: '씻기', say: '눌러서 깨끗이 씻어요', on: 'board', items: [] }, ...bare] : bare;
+  }
   const steps: Step[] = outline(m).map((s) => ({ ...s, items: [] })), all = seasoning(m), first = steps.find((s) => s.kind === 'season')!, last = steps[steps.length - 1];
   const oil: string[] = steps.findIndex((s) => s.on === 'fryer') >= 0 ? all.filter((x) => x === '식용유') : [];
   const rest = all.filter((x) => !oil.includes(x)), late = last.kind === 'heat' ? rest.filter((x) => TOPPING.has(x)) : [];

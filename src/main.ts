@@ -13,10 +13,13 @@ import { createSeabed } from './dive/seabed';
 import { createCodex } from './play/codex';
 import { type Spot, createHud } from './play/hud';
 import { EFFORT } from './play/economy';
+import { createGuide } from './play/guide';
 import { createKitchen } from './play/kitchen';
 import { createMarket } from './play/market';
+import { MENUS, canCook } from './play/menus';
 import { createPanel, toggleFullscreen } from './play/panel';
 import { createAlbum } from './play/photo';
+import { isOpen } from './play/recipes';
 import { LIVES, energyOf, loadGame, saveGame } from './play/save';
 import { type Level, QUALITY, loadSettings, pixelRatio, saveSettings } from './play/settings';
 import { Sound } from './play/sound';
@@ -59,7 +62,7 @@ const moveTo = (dive: boolean) => {
   diving = dive;
   island.controls.enabled = !dive;
   reef.controls.enabled = dive;
-  if (dive) reef.reset();
+  if (dive) { reef.reset(); grab(); }
 };
 
 /** 하루에 다섯 번 공격당하면 눈이 감기고, 다음 날 아침 메인섬에서 깨어난다 */
@@ -120,6 +123,7 @@ const newSea = async ({ seabed, life }: NonNullable<typeof sea>) => {
   reef.reset();
   await seabed.renew(Math.floor(Math.random() * 1e9), reef.camera.position);
   await life.renew(reef.camera.position);
+  if (guide.active) life.greet(reef.camera.position, reef.controls.target); // 처음에는 정어리 떼와 조개가 가까이 있다
 };
 
 /** 화면을 멈추지 않고 바닷속을 조금씩 만든다 */
@@ -132,6 +136,7 @@ const openSea = async () => {
       game.owned[s.id] = (game.owned[s.id] ?? 0) + 1;
       if (!game.seen.has(s.id)) { game.seen.add(s.id); game.fresh = true; codex.select(s.id); }
       if (s.habit === 'bed') spend(EFFORT.pick);
+      if (hasFood()) guide.did('food'); else guide.met(s.name, MENUS.some((m) => isOpen(m, game.trader) && m.needs.some((o) => o.s === s)));
       hud.pop();
       sound.chime(streak++);
       save();
@@ -177,12 +182,16 @@ const openSea = async () => {
   sea = { seabed, life };
 };
 
+/** 지금 만들 수 있는 요리의 재료가 있는지 */
+const hasFood = () => MENUS.some((m) => isOpen(m, game.trader) && canCook(m, game.owned));
+
 const save = () => { game.time = daylight.now; saveGame(game); };
 window.addEventListener('pagehide', save);
 const album = createAlbum(renderer);
-const codex = createCodex(album, game.owned, game.seen, game.dishes);
-const kitchen = createKitchen(renderer, album, game, sound, energy, () => { spend(EFFORT.cook); save(); });
-const market = createMarket(album, game, () => daylight.day, () => { sound.coins(); save(); });
+const codex = createCodex(album, game.owned, game.seen, game.dishes, () => game.trader);
+const kitchen = createKitchen(renderer, album, game, sound, energy, () => { spend(EFFORT.cook); guide.did('cook'); save(); });
+const market = createMarket(album, game, () => daylight.day, () => { sound.coins(); guide.did('sell'); save(); });
+const guide = createGuide(game, () => { sound.step(true); save(); });
 album.loaded = () => { kitchen.refresh(); market.refresh(); };
 const reading = () => codex.open || kitchen.open || market.open;
 const openCodex = () => { if (kitchen.open) kitchen.toggle(false); if (kitchen.open) return; if (market.open) market.toggle(false); panel.toggle(false); game.fresh = false; codex.toggle(daylight.night > 0.5); };
@@ -210,7 +219,7 @@ const applySettings = () => {
   sea?.seabed.setRange(q.range);
   frame = 0; // 새 그림자를 곧바로 그린다
 };
-const panel = createPanel(settings, applySettings);
+const panel = createPanel(settings, applySettings, () => guide.restart());
 const mute = () => { settings.muted = !settings.muted; applySettings(); panel.refresh(); };
 const hud = createHud({
   nextDay: () => daylight.nextDay(),
@@ -220,7 +229,7 @@ const hud = createHud({
   codex: openCodex,
   cook: openKitchen,
   sell: openMarket,
-}, codex, kitchen, market, panel);
+}, codex, kitchen, market, panel, guide);
 const block = createBlock(), coral = createReef(), house = createHouse(), foliage = createFoliage();
 scene.add(
   lights.group, backdrop.group, block, createTerrain(), createRocks(), coral,
@@ -251,7 +260,7 @@ const push = new THREE.Vector2();
 /** WASD와 방향키 */
 const steer = () => {
   const on = (...keys: string[]) => (keys.some((k) => held.has(k)) ? 1 : 0);
-  return reading() || hud.asleep ? push.set(0, 0) : push.set(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown')).add(hud.steer);
+  return reading() || hud.asleep || hud.leaving ? push.set(0, 0) : push.set(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown')).add(hud.steer);
 };
 window.addEventListener('wheel', (e) => {
   if (panel.contains(e.clientX, e.clientY)) e.stopPropagation();
@@ -259,8 +268,24 @@ window.addEventListener('wheel', (e) => {
   e.stopPropagation(); // 도감을 보는 동안에는 확대 대신 책장을 넘긴다
   if (Math.abs(e.deltaY) > 20) (codex.open ? codex : market.open ? market : kitchen).turn(Math.sign(e.deltaY));
 }, true);
+/** Esc: 펼친 것을 닫는다. 바닷속에서는 섬으로 돌아갈지 묻고, 섬에서는 설정을 연다 */
+const escape = () => {
+  if (codex.open) openCodex();
+  else if (kitchen.open) openKitchen();
+  else if (market.open) openMarket();
+  else if (hud.hidden) hud.hidden = false;
+  else if (hud.busy) return;
+  else if (panel.open) panel.toggle(false);
+  else if (diving) hud.askLeave(!hud.leaving);
+  else { hud.ask(null); panel.toggle(true); }
+};
+let unlocked = 0; // 브라우저가 Esc로 마우스를 풀어 준 때
 window.addEventListener('keydown', (e) => {
   sound.wake();
+  if (hud.leaving && e.code !== 'Escape') {
+    if (!e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter')) { hud.askLeave(false); travel(false); }
+    return;
+  }
   if (panel.open && /^(Arrow|Enter|Space)/.test(e.code) && panel.key(e.code)) return; // 설정판이 열려 있으면 방향키는 설정을 고른다
   if (kitchen.cooking && e.code !== 'Escape') { // 요리하는 동안에는 스페이스와 엔터만 듣는다
     if (!e.repeat) kitchen.key(e.code, true);
@@ -270,13 +295,9 @@ window.addEventListener('keydown', (e) => {
   held.add(e.code);
   if (e.repeat) return;
   if (e.code === 'KeyR') view().reset();
-  if (e.code === 'Escape') {
-    if (codex.open) openCodex();
-    else if (kitchen.open) openKitchen();
-    else if (market.open) openMarket();
-    else if (hud.hidden) hud.hidden = false;
-    else if (!hud.busy) { hud.ask(null); panel.toggle(); }
-  }
+  if (e.code === 'Escape' && performance.now() - unlocked > 250) escape();
+  if ((e.code === 'Space' || e.code === 'Enter') && !reading() && guide.key()) return;
+  if (e.code === 'KeyO' && !hud.busy && !reading()) panel.toggle();
   if (e.code === 'KeyB' && !hud.busy) openCodex();
   if (e.code === 'KeyC') openKitchen();
   if (e.code === 'KeyP') openMarket();
@@ -284,7 +305,6 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') mute();
   if (e.code === 'KeyF') toggleFullscreen();
   if (e.code === 'KeyH') hud.hidden = !hud.hidden;
-  if (e.code === 'Backspace') travel(false);
 });
 
 const canvas = renderer.domElement;
@@ -315,6 +335,21 @@ const pointed = (e: PointerEvent): Spot | null => {
   const on = ({ inverse, box }: typeof home) => ray.copy(raycaster.ray).applyMatrix4(inverse).intersectsBox(box);
   return harbor.some(on) ? 'dock' : on(home) ? 'house' : null;
 };
+/** PC의 바닷속: 커서를 감추고 마우스를 화면에 가둔다. 가둘 수 없는 곳에서는 감추기만 한다 */
+const roaming = () => diving && !reading() && !panel.open && !hud.leaving;
+const locked = () => document.pointerLockElement === canvas;
+let barred = false; // 이 페이지에서는 마우스를 가둘 수 없다
+const grab = () => {
+  if (stage.touch || barred || locked() || !roaming() || !canvas.requestPointerLock) return;
+  void Promise.resolve(canvas.requestPointerLock() as unknown).catch((error: Error) => { barred = error.name === 'SecurityError'; });
+};
+document.addEventListener('pointerlockchange', () => {
+  if (locked() || !roaming() || hud.busy || !document.hasFocus()) return;
+  unlocked = performance.now(); // 게임이 풀지 않았으니 Esc를 누른 것이다
+  escape();
+});
+/** 커서가 보이지 않을 때의 마우스는 버튼을 누르지 않고 작살만 쏜다 */
+const blind = (e: PointerEvent) => e.pointerType === 'mouse' && roaming() && !hud.busy;
 const LOOK = 1.5; // 화면 높이만큼 움직였을 때 도는 각도(라디안)
 let touches = 0; // 두 손가락 조작 뒤 떼는 손가락이 클릭이 되지 않게 한다
 let multi = false;
@@ -344,8 +379,10 @@ for (const name of ['pointerup', 'pointercancel'] as const) window.addEventListe
 
 // 화면 안 버튼은 카메라보다 먼저 입력을 받는다.
 window.addEventListener('pointerdown', (e) => {
-  if (hud.over(e.clientX, e.clientY)) e.stopPropagation();
-  if (e.button === 0) hud.hold(e.clientX, e.clientY);
+  const aiming = blind(e);
+  if (locked() || (!aiming && hud.over(e.clientX, e.clientY))) e.stopPropagation();
+  if (e.button === 0 && !aiming) hud.hold(e.clientX, e.clientY);
+  if (aiming) grab();
   hud.dismiss();
   touches++;
   multi = touches > 1;
@@ -361,7 +398,7 @@ canvas.addEventListener('pointerup', (e) => {
   // 바닷속에서는 마우스로 둘러보면서 쏘므로, 짧게 눌렀다면 조금 움직였어도 클릭으로 본다
   const quick = diving && e.pointerType === 'mouse' && e.timeStamp - downAt < 250;
   if (multi || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > (e.pointerType === 'touch' ? 10 : quick ? 60 : 5)) return;
-  if (hud.press(e.clientX, e.clientY)) return;
+  if (!blind(e) && hud.press(e.clientX, e.clientY)) return;
   if (diving) {
     if (!energy()) return; // 곧 잠든다
     raycaster.setFromCamera(pointer.set(0, 0), reef.camera); // 어디를 누르든 화면 한가운데로 쏜다
@@ -379,9 +416,15 @@ canvas.addEventListener('pointerup', (e) => {
 });
 // PC의 바닷속: 마우스를 움직이기만 해도 둘러본다. 버튼이나 설정판 위에서는 멈춘다
 const mouse = { x: 0, y: 0, inside: false };
-const looking = () => diving && mouse.inside && !panel.open && !hud.over(mouse.x, mouse.y);
+const looking = () => mouse.inside && roaming() && !hud.busy;
 window.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse') return;
+  if (locked()) { // 가둔 동안에는 움직인 양만 온다. 가끔 튀는 값은 자른다
+    const far = (v: number) => THREE.MathUtils.clamp(v, -160, 160) * LOOK / stage.h;
+    if (roaming() && !hud.busy) reef.look(far(e.movementX), far(e.movementY));
+    return;
+  }
+  if (!e.movementX && !e.movementY) return; // 브라우저가 커서 모양을 바꿀 때 보내는, 움직이지 않은 신호
   const dx = mouse.inside ? e.clientX - mouse.x : 0, dy = mouse.inside ? e.clientY - mouse.y : 0;
   Object.assign(mouse, { x: e.clientX, y: e.clientY, inside: true });
   if (!e.buttons && looking()) reef.look(dx * LOOK / stage.h, dy * LOOK / stage.h);
@@ -390,21 +433,23 @@ document.documentElement.addEventListener('pointerleave', () => { mouse.inside =
 window.addEventListener('blur', () => { mouse.inside = false; });
 /** 커서가 화면 끝에 닿아 있으면 그쪽으로 계속 돈다 */
 const lookOn = (dt: number) => {
-  if (touches || !looking()) return;
+  if (touches || locked() || !looking()) return;
   const zone = Math.min(stage.w, stage.h) * 0.08;
   const pull = (at: number, size: number) => { const k = Math.max(0, 1 - at / zone) - Math.max(0, 1 - (size - 1 - at) / zone); return -Math.sign(k) * Math.min(1, Math.abs(k)) ** 1.5; };
   reef.look(pull(mouse.x, stage.w) * 1.6 * dt, pull(mouse.y, stage.h) * 1.1 * dt);
 };
+let over = false, cursor = '';
+/** 바닷속을 다니는 동안에는 커서를 감춘다. 알림창이나 도감을 펼치면 다시 보인다 */
+const showCursor = () => {
+  const now = roaming() ? 'none' : over ? 'pointer' : diving ? 'default' : 'grab';
+  if (now !== cursor) canvas.style.cursor = cursor = now;
+  if (locked() && !roaming()) document.exitPointerLock();
+};
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch' || e.buttons) return;
-  let active = hud.over(e.clientX, e.clientY);
+  if (blind(e)) return hud.hover(-1, -1);
   hud.hover(e.clientX, e.clientY);
-  if (diving) {
-    canvas.style.cursor = active ? 'pointer' : 'default';
-    return;
-  }
-  active ||= !!pointed(e);
-  canvas.style.cursor = active ? 'pointer' : 'grab';
+  over = hud.over(e.clientX, e.clientY) || (!diving && !!pointed(e));
 });
 
 let frame = 0, frames = 0, since = 0, fps = '';
@@ -416,7 +461,7 @@ const measureSpeed = (now: number) => {
 };
 applySettings();
 if (lives() === 0 || energy() === 0) daylight.wake(); // 눈이 감기거나 잠들던 중에 껐다면 다음 날부터
-let today = daylight.day;
+let today = daylight.day, swum = 0;
 
 const timer = new THREE.Timer();
 renderer.shadowMap.autoUpdate = false; // 장면을 두 번 그려도 그림자는 프레임당 한 번만
@@ -427,16 +472,19 @@ renderer.setAnimationLoop((now) => {
   measureSpeed(now);
   const dt = THREE.MathUtils.clamp(timer.getDelta(), 0, 0.1);
   const time = timer.getElapsed();
+  showCursor();
   lookOn(dt);
   view().update(dt, steer());
+  if (diving && push.lengthSq() > 0.1 && !hud.busy && (swum += dt) > 1.2) guide.did('swim');
   daylight.update(dt);
   if (today !== daylight.day) { today = daylight.day; save(); } // 날이 바뀔 때마다 저장한다
   restWhenTired(dt);
   scene.environmentIntensity = 0.34 - 0.26 * daylight.night;
   sound.update(water.wave, daylight.night, diving);
+  const aimed = diving && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera);
   hud.update(dt, {
     night: daylight.night, day: daylight.day, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, lives: lives(), energy: energy(), money: game.money, spots, view: view().camera,
-    aimed: diving && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera),
+    aimed, far: diving && !aimed && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera, 20), food: hasFood,
     wounded: diving ? sea!.life.wounded : [], attacker: (diving && /warn|charge/.test(sea!.life.attacker?.phase ?? '') && sea!.life.attacker?.u) || null,
   });
   renderer.shadowMap.needsUpdate = frame++ % QUALITY[settings.quality].every === 0;
@@ -444,7 +492,7 @@ renderer.setAnimationLoop((now) => {
     if (warmUp?.()) warmUp = null;
   } else if (diving && sea) {
     seaUniforms.uTime.value += dt;
-    if (!reading() && !hud.resting) sea.life.update(time, hud.asleep ? dt * 0.35 : dt, reef.camera, reef.controls.target); // 도감을 보는 동안 바다는 멈춘다
+    if (!reading() && !hud.resting && !hud.leaving) sea.life.update(time, hud.asleep ? dt * 0.35 : dt, reef.camera, reef.controls.target); // 도감을 보는 동안 바다는 멈춘다
     sea.seabed.update(time, daylight.night, daylight.dusk, reef.camera, reef.controls.target);
     shake = Math.max(0, shake - dt * 1.6);
     const jolt = 0.22 * shake * shake;

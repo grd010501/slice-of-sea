@@ -12,6 +12,8 @@ import { SPECIES, type Species, shapesOf } from './species';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const REGROW = 45; // 잡힌 생물이 다른 곳에 다시 나타나기까지(초)
+/** 작살이 닿는 거리. 손으로 줍는 것도 이 안에서만 된다 */
+export const REACH = 9;
 const SIGHT = 30; // 이보다 먼 생물은 물빛에 가려 그리지 않는다
 
 interface Shoal { s: Species; mates: Unit[]; home: THREE.Vector3; center: THREE.Vector3; drift: THREE.Vector3; seed: number; roam: number; lift: number }
@@ -175,7 +177,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
   const dummy = new THREE.Object3D(), color = new THREE.Color(), NONE = new THREE.Color(0);
   dummy.rotation.order = 'YXZ';
   const rayHit = (ray: THREE.Ray) => {
-    for (let d = 1; d < 24; d += 0.25) { ray.at(d, a); if (a.y < seabedHeight(a.x, a.z)) break; }
+    for (let d = 1; d <= REACH; d += 0.25) { ray.at(d, a); if (a.y < seabedHeight(a.x, a.z)) break; }
     return a.clone();
   };
   /** 눈과 생물 사이를 바위가 가리는지 */
@@ -292,6 +294,12 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     get reeling() { return harpoon.busy; },
     /** 다음에 들어올 때는 조용히 시작한다 */
     rest(): void { attack = null; calm = 25; stun = 0; },
+    /** 튜토리얼: 바라보는 쪽 가까이에 정어리 떼와 바닥의 소라를 놓는다 */
+    greet(eye: THREE.Vector3, target: THREE.Vector3): void {
+      const ahead = Math.atan2(target.x - eye.x, target.z - eye.z), dir = [Math.sin(ahead), Math.cos(ahead)];
+      a.set(eye.x + dir[0] * 13, 0, eye.z + dir[1] * 13);
+      for (const [id, n, reach] of [['sardine', 1, 2], ['conch', 2, 5]] as const) for (const g of shoals.filter((o) => o.s.id === id).slice(0, n)) settle(g, 0, b.copy(a), 0, reach);
+    },
     /** 새 바다에 생물을 새로 흩어 놓는다 */
     async renew(eye: THREE.Vector3): Promise<void> {
       this.rest();
@@ -299,16 +307,18 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
       before.copy(eye);
       for (const g of shoals) { await breathe(); settle(g, 0, eye, g.s.size > 1.2 ? 14 : 3, AROUND); }
     },
-    /** 화면 좌표 근처에서 잡을 수 있는 생물 */
-    pick(x: number, y: number, camera: THREE.PerspectiveCamera): Unit | null {
+    /** 화면 좌표 근처에서 잡을 수 있는 생물. reach를 늘리면 작살이 닿지 않는 먼 생물도 찾는다 */
+    pick(x: number, y: number, camera: THREE.PerspectiveCamera, reach = REACH): Unit | null {
       let best: Unit | null = null, near = 1;
       const scale = (camera.projectionMatrix.elements[5] * stage.h) / 2;
       for (const u of shown) {
         if (u.state !== 'live' || u.grow < 0.6) continue;
         a.copy(u.pos).project(camera);
         if (a.z > 1) continue;
-        const reach = Math.max(17, (0.46 * u.size * scale) / camera.position.distanceTo(u.pos));
-        const d = Math.hypot(((a.x + 1) / 2) * stage.w - x, ((1 - a.y) / 2) * stage.h - y) / reach;
+        const far = camera.position.distanceTo(u.pos);
+        if (far - u.size * 0.4 > reach) continue; // 큰 생물은 몸 가까운 쪽까지의 거리로 잰다
+        const wide = Math.max(17, (0.46 * u.size * scale) / far);
+        const d = Math.hypot(((a.x + 1) / 2) * stage.w - x, ((1 - a.y) / 2) * stage.h - y) / wide;
         if (d < near && !hiding(camera.position, u)) [best, near] = [u, d];
       }
       return best;

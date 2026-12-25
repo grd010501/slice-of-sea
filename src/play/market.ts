@@ -5,6 +5,7 @@ import { coins, dishPrice, fishPrice, quote } from './economy';
 import { MENUS } from './menus';
 import type { Album } from './photo';
 import { Plate } from './plate';
+import { isOpen } from './recipes';
 import type { Game } from './save';
 import { coin, cross, framed, pager, tone, write } from './skin';
 
@@ -24,7 +25,7 @@ export function createMarket(album: Album, game: Game, today: () => number, sold
   const already = (g: Goods) => (game.soldDay === today() ? game.sold[g.name] ?? 0 : 0);
   const worth = (g: Goods, n: number) => quote(g.price, already(g), n);
   const goods = (kind: Kind): Goods[] => (kind === 'dish'
-    ? MENUS.map((m, i) => ({ kind, i, name: m.name, price: dishPrice(m) }))
+    ? MENUS.map((m, i) => ({ kind, i, name: m.name, price: dishPrice(m, !game.trader && isOpen(m, false)) }))
     : SPECIES.map((s, i) => ({ kind, i, name: s.name, price: fishPrice(s) }))).filter((g) => stock(g) > 0);
   const total = (kind: Kind) => goods(kind).reduce((n, g) => n + stock(g), 0);
   /** 목록은 펼치거나 탭을 누를 때만 다시 정한다. 팔 때마다 자리가 바뀌면 누르기 어렵다 */

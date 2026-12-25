@@ -26,10 +26,10 @@ export const GOODS: Record<string, number> = {
 
 export const fishPrice = (s: Species): number => CATCH[s.id];
 export const goodsCost = (m: Menu): number => seasoning(m).reduce((sum, name) => sum + GOODS[name], 0);
-/** 요리 한 접시의 값. 재료를 그냥 파는 것보다 늘 이득이고, 어려운 재료일수록 솜씨 값이 붙는다 */
-export const dishPrice = (m: Menu): number => {
+/** 요리 한 접시의 값. 재료를 그냥 파는 것보다 늘 이득이고, 어려운 재료일수록 솜씨 값이 붙는다. plain은 양념 없이 만든 값 */
+export const dishPrice = (m: Menu, plain = false): number => {
   const fish = m.needs.reduce((sum, { s, n }) => sum + fishPrice(s) * n, 0), top = Math.max(...m.needs.map(({ s }) => s.level));
-  return 5 * Math.round(((1.5 * (fish + goodsCost(m))) / m.makes + 18) * (1 + 0.08 * (top - 1)) / 5);
+  return 5 * Math.round(((1.5 * (fish + (plain ? 0 : goodsCost(m)))) / m.makes + 18) * (1 + 0.08 * (top - 1)) / 5);
 };
 
 /** 같은 것을 하루에 많이 팔수록 값이 조금씩 내린다. 다음 날이면 돌아온다 */

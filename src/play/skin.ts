@@ -96,6 +96,15 @@ export function bolt(c: C, x: number, y: number, r: number, color: string): void
   c.stroke();
 }
 
+/** 자물쇠. 아직 만들 수 없는 요리 */
+export function lock(c: C, x: number, y: number, r: number, color: string): void {
+  c.strokeStyle = c.fillStyle = color;
+  c.lineWidth = r * 0.3;
+  c.beginPath(); c.arc(x, y - r * 0.25, r * 0.48, Math.PI, 0); c.stroke();
+  round(c, x - r * 0.8, y - r * 0.2, r * 1.6, r * 1.2, r * 0.3);
+  c.fill();
+}
+
 /** 닫기 표시 */
 export function cross(c: C, x: number, y: number, color: string): void {
   c.strokeStyle = color;

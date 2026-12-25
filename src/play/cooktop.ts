@@ -256,10 +256,10 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
   return {
     scene, camera,
     /** 새 요리를 시작한다 */
-    begin(m: Menu): void {
+    begin(m: Menu, plain = false): void {
       wipe();
       menu = m;
-      names = seasoning(m);
+      names = plain ? [] : seasoning(m);
       coat = oil = oily = creamy = heat = cooked = cookAt = brown = turn = spin = flip = shake = cuts = soak = 0;
       chop = 9;
       scoring = false;
