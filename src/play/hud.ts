@@ -629,7 +629,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     },
     render(renderer: THREE.WebGLRenderer): void {
       renderer.autoClear = false;
-      renderer.render(scene, camera);
+      if (!kitchen.cooking) renderer.render(scene, camera);
       kitchen.render(renderer, camera);
       eyes.render(renderer);
       renderer.autoClear = true;

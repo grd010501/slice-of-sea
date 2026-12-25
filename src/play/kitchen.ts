@@ -57,7 +57,8 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
   let swallow = false; // 과정에서 누른 손가락을 떼는 것이 목록을 누르지 않게 한다
 
   const draw = () => {
-    if (session.active) return plate.draw((c) => session.paint(c, plate.w, plate.h, { x: plate.mesh.position.x, y: stage.h - plate.mesh.position.y }));
+    plate.mesh.visible = open && !session.active; // 요리하는 동안에는 3D 주방이 화면을 채운다
+    if (session.active) return session.refresh();
     const W = plate.w, H = plate.h, wide = W > 640, tall = wide && H > 520;
     const look = tone(dark), { ink, soft, card, accent } = look;
     const side = wide ? (tall ? 316 : 290) : W - 40, below = wide ? 0 : 250;
@@ -148,7 +149,7 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
       const busy = cooking >= 0, live = can && !busy, twice = live && made > 0, half = twice ? (side - 36) / 2 : side - 28;
       box(dx + 14, bottom, half, button, button / 2, live ? accent : dark ? 'rgba(255,255,255,0.1)' : 'rgba(110,90,60,0.14)');
       write(c, busy ? '만드는 중' : can ? '요리하기' : seen && !free ? '상인이 오면 만들 수 있어요' : '재료가 모자라요', dx + 14 + half / 2, bottom + button / 2 + 6, tall ? 18 : 16, live ? look.onAccent : soft, 'center');
-      if (live) zones.push({ x: dx + 14, y: bottom, w: half, h: button, act: () => session.begin(m, dark, !store.trader) });
+      if (live) zones.push({ x: dx + 14, y: bottom, w: half, h: button, act: () => { session.begin(m, dark, !store.trader); draw(); } });
       if (twice) {
         box(dx + 22 + half, bottom, half, button, button / 2, dark ? 'rgba(127,208,220,0.22)' : 'rgba(31,127,140,0.16)');
         write(c, '바로 만들기', dx + 22 + half * 1.5, bottom + button / 2 + 6, tall ? 17 : 15, accent, 'center');
@@ -211,7 +212,7 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
     /** 직접 요리하는 중 */
     get cooking() { return session.active; },
     toggle(night: boolean): void {
-      if (session.active) { session.quit(); return draw(); } // 과정을 그만두고 목록으로
+      if (session.active) { if (!session.back()) session.quit(); return draw(); } // 들여다보던 찬장에서 물러나거나, 과정을 그만두고 목록으로
       if (cooking >= 0) return;
       open = !open;
       dark = night;
@@ -245,8 +246,8 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
       const px = x - plate.mesh.position.x + plate.w / 2, py = y - (stage.h - plate.mesh.position.y) + plate.h / 2;
       if (px < 0 || py < 0 || px > plate.w || py > plate.h) open = false; // 바깥을 누르면 닫는다
       else zones.find((z) => px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h)?.act();
-      plate.mesh.visible = open;
-      if (open) draw();
+      plate.mesh.visible = open && !session.active;
+      if (open && !session.active) draw();
     },
     /** 메뉴 사진이 새로 읽혔다 */
     refresh(): void { if (open && !session.active && cooking < 0) stale = true; },
@@ -257,15 +258,16 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, store
     },
     update(dt: number): void {
       pan.mesh.visible = open && cooking >= 0;
+      plate.mesh.visible = open && !session.active;
       session.update(dt);
-      if (stale || (session.active && session.dirty)) { stale = false; if (open) draw(); }
+      if (stale) { stale = false; if (open) draw(); }
       if (cooking < 0) return;
       const before = cooking;
       cooking += dt;
       if (before < COOK && cooking >= COOK) sound.dish(false);
       if (cooking > COOK + 0.8) { cooking = -1; pan.mesh.visible = false; if (open) draw(); } else animate(cooking);
     },
-    /** 3D 조리대는 판 위에 따로 그린다 */
+    /** 요리하는 동안에는 3D 주방을 화면 가득 그린다 */
     render(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void { if (open) session.render(renderer, camera); },
   };
 }

@@ -49,7 +49,7 @@ export const TOOLS = /* glsl */ `${NOISE}
     return dot(bent, bent) > 1e-12 ? normalize(bent) : n;
   }`;
 
-type Skin = 'creature' | 'rock' | 'coral' | 'sand' | 'wood' | 'glaze';
+type Skin = 'creature' | 'rock' | 'coral' | 'sand' | 'wood' | 'glaze' | 'quartz' | 'grain' | 'dust' | 'brushed';
 /** at: 무늬를 매길 좌표를 고르는 GLSL, 높이는 h(표면 단위 길이), 어두워지는 정도는 shade로 돌려준다 */
 const HEIGHT: Record<Skin, string> = {
   // vKind 0 지느러미, 1 비늘, 2 껍질과 살갗, 3 매끈한 큰 동물
@@ -107,6 +107,28 @@ const HEIGHT: Record<Skin, string> = {
     float keep = 1.0 - smoothstep(0.01, 0.05, fwidth(q.x) + fwidth(q.y) + fwidth(q.z)), n = sNoise(q * 5.0), dots = smoothstep(0.76, 0.84, sNoise(q * 38.0));
     h = 0.006 * n;
     shade = 0.95 + 0.08 * n - 0.16 * keep * dots;`,
+  // 잔돌이 섞인 인조석 상판
+  quartz: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.006, 0.04, fwidth(q.x) + fwidth(q.z));
+    float cloud = sNoise(q * 0.9) * 0.6 + sNoise(q * 2.7) * 0.4, a = smoothstep(0.68, 0.8, sNoise(q * 34.0)), b = smoothstep(0.7, 0.82, sNoise(q * 52.0 + 9.0));
+    shade = 0.95 + 0.07 * cloud + keep * (0.09 * b - 0.2 * a);`,
+  // 쌀이나 깨 같은 낟알
+  grain: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.004, 0.022, (fwidth(q.x) + fwidth(q.y) + fwidth(q.z)) * 0.5);
+    vec3 c = q * vec3(30.0, 38.0, 30.0) + 1.4 * sNoise(q * 9.0), o = vec3(sHash(floor(c)), sHash(floor(c) + 7.0), sHash(floor(c) + 13.0)) - 0.5;
+    float d = length((fract(c) - 0.5 + 0.35 * o) * vec3(1.0, 1.3, 1.0));
+    h = keep * 0.012 * (1.0 - smoothstep(0.1, 0.5, d));
+    shade = mix(0.92, 1.1 - 0.42 * smoothstep(0.24, 0.52, d) + 0.16 * o.x, keep);`,
+  // 고운 가루
+  dust: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.003, 0.02, (fwidth(q.x) + fwidth(q.y) + fwidth(q.z)) * 0.5), n = sNoise(q * 5.0), d = sNoise(q * 70.0) * 0.6 + sNoise(q * 150.0) * 0.4;
+    h = 0.012 * n + keep * 0.002 * d;
+    shade = 0.93 + 0.1 * n + keep * 0.16 * (d - 0.5);`,
+  // 가로로 간 금속
+  brushed: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.004, 0.03, fwidth(q.y) + fwidth(q.z)), n = sNoise(q * vec3(1.2, 120.0, 120.0));
+    h = keep * 0.0006 * n;
+    shade = 0.96 + keep * 0.1 * (n - 0.5) + 0.05 * sNoise(q * vec3(0.3, 2.0, 2.0));`,
 };
 
 /** 가까이서 보이는 잔무늬와 요철을 더한다. 멀어지면 저절로 사라져 깜빡이지 않는다. world면 놓인 자리의 좌표로 무늬를 매긴다 */

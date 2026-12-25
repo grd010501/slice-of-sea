@@ -224,6 +224,12 @@ export function buildSound(ctx: BaseAudioContext) {
     stir(): void { puff(1300, 420, 0.16, 0.26); },
     /** 과정 하나를 마쳤을 때. 잘했으면 한 음 더 */
     step(good: boolean): void { const now = ctx.currentTime; bell(note(good ? 5 : 3), now, 0.09); if (good) bell(note(7), now + 0.09, 0.08); },
+    /** 찬장이나 냉장고 문을 연다 */
+    door(open: boolean): void { sweep(open ? 170 : 210, open ? 240 : 90, 0.12, 0.16, ctx.currentTime); puff(open ? 900 : 600, open ? 300 : 180, 0.3, open ? 0.28 : 0.14); },
+    /** 물건에 마우스를 올렸을 때의 작은 달그락 소리 */
+    tick(): void { sweep(1250, 900, 0.035, 0.035, ctx.currentTime); },
+    /** 물건을 집어 든다 */
+    take(): void { sweep(620, 1040, 0.09, 0.09, ctx.currentTime); puff(1900, 700, 0.14, 0.08); },
     /** 펑 하고 연기가 피어오르는 소리 */
     poof(): void { sweep(210, 42, 0.5, 0.24, ctx.currentTime); puff(1500, 160, 0.9, 0.2); puff(700, 240, 0.32, 0.9); },
     /** 요리 완성 */
@@ -302,6 +308,9 @@ export class Sound {
   faint(): void { this.graph?.faint(); }
   sizzle(seconds: number): void { this.graph?.sizzle(seconds); }
   poof(): void { this.graph?.poof(); }
+  door(open: boolean): void { this.graph?.door(open); }
+  tick(): void { this.graph?.tick(); }
+  take(): void { this.graph?.take(); }
   dish(first: boolean): void { this.graph?.dish(first); }
   coins(): void { this.graph?.coins(); }
   lull(): void { this.graph?.lull(); }

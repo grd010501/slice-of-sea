@@ -71,7 +71,8 @@ export type Vessel = 'board' | 'bowl' | 'pan' | 'pot' | 'grill' | 'steamer' | 't
  * 조리 과정 하나. wash 씻기, score 칼집, slice 토막 내기, even 두께 맞춰 썰기, season 양념, heat 불 조절, stir 젓기, shape 빚거나 쌓기.
  * tab은 위쪽 순서에 쓰는 짧은 이름, say는 안내
  */
-export interface Step { kind: 'wash' | 'score' | 'slice' | 'even' | 'season' | 'heat' | 'stir' | 'shape'; tab: string; say: string; on: Vessel; flip?: boolean; items: string[] }
+/** tools는 아랫장에서 도구를 꺼내는 첫 과정 */
+export interface Step { kind: 'tools' | 'wash' | 'score' | 'slice' | 'even' | 'season' | 'heat' | 'stir' | 'shape'; tab: string; say: string; on: Vessel; flip?: boolean; items: string[] }
 
 type Draft = Omit<Step, 'items'>;
 function outline(m: Menu): Draft[] {
@@ -102,7 +103,7 @@ function outline(m: Menu): Draft[] {
     case 'salad': return [cut('slice'), season('bowl'), stir('bowl', '버무리기')];
     case 'skewer': return [cut('slice'), season('bowl'), shape('꿰기'), heat('grill', '굽기', true)];
     case 'fried': return [cut('score'), season('bowl', '튀김옷'), heat('fryer', '튀기기')];
-    case 'gratin': return [cut('slice'), season('tray'), heat('tray', '오븐')];
+    case 'gratin': return [cut('slice'), season('tray'), heat('tray', '굽기')];
     case 'steak': return is(/훈제/) ? [cut('even'), season('bowl', '절이기'), heat('grill', '훈연')] : [season('pan'), heat('pan', '앞면'), heat('pan', '뒷면', true)];
     case 'balls': return [season('bowl', '반죽'), stir('bowl', '섞기'), shape('빚기'), heat('pan', '굽기')];
     case 'bottle': return [wash, season('bowl', '담그기'), stir('bowl', '섞기')];

@@ -1,4 +1,3 @@
-import { createStill } from './core/still';
 import * as THREE from 'three';
 import { fitCanvas, measure, stage } from './core/stage';
 import { BLOCK } from './config';
@@ -467,8 +466,6 @@ let today = daylight.day, swum = 0;
 
 const timer = new THREE.Timer();
 renderer.shadowMap.autoUpdate = false; // 장면을 두 번 그려도 그림자는 프레임당 한 번만
-const still = createStill(); // 요리하는 동안 뒤에 깔리는 섬의 그림
-window.addEventListener('resize', () => still.drop());
 renderer.setAnimationLoop((now) => {
   timer.update(now);
   measureSpeed(now);
@@ -508,15 +505,12 @@ renderer.setAnimationLoop((now) => {
     reef.camera.position.add(hit);
     renderer.render(sea.seabed.scene, reef.camera);
     reef.camera.position.sub(hit);
-  } else if (kitchen.cooking && still.held) {
-    still.draw(renderer);
-  } else {
+  } else if (!kitchen.cooking) { // 요리하는 동안에는 주방이 화면을 채우니 섬은 그리지 않는다
     boat.update(dt);
     fish.update(time);
     lamps.update(time, daylight.night);
     water.update(renderer, scene, island.camera, dt);
     renderer.render(scene, island.camera);
-    if (kitchen.cooking) still.take(renderer); else still.drop();
   }
   hud.render(renderer);
   if (!roaming()) arrow.render(renderer);

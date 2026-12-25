@@ -3,7 +3,7 @@ import { mountCanvas, stage } from './stage';
 import { BACKDROP } from '../config';
 
 export function createRenderer(): THREE.WebGLRenderer {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
   renderer.setSize(stage.w, stage.h);
   renderer.setClearColor(BACKDROP);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;

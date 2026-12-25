@@ -1,32 +1,38 @@
 import * as THREE from 'three';
 import { stage } from '../core/stage';
-import { createCooktop } from './cooktop';
+import { createCooktop, toolsOf } from './cooktop';
+import type { Target } from './larder';
 import type { Menu } from './menus';
 import type { Album } from './photo';
 import { Plate } from './plate';
 import { PANTRY, type Step, stepsOf } from './recipes';
-import { cross, framed, tone, write } from './skin';
+import type { PlaceId } from './room';
+import { cross, tone, write } from './skin';
 import type { Sound } from './sound';
 
-const { clamp } = THREE.MathUtils;
+const { clamp, lerp } = THREE.MathUtils;
 /** 불 조절 막대에서 알맞은 구간 */
 const RIPE = [0.66, 0.84] as const;
 const TAPS: Partial<Record<Step['kind'], number>> = { wash: 3, score: 4, slice: 5, even: 4 };
 const TURNS = 4; // 저어야 하는 바퀴 수
-const VERB: Record<Step['kind'], string> = { wash: '씻기', score: '칼집 내기', slice: '썰기', even: '지금 썰기', season: '', heat: '지금!', stir: '젓기', shape: '만들기' };
+const VERB: Record<Step['kind'], string> = { tools: '', wash: '씻기', score: '칼집 내기', slice: '썰기', even: '지금 썰기', season: '', heat: '지금!', stir: '젓기', shape: '만들기' };
 type C = CanvasRenderingContext2D;
+/** 화면에 놓인 판과 그 위의 누를 자리 */
 interface Zone { x: number; y: number; w: number; h: number; act: () => void }
 
-/** 직접 요리하기: 과정의 진행과 조작, 화면. 틀려도 실패하지 않고, 잘하면 한 접시 더 나온다 */
+/** 직접 요리하기: 주방에서 도구와 재료를 꺼내고 손질하고 익힌다. 틀려도 실패하지 않고, 잘하면 한 접시 더 나온다 */
 export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound: Sound, done: (m: Menu, perfect: boolean) => void) {
-  const scene = new THREE.Scene(), gauge = new Plate(360, 58), words = new Plate(300, 64);
-  scene.add(gauge.mesh, words.mesh);
+  const scene = new THREE.Scene(), bar = new Plate(100, 56), note = new Plate(180, 100), gauge = new Plate(360, 88), knob = new Plate(132, 132), back = new Plate(150, 52), tag = new Plate(220, 48), card = new Plate(380, 150), words = new Plate(300, 64);
+  scene.add(bar.mesh, note.mesh, gauge.mesh, knob.mesh, back.mesh, card.mesh, tag.mesh, words.mesh);
   let top: ReturnType<typeof createCooktop> | null = null; // 처음 요리할 때 만든다
   let menu: Menu | null = null, steps: Step[] = [], at = 0, dark = false, served = false, perfect = false;
-  let count = 0, need = 1, t = 0, rest = 0, wrong = 0, marks: number[] = [], shelf: string[] = [], added = new Set<string>(), wobble = '';
+  let count = 0, need = 1, t = 0, rest = 0, wrong = 0, marks: number[] = [], added = new Set<string>();
   let turned = 0, last: number | null = null, held = false, spinning = false, hiss = 0, scrape = 0, talk = 0, dirty = false;
-  let zones: Zone[] = [], area = { x: 0, y: 0, w: 1, h: 1 }, box = { x: 0, y: 0, w: 1, h: 1 };
-  const step = () => steps[at];
+  // 꺼내는 과정: 다 모으면 wait초 뒤에 next를 한다. queue는 넣을 차례를 기다리는 것
+  let queue: string[] = [], wait = 0, next: (() => void) | null = null, pressed = false, idle = 0, named = '', landed = 0, mouse: { x: number; y: number } | null = null;
+  let zones: Zone[] = [];
+  const step = () => steps[at], picking = () => !served && !rest && !next && /tools|season/.test(step().kind) && added.size < need;
+  const later = (seconds: number, act: () => void) => { wait = seconds; next = act; };
   const say = (text: string, good = true) => {
     talk = 1.1;
     words.draw((c) => {
@@ -41,18 +47,15 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
 
   const enter = (i: number) => {
     at = i;
-    count = t = wrong = turned = rest = 0;
-    last = null;
-    held = spinning = false;
+    count = t = wrong = turned = rest = wait = idle = landed = 0;
+    last = next = null;
+    held = spinning = pressed = false;
     added = new Set();
-    wobble = '';
+    queue = [];
     const s = step();
-    need = s.kind === 'season' ? s.items.length : s.kind === 'shape' ? (menu!.style === 'balls' ? 6 : 4) : s.kind === 'stir' || s.kind === 'heat' ? 1 : TAPS[s.kind]!;
-    if (s.kind === 'season') { // 쓸 양념 사이에 다른 양념을 섞어 선반을 채운다
-      const others = Object.keys(PANTRY).filter((x) => !s.items.includes(x)).sort(() => Math.random() - 0.5);
-      shelf = [...s.items, ...others.slice(0, s.items.length < 3 ? 4 - s.items.length : 8 - s.items.length)].sort(() => Math.random() - 0.5);
-    }
+    need = /tools|season/.test(s.kind) ? s.items.length : s.kind === 'shape' ? (menu!.style === 'balls' ? 6 : 4) : s.kind === 'stir' || s.kind === 'heat' ? 1 : TAPS[s.kind]!;
     top!.step(s);
+    top!.look(/tools|season/.test(s.kind) ? 'room' : 'work');
     dirty = true;
   };
   /** 과정 하나를 마친다. score는 0~1 */
@@ -76,7 +79,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
   };
   const sweep = () => 0.5 + 0.5 * Math.sin(t * 2.5 - 1.3); // 고르게 썰기의 움직이는 표시
 
-  /** 가운데 단추, 그림, 스페이스 키 */
+  /** 둥근 단추, 그림, 스페이스 키 */
   const act = () => {
     if (rest || served) return;
     const s = step();
@@ -97,23 +100,130 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     if (s.kind === 'shape') { top!.shape(count++); sound.chop(); if (count >= need) finish(1, '예쁘게 됐어요'); }
     dirty = true;
   };
+  const over = (x: number, y: number) => zones.some((o) => x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h);
+  const point = (target: Target | null) => { if (top!.larder.point(target)) sound.tick(); };
+  const go = (to: 'room' | PlaceId) => { if (top!.gaze === to) return; sound.door(to !== 'room'); point(null); top!.look(to); idle = 0; dirty = true; };
+  /** 재료나 도구를 집는다 */
   const add = (name: string) => {
-    if (rest || added.has(name) || top!.pouring) return;
-    if (!step().items.includes(name)) { wrong++; wobble = name; say('이건 안 들어가요', false); dirty = true; return; }
-    wobble = '';
-    added.add(name);
-    count = added.size;
-    top!.pour(name);
-    sound.pour(PANTRY[name].fall);
+    if (!picking() || added.has(name)) return;
+    const s = step(), tools = s.kind === 'tools';
+    idle = 0;
     dirty = true;
+    if (!s.items.includes(name)) { wrong++; top!.larder.refuse(name); say(tools ? '이번에는 안 써요' : '이건 안 들어가요', false); return; }
+    point(null);
+    sound.take();
+    const arrive = () => { landed++; sound.bump(); };
+    if (tools) top!.fetch(name, arrive); else top!.bring(name, s.items.indexOf(name), need, arrive);
+    added.add(name);
+    const left = s.items.filter((x) => !added.has(x)), here = top!.gaze;
+    if (!left.length) later(0.62, () => { // 다 모았다. 조리하는 자리로 가서 차례로 넣는다
+      top!.look(tools ? 'room' : 'work');
+      dirty = true;
+      later(tools ? 0.5 : 0.55, () => { if (tools) { count = need; finish(1, '준비됐어요'); } else queue = [...s.items]; });
+    });
+    else if (here !== 'room' && here !== 'work' && !left.some((x) => top!.larder.goods.get(x)?.place.id === here)) later(0.5, () => go('room'));
+  };
+  const choose = (target: Target | null) => {
+    if (!target) { if (top!.gaze !== 'room') go('room'); } else if ('place' in target) go(target.place.id); else add(target.item.name);
   };
 
-  /** 과정 이름을 두 줄까지 나눠 쓴다 */
-  const lines = (c: C, text: string, size: number, width: number): string[] => {
-    write(c, '', 0, 0, size, '#000');
-    const out = [''];
-    for (const word of text.split(' ')) { const next = `${out[out.length - 1]} ${word}`.trim(); if (c.measureText(next).width > width) out.push(word); else out[out.length - 1] = next; }
-    return out;
+  // ── 화면의 판
+  type Rect = { x: number; y: number; w: number; h: number };
+  const pad = (c: C, x: number, y: number, w: number, h: number, r: number, fill: string) => { c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = fill; c.fill(); };
+  const fit = (c: C, text: string, x: number, y: number, size: number, width: number, color: string, align: CanvasTextAlign = 'left') => { write(c, '', 0, 0, size, color); write(c, text, x, y, size * Math.min(1, width / c.measureText(text).width), color, align); };
+  const put = (p: Plate, x: number, y: number) => { p.mesh.position.set(Math.round(x + p.w / 2), Math.round(stage.h - y - p.h / 2), 0); p.mesh.visible = true; return { x, y, w: p.w, h: p.h }; };
+  const press = (r: Rect, f: () => void) => zones.push({ ...r, act: f });
+  const quit = () => { menu = null; top?.look('room'); top?.clear(); };
+  const layout = () => {
+    dirty = false;
+    zones = [];
+    const { w: W, h: H } = stage, low = H < 520, look = tone(dark), { ink, soft, accent } = look, paper = dark ? 'rgba(34,43,74,0.93)' : 'rgba(253,249,241,0.94)', s = step(), m = menu!, high = low ? 42 : 50, gather = !served && /tools|season/.test(s.kind), working = !served && !gather;
+    for (const p of [note, gauge, knob, back, card]) p.mesh.visible = false;
+    // 요리 이름과 과정 순서
+    bar.resize(W - 16, high);
+    bar.draw((c) => {
+      const bw = bar.w, name = Math.min(210, W * 0.2), tabs = [...steps.map((o) => o.tab), '완성'], from = name + 30, room = Math.min(118, (bw - 58 - from) / tabs.length), now = served ? steps.length : at, y = high / 2;
+      pad(c, 0, 0, bw, high, high / 2, paper);
+      fit(c, m.name, 20, y + 7, low ? 18 : 21, name, ink);
+      tabs.forEach((label, i) => {
+        const x = from + i * room, w = room - 6;
+        pad(c, x, y - 14, w, 28, 14, i === now ? accent : i < now ? (dark ? 'rgba(127,208,220,0.25)' : 'rgba(31,127,140,0.18)') : dark ? 'rgba(255,255,255,0.09)' : 'rgba(110,90,60,0.1)');
+        fit(c, label, x + w / 2, y + 5, 14, w - 10, i === now ? look.onAccent : i < now ? accent : soft, 'center');
+      });
+      cross(c, bw - 27, y, ink);
+    });
+    const b = put(bar, 8, 8);
+    press({ x: b.x + b.w - 54, y: b.y - 4, w: 56, h: high + 8 }, quit);
+    words.mesh.position.set(Math.round(W / 2), Math.round(H - b.y - high - 44), 0);
+    let right = 12, bottom = 12;
+    if (served) {
+      card.draw((c) => {
+        pad(c, 0, 0, 380, 150, 26, paper);
+        write(c, '완성!', 24, 42, 26, ink);
+        fit(c, m.name, 104, 42, 18, 250, soft);
+        write(c, `${m.makes + (perfect ? 1 : 0)}접시를 만들었어요`, 24, 70, 16, accent);
+        if (perfect) fit(c, '솜씨가 좋아서 한 접시 더 나왔어요', 176, 70, 14, 184, soft);
+        pad(c, 20, 88, 340, 46, 23, accent);
+        write(c, '확인', 190, 118, 20, look.onAccent, 'center');
+      });
+      card.mesh.scale.setScalar(low ? 0.8 : 1);
+      const k = low ? 0.8 : 1, r = { x: (W - 380 * k) / 2, y: H - 150 * k - 10, w: 380 * k, h: 150 * k };
+      card.mesh.position.set(W / 2, H - r.y - r.h / 2, 0);
+      card.mesh.visible = true;
+      press(r, quit);
+      bottom = r.h + 16;
+    } else if (gather) {
+      // 레시피 쪽지: 꺼낼 것과 있는 곳
+      const row = Math.min(46, (H - high - (low ? 60 : 150)) / Math.max(s.items.length, 4)), nw = low ? 158 : 190, tools = s.kind === 'tools';
+      note.resize(nw, Math.round(row * s.items.length + 50));
+      note.draw((c) => {
+        pad(c, 0, 0, nw, note.h, 18, paper);
+        fit(c, tools ? '꺼낼 도구' : s.tab, 16, 29, 17, nw - 70, ink);
+        write(c, `${added.size} / ${need}`, nw - 16, 29, 15, accent, 'right');
+        s.items.forEach((item, i) => {
+          const y = 40 + i * row, got = added.has(item), size = Math.min(row - 4, 38), x = 12;
+          c.globalAlpha = got ? 0.45 : 1;
+          if (tools) { c.beginPath(); c.arc(x + 14, y + row / 2, 9, 0, 7); c.strokeStyle = soft; c.lineWidth = 2; c.stroke(); } else album.item(c, item, x, y + (row - size) / 2, size);
+          const tx = x + (tools ? 32 : size + 8), place = top!.larder.goods.get(item)?.place.label ?? '';
+          fit(c, item, tx, y + row / 2 + (row > 34 ? 0 : 5), 16, nw - tx - 30, ink);
+          if (row > 34) fit(c, place, tx, y + row / 2 + 15, 11.5, nw - tx - 38, soft);
+          c.globalAlpha = 1;
+          if (got) { const cx = tools ? x + 14 : nw - 24, cy = y + row / 2; c.beginPath(); c.moveTo(cx - 7, cy); c.lineTo(cx - 2, cy + 5); c.lineTo(cx + 8, cy - 7); c.strokeStyle = accent; c.lineWidth = 4; c.lineCap = c.lineJoin = 'round'; c.stroke(); }
+        });
+      });
+      put(note, W - nw - 10, b.y + high + 10);
+      right = top!.gaze === 'work' ? 12 : nw + 16;
+      if (top!.gaze !== 'room' && top!.gaze !== 'work') {
+        back.draw((c) => { pad(c, 0, 0, 150, 52, 26, paper); c.strokeStyle = ink; c.lineWidth = 3; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(31, 18); c.lineTo(23, 26); c.lineTo(31, 34); c.moveTo(24, 26); c.lineTo(41, 26); c.stroke(); write(c, '주방 전체', 53, 32, 16.5, ink); });
+        press(put(back, 12, H - 62), () => go('room'));
+      }
+    } else if (working) {
+      const kw = low ? 108 : 132;
+      knob.resize(kw, kw);
+      knob.draw((c) => {
+        const r = kw / 2;
+        c.save(); c.shadowColor = 'rgba(30,24,20,0.3)'; c.shadowBlur = 8; c.beginPath(); c.arc(r, r, r - 5, 0, 7); c.fillStyle = accent; c.fill(); c.restore();
+        c.beginPath(); c.arc(r, r, r - 12, 0, 7); c.strokeStyle = dark ? 'rgba(20,30,60,0.25)' : 'rgba(255,255,255,0.4)'; c.lineWidth = 2; c.stroke();
+        fit(c, VERB[s.kind], r, r + (stage.touch ? 8 : 3), low ? 20 : 23, kw - 34, look.onAccent, 'center');
+        if (!stage.touch) write(c, '스페이스 키', r, r + 24, 12, look.onAccent, 'center');
+      });
+      press(put(knob, W - kw - 14, H - kw - 14), act);
+      put(gauge, (W - 360) / 2, H - 88 - 12);
+      bottom = low ? 88 : 104;
+    }
+    top!.frame(gather ? 8 : 0, b.y + high + 4, W - right - (gather ? 8 : 0), H - b.y - high - 4 - bottom);
+  };
+  /** 가리킨 물건이나 문의 이름 */
+  const label = () => {
+    const hot = top!.larder.hot, text = !hot ? '' : 'item' in hot ? hot.item.name : `${hot.place.label} ${hot.place.doors.length ? '열기' : '보기'}`;
+    tag.mesh.visible = !!text && !served;
+    if (!hot || !text) { named = ''; return; }
+    if (text !== named) {
+      named = text;
+      tag.draw((c) => { write(c, '', 0, 0, 18, '#fff'); const w = Math.min(212, c.measureText(text).width + 36); pad(c, 110 - w / 2, 4, w, 38, 19, dark ? 'rgba(34,43,74,0.96)' : 'rgba(70,60,52,0.94)'); c.beginPath(); c.moveTo(103, 41); c.lineTo(117, 41); c.lineTo(110, 48); c.fill(); fit(c, text, 110, 30, 18, 190, '#fff6e2', 'center'); });
+    }
+    const box = 'item' in hot ? hot.item.box : hot.place.hit, p = top!.project(new THREE.Vector3((box.min.x + box.max.x) / 2, 'item' in hot ? box.max.y + 0.3 : hot.place.id === 'tray' ? box.max.y : lerp(box.min.y, box.max.y, 0.6), box.max.z));
+    tag.mesh.position.set(Math.round(clamp(p.x, 100, stage.w - 100)), Math.round(stage.h - Math.max(86, p.y - 22)), 0);
   };
 
   return {
@@ -123,109 +233,57 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
       menu = m;
       dark = night;
       steps = stepsOf(m, plain);
+      steps.unshift({ kind: 'tools', tab: '도구', say: '아랫장에서 쓸 도구를 꺼내요', on: 'board', items: toolsOf(steps) });
       marks = [];
       served = perfect = false;
       talk = 0;
-      top.begin(m, plain);
+      top.begin(m, night, steps.slice(1), plain);
       album.photo(m.name); // 완성할 때 바로 띄우도록 미리 읽는다
       enter(0);
+      layout();
     },
-    quit(): void { menu = null; top?.clear(); },
-    get dirty() { return dirty; },
-    /** 판 위의 그림. 주방 판이 불러 준다 */
-    paint(c: C, W: number, H: number, mid: { x: number; y: number }): void {
-      dirty = false;
-      const look = tone(dark), { ink, soft, card, accent } = look, wide = W > 640, low = H < 520, side = wide ? (low ? 268 : 300) : W - 40, s = step(), m = menu!;
-      const pad = (x: number, y: number, w: number, h: number, r: number, fill: string) => { c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = fill; c.fill(); };
-      const fit = (text: string, x: number, y: number, size: number, width: number, color: string, align: CanvasTextAlign = 'left') => { write(c, '', 0, 0, size, color); write(c, text, x, y, size * Math.min(1, width / c.measureText(text).width), color, align); };
-      zones = [];
-      framed(c, 1, 1, W - 2, H - 2, 26, look, 9);
-      cross(c, W - 40, 36, ink);
-      zones.push({ x: W - 60, y: 8, w: 52, h: 52, act: () => { this.quit(); } });
-      const name = Math.min(230, W * 0.24);
-      fit(m.name, 28, 44, 22, name, ink);
-      // 과정 순서
-      const tabs = [...steps.map((o) => o.tab), '완성'], from = 28 + name + 16, room = (W - 76 - from) / tabs.length, now = served ? steps.length : at;
-      tabs.forEach((label, i) => {
-        const x = from + i * room, w = room - 6;
-        pad(x, 21, w, 30, 15, i === now ? accent : i < now ? (dark ? 'rgba(127,208,220,0.25)' : 'rgba(31,127,140,0.18)') : card);
-        fit(label, x + w / 2, 41, 14, w - 12, i === now ? look.onAccent : i < now ? accent : soft, 'center');
-      });
-      // 조리대 자리
-      const gy = 62, under = wide ? 0 : 236;
-      area = { x: 20, y: gy, w: wide ? W - side - 52 : W - 40, h: H - gy - under - 20 };
-      pad(area.x, area.y, area.w, area.h, 18, dark ? '#3a4670' : '#e4eef0');
-      box = { x: mid.x - W / 2, y: mid.y - H / 2, w: W, h: H };
-      gauge.mesh.position.set(box.x + area.x + area.w / 2, stage.h - (box.y + area.y + area.h - 42), 0);
-      words.mesh.position.set(box.x + area.x + area.w / 2, stage.h - (box.y + area.y + 44), 0);
-
-      const px = wide ? W - side - 20 : 20, py = wide ? gy : H - under - 8, ph = wide ? H - gy - 20 : under - 12;
-      pad(px, py, side, ph, 18, card);
-      const button = (label: string, y: number, h: number, press: () => void) => { pad(px + 16, y, side - 32, h, h / 2, accent); write(c, label, px + side / 2, y + h / 2 + 7, 20, look.onAccent, 'center'); zones.push({ x: px + 16, y, w: side - 32, h, act: press }); };
-      if (served) {
-        const n = m.makes + (perfect ? 1 : 0), y = py + (low ? 44 : ph * 0.3);
-        write(c, '완성!', px + side / 2, y, 28, ink, 'center');
-        fit(m.name, px + side / 2, y + 36, 18, side - 40, ink, 'center');
-        write(c, `${n}접시를 만들었어요`, px + side / 2, y + 66, 16, accent, 'center');
-        if (perfect) lines(c, '솜씨가 좋아서 한 접시 더 나왔어요', 14.5, side - 40).forEach((l, i) => write(c, l, px + side / 2, y + 94 + i * 21, 14.5, soft, 'center'));
-        button('확인', py + ph - 64, 50, () => this.quit());
-        return;
-      }
-      let y = py + (low ? 32 : 40);
-      write(c, s.tab, px + 18, y, 21, ink);
-      if (s.kind !== 'season') {
-        for (const l of lines(c, s.say, 15.5, side - 40)) write(c, l, px + 18, (y += 24), 15.5, soft);
-        if (need > 1) write(c, `${count} / ${need}`, px + side - 18, py + (low ? 32 : 40), 18, accent, 'right');
-        const r = Math.min(side * 0.3, (py + ph - y - 34) / 2), cx = px + side / 2, cy = (y + py + ph + 6) / 2;
-        c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fillStyle = accent; c.fill();
-        c.beginPath(); c.arc(cx, cy, r - 7, 0, 7); c.strokeStyle = dark ? 'rgba(20,30,60,0.25)' : 'rgba(255,255,255,0.4)'; c.lineWidth = 2; c.stroke();
-        write(c, VERB[s.kind], cx, cy + 9, 24, look.onAccent, 'center');
-        if (!stage.touch) write(c, '스페이스 키', cx, cy + 34, 13, look.onAccent, 'center');
-        zones.push({ x: cx - r, y: cy - r, w: r * 2, h: r * 2, act }, { ...area, act });
-        return;
-      }
-      // 양념: 레시피와 선반
-      write(c, s.say, px + side - 18, y, 13.5, soft, 'right');
-      write(c, '', 0, 0, 15.5, ink);
-      let tx = px + 18;
-      y += 27;
-      for (const item of s.items) {
-        const w = c.measureText(item).width;
-        if (tx + w > px + side - 14) { tx = px + 18; y += 23; }
-        write(c, item, tx, y, 15.5, added.has(item) ? accent : ink);
-        if (added.has(item)) { c.beginPath(); c.moveTo(tx, y - 5); c.lineTo(tx + w, y - 5); c.strokeStyle = accent; c.lineWidth = 2; c.stroke(); }
-        tx += w + 13;
-      }
-      const sy = y + 12, sh = py + ph - sy - 12, cols = low || !wide ? 4 : 2, rows = Math.ceil(shelf.length / cols), cw = (side - 24) / cols, ch = Math.min(sh / rows, 132);
-      shelf.forEach((item, i) => {
-        const x = px + 12 + (i % cols) * cw + 3, yy = sy + Math.floor(i / cols) * ch + 3, w = cw - 6, h = ch - 6, size = Math.min(w - 4, h - 22), used = added.has(item);
-        pad(x, yy, w, h, 12, item === wobble ? 'rgba(216,88,60,0.22)' : dark ? 'rgba(255,255,255,0.09)' : '#fffdf8');
-        c.globalAlpha = used ? 0.35 : 1;
-        album.item(c, item, x + (w - size) / 2, yy + 2, size);
-        fit(item, x + w / 2, yy + h - 7, 14, w - 6, ink, 'center');
-        c.globalAlpha = 1;
-        if (used) { c.beginPath(); c.moveTo(x + w / 2 - 11, yy + h / 2 - 8); c.lineTo(x + w / 2 - 3, yy + h / 2); c.lineTo(x + w / 2 + 12, yy + h / 2 - 17); c.strokeStyle = accent; c.lineWidth = 5; c.lineCap = c.lineJoin = 'round'; c.stroke(); }
-        zones.push({ x, y: yy, w, h, act: () => add(item) });
-      });
-    },
-    /** 누르는 순간 바로 반응한다 */
+    quit,
+    /** 들여다보던 곳에서 물러난다. 이미 주방 전체를 보고 있으면 false */
+    back(): boolean { if (!menu || !picking() || top!.gaze === 'room' || top!.gaze === 'work') return false; go('room'); return true; },
+    refresh(): void { dirty = true; },
+    /** 누르는 순간 바로 반응한다. 손가락은 뗄 때 고른다 */
     hold(x: number, y: number): void {
-      const px = x - box.x, py = y - box.y, z = zones.find((o) => px >= o.x && px <= o.x + o.w && py >= o.y && py <= o.y + o.h);
+      const z = zones.find((o) => x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h);
       held = true;
       last = null;
-      if (!served && step().kind === 'stir' && z && z.act === act) { spinning = px > area.x + area.w; return; } // 단추를 누르고 있으면 저절로 젓는다
-      z?.act();
+      if (z && z.act !== act) return z.act();
+      if (served) return;
+      if (picking()) {
+        const target = top!.find(x, y), hot = top!.larder.hot, same = !!target && !!hot && ('item' in target ? 'item' in hot && hot.item === target.item : 'place' in hot && hot.place === target.place);
+        if (same && !stage.touch) return choose(target); // 마우스는 이미 가리키고 있던 것이다
+        point(target);
+        pressed = true;
+        return;
+      }
+      if (step().kind === 'stir') { spinning = !!z; return; } // 단추를 누르고 있으면 저절로 젓는다
+      if (!/tools|season/.test(step().kind)) act();
     },
     drag(x: number, y: number): void {
-      if (!held || !menu || served || step().kind !== 'stir' || spinning || rest) return;
-      const a = Math.atan2(y - box.y - area.y - area.h * 0.5, x - box.x - area.x - area.w / 2);
+      if (!menu || served) return;
+      mouse = stage.touch ? null : { x, y };
+      if (picking()) { point(over(x, y) ? null : top!.find(x, y)); return; }
+      if (top!.larder.hot) point(null);
+      if (!held || step().kind !== 'stir' || spinning || rest) return;
+      const p = top!.project(top!.center), a = Math.atan2(y - p.y, x - p.x);
       if (last !== null) turned += clamp(Math.atan2(Math.sin(a - last), Math.cos(a - last)), -0.8, 0.8);
       last = a;
     },
-    release(): void { held = spinning = false; last = null; },
+    release(): void {
+      held = spinning = false;
+      last = null;
+      if (!pressed || !menu) return;
+      pressed = false;
+      if (picking()) choose(top!.larder.hot);
+      if (stage.touch) point(null);
+    },
     key(code: string, down: boolean): boolean {
       if (code !== 'Space' && code !== 'Enter') return false;
-      if (served) { if (down) this.quit(); } else if (step().kind === 'stir') spinning = down; else if (down) act();
+      if (served) { if (down) quit(); } else if (step().kind === 'stir') spinning = down; else if (down) act();
       return true;
     },
     update(dt: number): void {
@@ -235,8 +293,8 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
       words.mesh.visible = talk > 0;
       words.mesh.material.opacity = Math.min(1, talk * 4);
       words.mesh.scale.setScalar(1 + 0.25 * Math.max(0, talk - 0.95) / 0.15);
-      gauge.mesh.visible = !served && s.kind !== 'season';
       if (!served) {
+        if (next && !rest) { wait -= dt; if (wait <= 0) { const f = next; next = null; f(); } }
         if (rest) {
           rest = Math.max(0, rest - dt);
           if (!rest) { if (at + 1 < steps.length) enter(at + 1); else serve(); }
@@ -244,7 +302,16 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
           t += dt * (0.32 + 0.16 * t); // 끝까지 약 2.5초
           if (t >= 1) { t = 1; act(); }
         } else t += dt;
-        if (!served && s.kind === 'season' && !rest && count >= need && !top!.pouring) finish(Math.max(0, 1 - wrong * 0.2), wrong ? '다 넣었어요' : '레시피대로예요');
+        if (!served && s.kind === 'season' && !rest && added.size >= need && !next && landed >= need && !top!.pouring) { // 가져다 둔 것을 차례로 넣는다
+          const name = queue.shift();
+          if (name) { top!.pour(name); count++; sound.pour(PANTRY[name].fall); } else if (count >= need) finish(Math.max(0, 1 - wrong * 0.2), wrong ? '다 넣었어요' : '레시피대로예요');
+        }
+        if (picking()) { // 오래 헤매면 꺼낼 것이 든 문이 달그락거린다
+          idle += dt;
+          if (mouse && !pressed && idle > 0.5) point(over(mouse.x, mouse.y) ? null : top!.find(mouse.x, mouse.y)); // 화면이 움직이면 가만히 둔 마우스가 가리키는 것도 바뀐다
+          const lost = top!.gaze === 'room' && idle > 4, want = s.items.find((x) => !added.has(x)), hot = top!.larder.hot;
+          for (const [name, g] of top!.larder.goods) if (name === want && !(hot && 'place' in hot && hot.place === g.place)) g.place.ajar = lost && (idle % 1.8) < 0.3 ? 0.8 : 0;
+        }
         if (s.kind === 'stir' && !rest) {
           if (spinning) turned += dt * 6.5;
           count = Math.min(1, Math.abs(turned) / (TURNS * Math.PI * 2));
@@ -257,14 +324,18 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
         top!.fire(level, s.kind === 'heat' ? (before + t) / heats : 0);
         hiss -= dt;
         if (level && hiss <= 0) { hiss = 0.85; sound.sizzle(1); }
-        if (gauge.mesh.visible) gauge.draw((c) => this.meter(c));
       }
+      if (dirty) layout();
+      if (gauge.mesh.visible) gauge.draw((c) => this.meter(c));
       top!.update(dt);
+      label();
     },
-    /** 조리대 아래의 막대 */
+    /** 아래쪽의 안내와 막대 */
     meter(c: C): void {
-      const s = step(), x = 22, w = 316, y = 22, h = 16;
-      c.beginPath(); c.roundRect(0, 0, 360, 58, 24); c.fillStyle = dark ? 'rgba(30,38,66,0.9)' : 'rgba(253,249,241,0.94)'; c.fill();
+      const s = step(), x = 22, w = 316, y = 52, h = 16;
+      c.beginPath(); c.roundRect(0, 0, 360, 88, 24); c.fillStyle = dark ? 'rgba(30,38,66,0.92)' : 'rgba(253,249,241,0.94)'; c.fill();
+      fit(c, s.say, 22, 32, 16, need > 1 ? 250 : 316, tone(dark).ink);
+      if (need > 1) write(c, `${count} / ${need}`, 338, 32, 16, tone(dark).accent, 'right');
       const base = dark ? 'rgba(255,255,255,0.16)' : 'rgba(110,90,60,0.18)', accent = tone(dark).accent;
       const bar = (a: number, b: number, fill: string | CanvasGradient) => { c.beginPath(); c.roundRect(x + a * w, y, (b - a) * w, h, 8); c.fillStyle = fill; c.fill(); };
       const needle = (k: number) => { c.beginPath(); c.roundRect(x + k * w - 4, y - 9, 8, h + 18, 4); c.fillStyle = dark ? '#ffffff' : '#463c34'; c.fill(); };
@@ -282,7 +353,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     },
     render(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {
       if (!menu) return;
-      top!.render(renderer, box.x + area.x, stage.h - (box.y + area.y + area.h), area.w, area.h);
+      top!.render(renderer);
       renderer.render(scene, camera);
     },
   };

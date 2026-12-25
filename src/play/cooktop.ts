@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { stage as display } from '../core/stage';
 import { relief, surroundings } from '../core/surface';
 import { type Bite, type Dress, bite, isFish, isKept, pieces, scatter, scores, shape, steak, tiles as segments, whole } from '../food/cast';
 import { ball, bread } from '../food/bits';
@@ -12,8 +13,10 @@ import { brothOf, kebab, noodleOf, riceTint, sauceOf } from '../food/broth';
 import { type Batch, GARNISH, batch, bitBite, hasBit, rest } from '../food/stand';
 import { Kit, place } from '../props/kit';
 import type { Menu } from './menus';
-import { jar } from './pantry';
+import { type Goods, createLarder } from './larder';
+import { pours as tips } from './pantry';
 import { createReveal } from './reveal';
+import { type PlaceId, SPOT, createRoom } from './room';
 import { PANTRY, type Step, type Vessel, seasoning } from './recipes';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -26,24 +29,33 @@ const FLOOR: Record<Vessel, [number, number]> = { board: [0.12, 1.1], bowl: [0.1
 /** 국물이 차는 높이와 넓이 */
 const BRIM: Partial<Record<Vessel, [number, number]>> = { pot: [1.02, 0.915], fryer: [1.0, 0.915], pan: [0.56, 0.985], bowl: [0.4, 0.9], tray: [0.58, 0.97] };
 const HOT = /pan|pot|fryer|steamer|tray|grill/;
+/** 조리하는 자리와, 아랫장에서 꺼내는 도구. 볼은 늘 상판에 있다 */
+const spotOf = (v: Vessel) => (v === 'board' || v === 'bowl' ? SPOT[v] : SPOT.hob);
+const TOOL: Record<Exclude<Vessel, 'bowl'>, ['board' | 'pot' | 'pan', string]> = { board: ['board', '도마와 칼'], pan: ['pan', '후라이팬'], grill: ['pan', '그릴팬'], tray: ['pan', '그라탱 그릇'], pot: ['pot', '냄비'], fryer: ['pot', '튀김 냄비'], steamer: ['pot', '찜기'] };
+/** 이 과정들에 필요한 도구의 이름 */
+export const toolsOf = (steps: Step[]): string[] => [...new Set(steps.filter((s) => s.on !== 'bowl').map((s) => TOOL[s.on as 'pan'][1]))];
+/** 보는 곳: 주방 전체, 열어 본 곳, 조리하는 자리 */
+export type Gaze = 'room' | 'work' | PlaceId;
 
 interface Drop { p: THREE.Vector3; v: THREE.Vector3; size: number; color: THREE.Color; stay: boolean; landed: number; spin: number }
 /** 자리를 옮겨 다니는 조각. from에서 to로 포물선을 그리며 간다 */
-interface Part { mesh: THREE.Object3D; from: Pose; to: Pose; t: number; hop: number; float: number; seed: number }
+interface Part { pace?: number; mesh: THREE.Object3D; from: Pose; to: Pose; t: number; hop: number; float: number; seed: number }
 interface Pose { p: THREE.Vector3; q: THREE.Quaternion; s: number }
 
-/** 3D 조리대: 도마, 그릇, 불, 재료와 양념. 진행은 cooking.ts가 정하고 여기서는 모습만 만든다 */
+/** 3D 주방: 도마, 그릇, 불, 재료와 양념. 진행은 cooking.ts가 정하고 여기서는 모습만 만든다 */
 export function createCooktop(renderer: THREE.WebGLRenderer) {
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(27, 1, 0.5, 30);
-  const sun = new THREE.DirectionalLight(0xffecd2, 2.35), sky = new THREE.HemisphereLight(0xffffff, 0xd8c0a4, 0.52), fire = new THREE.PointLight(0xff8a30, 0, 5, 1.6);
-  sun.position.set(-3, 6, 3.4);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(27, 1, 0.5, 70), work = new THREE.Group();
+  const sun = new THREE.DirectionalLight(0xffecd2, 2.35), sky = new THREE.HemisphereLight(0xffffff, 0xd8c0a4, 0.52), fire = new THREE.PointLight(0xff5a2a, 0, 5, 1.6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -3.4, right: 3.4, top: 3, bottom: -3, near: 1, far: 14 });
+  Object.assign(sun.shadow.camera, { left: -3.4, right: 3.4, top: 3, bottom: -3, near: 1, far: 44 });
   sun.shadow.normalBias = 0.02;
-  sun.shadow.radius = 4;
+  sun.shadow.radius = 3;
   fire.position.set(0, 0.5, 1.25);
-  scene.add(sun, sky, fire);
+  scene.add(sun, sun.target, sky, work);
+  work.add(fire);
+  const kitchen = createRoom(scene), larder = createLarder(scene, kitchen);
+  scene.background = new THREE.Color(0xe9e0d0);
   scene.environment = surroundings(renderer, 'room');
   scene.environmentIntensity = 0.62;
 
@@ -51,59 +63,46 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
   const wood = relief(paint({ roughness: 0.62 }), 'wood'), stone = paint({ roughness: 0.3 });
   const glazed = relief(new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.16 }), 'glaze');
   const iron = paint({ roughness: 0.4, metalness: 0.55 }), steel = paint({ roughness: 0.2, metalness: 0.95 }), enamel = new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08 });
-  const counter = new Kit(801);
-  for (let i = 0; i < 9; i++) slab(counter, 11, 0.16, 0.515, [0, -0.08, -1.5 + i * 0.52], 0xc98f58, 0.09, 0.02);
-  scene.add(counter.mesh(wood));
-  // 뒷벽의 타일과 선반. 자주 쓰는 양념을 올려 둔다
-  const tiles = new Kit(803);
-  tiles.box(12, 4, 0.05, [0, 1.8, -1.86], 0xcfc8ba);
-  for (let y = 0; y < 5; y++) for (let x = -7; x <= 7; x++) slab(tiles, 0.62, 0.34, 0.06, [x * 0.64 + (y % 2) * 0.32, 0.2 + y * 0.36, -1.82], [0xe9f1ee, 0xdfebe8, 0xeef3ec][(x * 7 + y * 5 + 77) % 3], 0.03, 0.022);
-  scene.add(tiles.mesh(enamel));
-  const ledge = new Kit(804);
-  slab(ledge, 7.4, 0.09, 0.42, [0, 1.0, -1.6], 0xb67f4c, 0, 0.02);
-  scene.add(ledge.mesh(wood));
-  ['간장', '올리브유', '소금', '후추', '고춧가루', '참깨', '마늘', '허브'].forEach((name, i) => { const j = jar(name); j.position.set(-2.62 + i * 0.75, 1.045, -1.6); j.scale.setScalar(0.52); j.rotation.y = i * 1.3; scene.add(j); });
   const lathe = (kit: Kit, profile: number[][], color: THREE.ColorRepresentation) => kit.add(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 48), color);
   const make = (material: THREE.Material, build: (kit: Kit) => void) => { const kit = new Kit(810), group = new THREE.Group(); build(kit); group.add(kit.mesh(material)); group.visible = false; scene.add(group); return group; };
-  const stove = make(iron, (k) => { slab(k, 2.3, 0.26, 1.9, [0, 0.13, 0], 0x4a5358, 0, 0.06); slab(k, 2.2, 0.03, 1.8, [0, 0.268, 0], 0x23282b, 0, 0.012); for (const a of [0, 1.05, 2.1]) slab(k, 1.7, 0.06, 0.08, [0, 0.43, 0], 0x1f2427, 0, 0.02, [0, a, 0]); lathe(k, [[0.3, 0.27], [0.42, 0.27], [0.42, 0.34], [0.3, 0.34]], 0x23282b); k.add(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 16), 0xd8583c, place([0.8, 0.12, 0.98], [Math.PI / 2, 0, 0])); });
   const vessels: Record<Vessel, THREE.Group> = {
     board: make(wood, (k) => { slab(k, 3, 0.12, 1.7, [0, 0.06, 0], 0xe9c08a, 0, 0.045); for (const z of [-0.72, 0.72]) k.box(2.66, 0.004, 0.035, [0, 0.12, z], 0xa8743e); for (const x of [-1.33, 1.33]) k.box(0.035, 0.004, 1.47, [x, 0.12, 0], 0xa8743e); }),
     bowl: make(glazed, (k) => lathe(k, [[0, 0.06], [0.46, 0.08], [0.92, 0.42], [1.02, 0.72], [1.07, 0.72], [0.98, 0.36], [0.5, 0], [0, 0]], 0xf2ede2)),
     pan: make(iron, (k) => { lathe(k, [[0, 0.5], [0.94, 0.5], [1.12, 0.78], [1.16, 0.78], [0.98, 0.46], [0, 0.46]], 0x3a4146); k.rod([1.08, 0.72, 0.1], [2.25, 0.92, 0.5], 0.075, 0.09, 0x7a4a30, 0, 14); }),
     pot: make(enamel, (k) => { lathe(k, [[0, 0.5], [0.86, 0.5], [0.92, 0.58], [0.92, 1.24], [0.97, 1.26], [0.98, 1.22], [0.97, 0.52], [0.9, 0.46], [0, 0.46]], 0x2f6478); for (const x of [-1, 1]) k.add(new THREE.TorusGeometry(0.15, 0.045, 8, 18), 0x24505f, place([x * 1.05, 1.02, 0], [Math.PI / 2, 0, 0])); }),
     fryer: make(iron, (k) => { lathe(k, [[0, 0.5], [0.86, 0.5], [0.92, 0.58], [0.92, 1.24], [0.97, 1.26], [0.98, 1.22], [0.97, 0.52], [0.9, 0.46], [0, 0.46]], 0x4a545a); k.rod([0.95, 1.16, 0], [2, 1.3, 0.3], 0.06, 0.07, 0x2b3034, 0, 12); }),
-    grill: make(iron, (k) => { k.box(2.7, 0.3, 1.7, [0, 0.2, 0], 0x33393d).box(2.5, 0.05, 1.5, [0, 0.36, 0], 0x1d2023); for (let i = 0; i < 46; i++) k.add(new THREE.IcosahedronGeometry(0.1, 0), i % 3 ? 0x2a2624 : 0xf0642a, place([(k.rnd() - 0.5) * 2.3, 0.38, (k.rnd() - 0.5) * 1.3], [i, i * 2, 0])); for (let i = 0; i < 15; i++) k.rod([-1.26 + i * 0.18, 0.6, -0.84], [-1.26 + i * 0.18, 0.6, 0.84], 0.018, 0.018, 0x9aa4a8, 0, 6); for (const z of [-0.84, 0.84]) k.rod([-1.34, 0.6, z], [1.34, 0.6, z], 0.03, 0.03, 0x7a8488, 0, 8); }),
+    grill: make(iron, (k) => { // 골이 진 네모난 그릴팬
+      slab(k, 2.36, 0.06, 1.96, [0, 0.49, 0], 0x2c3134, 0, 0.03); for (const x of [-1.17, 1.17]) slab(k, 0.08, 0.3, 2, [x, 0.61, 0], 0x33393d, 0, 0.03); for (const z of [-0.97, 0.97]) slab(k, 2.42, 0.3, 0.08, [0, 0.61, z], 0x33393d, 0, 0.03);
+      for (let i = 0; i < 13; i++) slab(k, 0.075, 0.1, 1.84, [-0.99 + i * 0.165, 0.565, 0], 0x3a4146, 0, 0.03);
+      k.rod([1.18, 0.66, 0.1], [2.35, 0.86, 0.45], 0.08, 0.1, 0x2b3034, 0, 16);
+    }),
     steamer: make(wood, (k) => { lathe(k, [[0, 0.46], [0.9, 0.46], [0.9, 0.7], [0, 0.7]], 0x7c878c); lathe(k, [[0, 0.88], [0.94, 0.88], [0.94, 1.16], [1.02, 1.16], [1.02, 0.7], [0, 0.7]], 0xd8ac68); for (const y of [0.78, 1.08]) lathe(k, [[1.03, y], [1.045, y + 0.02], [1.03, y + 0.04]], 0xa87a40); for (let i = 0; i < 13; i++) k.box(0.05, 0.02, 1.8 * Math.cos(((i - 6) / 7) * 1.4), [(i - 6) * 0.14, 0.9, 0], 0xb88a4c); }),
     tray: make(enamel, (k) => lathe(k, [[0, 0.5], [0.94, 0.5], [1.06, 0.84], [1.13, 0.84], [1.02, 0.44], [0, 0.44]], 0xd0603f)),
   };
-  const flames: THREE.Mesh[] = [];
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 8) * Math.PI * 2, inner = i > 7;
-    const f = new THREE.Mesh(new THREE.ConeGeometry(inner ? 0.05 : 0.085, 0.22, 10).translate(0, 0.11, 0), new THREE.MeshBasicMaterial({ color: inner ? 0xffe27a : 0x4aa8f0, transparent: true, opacity: 0.85 }));
-    f.position.set(Math.cos(a) * (inner ? 0.44 : 0.48), 0.29, Math.sin(a) * (inner ? 0.44 : 0.48));
-    f.rotation.set(0.5 * Math.sin(a), 0, -0.5 * Math.cos(a));
-    f.visible = false;
-    flames.push(f);
-    scene.add(f);
-  }
+  vessels.board.position.copy(SPOT.board); vessels.bowl.position.copy(SPOT.bowl);
+  for (const v of ['pan', 'pot', 'grill', 'steamer', 'tray', 'fryer'] as const) vessels[v].position.copy(SPOT.hob);
   const soup = makeLiquid(scene.environment);
-  scene.add(soup.mesh);
+  work.add(soup.mesh);
   // 병에서 흘러내리는 줄기
   const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1, 1, 14, 8, true).translate(0, -0.5, 0), new THREE.MeshPhysicalMaterial({ roughness: 0.06, clearcoat: 1, transparent: true, opacity: 0.88, envMap: scene.environment, side: THREE.DoubleSide }));
   stream.visible = false;
-  scene.add(stream);
+  work.add(stream);
   const cloudy = document.createElement('canvas'); // 김 한 덩이의 부드러운 그림
   cloudy.width = cloudy.height = 64;
   { const c = cloudy.getContext('2d')!, g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }
-  const steam = Array.from({ length: 12 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cloudy), transparent: true, depthWrite: false, opacity: 0 })); s.renderOrder = 24; scene.add(s); return s; });
+  const steam = Array.from({ length: 12 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cloudy), transparent: true, depthWrite: false, opacity: 0 })); s.renderOrder = 24; work.add(s); return s; });
 
   // ── 도구
-  const tool = (material: THREE.Material, build: (k: Kit) => void) => { const kit = new Kit(820); build(kit); const m = kit.mesh(material); m.visible = false; scene.add(m); return m; };
+  const tool = (material: THREE.Material, build: (k: Kit) => void) => { const kit = new Kit(820); build(kit); const m = kit.mesh(material); m.visible = false; work.add(m); return m; };
   const knife = tool(steel, (k) => { // 날이 아래(-y), 손잡이가 +z
     const blade = new THREE.Shape([[-0.5, 0], [0.42, 0], [0.42, 0.26], [-0.3, 0.26], [-0.46, 0.14]].map(([x, y]) => new THREE.Vector2(x, y)));
     k.add(new THREE.ExtrudeGeometry(blade, { depth: 0.022, bevelEnabled: false }), 0xdfe8ec, place([0, 0, 0], [0, -Math.PI / 2, 0], 1.25));
     slab(k, 0.09, 0.15, 0.62, [0, 0.24, 0.82], 0x3a2418, 0, 0.04); for (const z of [0.66, 0.84, 1.02]) k.add(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 12), 0xf0e8d8, place([0, 0.24, z], [0, 0, Math.PI / 2]));
   });
+  const resting = new THREE.Mesh(knife.geometry, steel); // 쉬는 칼은 도마 옆에 눕혀 둔다
+  resting.castShadow = resting.receiveShadow = true;
+  resting.position.set(SPOT.board.x - 1.98, 0.05, SPOT.board.z - 0.1); resting.rotation.set(0, 0.12, Math.PI / 2);
+  scene.add(resting);
   const ladle = tool(stone, (k) => { k.rod([0, 0.06, 0], [0.32, 1.5, 0.12], 0.032, 0.04, 0xb98a56, 0, 10); k.add(new THREE.SphereGeometry(0.17, 20, 10, 0, 6.3, 1.4, 1.75), 0xb98a56, place([0, 0.14, 0])); });
 
   // ── 가루와 튀는 물, 반짝임
@@ -111,17 +110,17 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
   grains.frustumCulled = false;
   grains.castShadow = true;
   grains.setColorAt(0, new THREE.Color());
-  scene.add(grains);
+  work.add(grains);
   const spill = (d: Drop) => { if (drops.length >= MAX) { const i = drops.findIndex((o) => !o.stay || o.landed); drops.splice(Math.max(0, i), 1); } drops.push(d); };
 
   // ── 재료. main은 주재료, side는 부재료
   const food = new THREE.Group(), extras = new THREE.Group(), shapes = new THREE.Group(), bed = new THREE.Group();
-  const reveal = createReveal(scene);
-  scene.add(food, extras, shapes, bed);
+  const reveal = createReveal(work);
+  work.add(food, extras, shapes, bed);
   let menu: Menu, on: Vessel = 'board', main: Batch = batch(), side: Batch = batch(), doughs: Batch = batch();
   let parts: Part[] = [], garnish: (Part & { name: string; melt: boolean })[] = [], spots: { x: number; z: number; r: number }[] = [], heaps: { heap: Heap; t: number }[] = [], temporary: THREE.BufferGeometry[] = [];
-  let stage: 'whole' | 'tiles' | 'loose' = 'whole', heat = 0, cooked = 0, cookAt = 0, brown = 0, turn = 0, spin = 0, flip = 0, chop = 9, chopAt = 0, shake = 0, time = 0, cuts = 0, total = 0, scoring = false, served = 0, gone = false, zoom = 0, look = 0.4, red = false;
-  let pouring: { jar: THREE.Mesh; name: string; t: number; n: number } | null = null, creamy = 0, coat = 0, oil = 0, oily = 0, soak = 0, tint = new THREE.Color(), names: string[] = [];
+  let stage: 'whole' | 'tiles' | 'loose' = 'whole', heat = 0, cooked = 0, cookAt = 0, brown = 0, turn = 0, spin = 0, flip = 0, chop = 9, chopAt = 0, shake = 0, time = 0, cuts = 0, total = 0, scoring = false, served = 0, gone = false, fresh = true, red = false;
+  let pouring: { it: Goods; name: string; t: number; from: THREE.Vector3 }[] = [], creamy = 0, coat = 0, oil = 0, oily = 0, soak = 0, tint = new THREE.Color(), names: string[] = [];
   const zero = new THREE.Quaternion();
 
   const drop = (list: Part[], g: THREE.Group) => { for (const o of list) g.remove(o.mesh); };
@@ -186,7 +185,7 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
     list.forEach((b, i) => {
       const mesh = side.add(b.geo), o = at[i], r = rest(b, o.turn, 0.14 * Math.sin(i * 2.2)), under = wet ? wet - b.h * 0.4 : Math.max(floor + (on === 'bowl' ? 0.1 + 0.24 * Math.hypot(o.x, o.z) : 0) + bedTop(o.x, o.z), over(o.x, o.z)) + 0.012 * i;
       extras.add(mesh);
-      garnish.push({ mesh, name, melt: !!g.melt, from: { p: V(0.55, 1.9, 0.1), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(i, i * 2, 1)), s: b.s * 0.7 }, to: { p: V(o.x, under + r.lift, o.z), q: r.q, s: b.s }, t: -0.12 - i * 0.055, hop: 0.12, float: 0, seed: i + name.length * 3 });
+      garnish.push({ mesh, name, melt: !!g.melt, from: { p: V(0.1 * Math.sin(i), 1.5, 0.1), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(i, i * 2, 1)), s: b.s * 0.7 }, to: { p: V(o.x, under + r.lift, o.z), q: r.q, s: b.s }, t: -0.62 - i * 0.075, hop: 0.12, float: 0, seed: i + name.length * 3 });
       mesh.visible = false;
     });
   };
@@ -194,7 +193,8 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
   /** 그 자리에 놓인 재료의 윗면 높이 */
   const over = (x: number, z: number): number => {
     let y = 0;
-    for (const o of parts) { const d = Math.hypot(o.to.p.x - x, o.to.p.z - z); if (d > 1) continue; o.mesh.position.copy(o.to.p); o.mesh.quaternion.copy(o.to.q); o.mesh.scale.setScalar(o.to.s); o.mesh.updateMatrixWorld(true); ray.set(V(x, 3, z).add(food.position), V(0, -1, 0)); const b = new THREE.Box3().copy((o.mesh as THREE.Mesh).geometry.boundingBox!).applyMatrix4(o.mesh.matrixWorld); if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z) continue; const hit = ray.intersectObject(o.mesh, false)[0]; if (hit) y = Math.max(y, hit.point.y); }
+    work.updateWorldMatrix(true, false);
+    for (const o of parts) { const d = Math.hypot(o.to.p.x - x, o.to.p.z - z); if (d > 1) continue; o.mesh.position.copy(o.to.p); o.mesh.quaternion.copy(o.to.q); o.mesh.scale.setScalar(o.to.s); o.mesh.updateMatrixWorld(true); ray.set(V(x, 3, z).add(food.position).add(work.position), V(0, -1, 0)); const b = new THREE.Box3().copy((o.mesh as THREE.Mesh).geometry.boundingBox!).applyMatrix4(o.mesh.matrixWorld); if (ray.ray.origin.x < b.min.x || ray.ray.origin.x > b.max.x || ray.ray.origin.z < b.min.z || ray.ray.origin.z > b.max.z) continue; const hit = ray.intersectObject(o.mesh, false)[0]; if (hit) y = Math.max(y, hit.point.y - work.position.y); }
     return y;
   };
   /** 그릇에 깔리는 밥과 면 */
@@ -239,12 +239,12 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
     main = batch(); side = batch(); doughs = batch();
     parts = []; garnish = []; heaps = []; temporary = []; spots = [];
     served = 0;
-    if (pouring) { scene.remove(pouring.jar); pouring = null; }
+    pouring = [];
     stream.visible = false;
     drops.length = 0;
   };
   const move = (o: Part, dt: number, speed = 2.6): number => {
-    o.t = Math.min(1, o.t + dt * speed);
+    o.t = Math.min(1, o.t + dt * (o.pace ?? speed));
     const k = clamp(o.t, 0, 1), e = k * k * (3 - 2 * k);
     o.mesh.visible = o.t >= 0;
     o.mesh.position.lerpVectors(o.from.p, o.to.p, e).y += Math.sin(k * Math.PI) * o.hop * 0.5;
@@ -253,11 +253,83 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
     return k;
   };
 
+  // ── 아랫장의 도구. 오늘 요리에 맞는 냄비와 팬이 들어 있다
+  const carried: Partial<Record<string, Exclude<Vessel, 'bowl'>>> = {};
+  const stock = (steps: Step[]) => {
+    const used = new Map(steps.filter((s) => s.on !== 'bowl').map((s) => [TOOL[s.on as 'pan'][0], s.on as Exclude<Vessel, 'bowl'>]));
+    for (const slot of ['board', 'pot', 'pan'] as const) {
+      const v = used.get(slot) ?? slot, body = new THREE.Group(), copy = vessels[v].clone();
+      copy.visible = true;
+      copy.traverse((o) => { o.visible = true; });
+      body.add(copy);
+      if (slot === 'board') { // 세워 둔 도마에 칼을 기대어 놓는다
+        copy.position.set(0, 0.9, 0); copy.rotation.x = Math.PI / 2 - 0.16;
+        const blade = new THREE.Mesh(knife.geometry, steel); blade.castShadow = true; blade.position.set(-0.25, 0.62, 0.32); blade.rotation.set(-0.16, Math.PI / 2, 0, 'YXZ'); body.add(blade);
+      } else copy.position.set(0, -0.46, 0);
+      carried[TOOL[v][1]] = v;
+      larder.stock(slot, TOOL[v][1], body, slot === 'pan' ? 1.12 : slot === 'pot' ? 0.24 : 0, v === 'fryer' ? -1.1 : 0);
+    }
+  };
+
+  // ── 카메라
+  let gaze: Gaze = 'room', snap = true, laying = false, box = { x: 0, y: 0, w: 1, h: 1 };
+  const now = { at: V(), dir: V(0, 0, 1), away: 20, ox: 0, oy: 0, wide: 10 }, sunny = V(-3.2, 5.4, 5.4).normalize(), whole0 = { at: V(-1.2, 1.75, 0), dir: V(0, 0.15, 1), w: 21.2, h: 13.2 };
+  /** 보는 곳을 화면의 빈 자리(box) 가운데에 맞춘다 */
+  const aim = (dt: number) => {
+    const flat = on === 'board' || on === 'bowl', high = served ? 0.2 : flat ? 0.3 : 0.58, view = gaze === 'room' ? whole0 : gaze === 'work' ? { at: V(0, high + (laying ? 0.16 : 0), laying ? -0.42 : 0).add(work.position), dir: V(0, 0.6, 0.8), w: served ? 3.2 : 3.5, h: served ? 2.5 : laying ? 3.2 : flat ? 2.35 : 2.6 } : kitchen.places[gaze].view;
+    const { w: W, h: H } = display, tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2, away = Math.max(view.h / (box.h / H), view.w / ((W / H) * (box.w / W))) / tan, k = snap ? 1 : 1 - Math.exp(-dt * (gaze === 'work' ? 5.5 : 6.5));
+    now.at.lerp(view.at, k); now.dir.lerp(V().copy(view.dir).normalize(), k).normalize();
+    now.away = Math.exp(lerp(Math.log(now.away), Math.log(away), k));
+    now.ox = lerp(now.ox, W / 2 - box.x - box.w / 2, k); now.oy = lerp(now.oy, H / 2 - box.y - box.h / 2, k);
+    now.wide = lerp(now.wide, gaze === 'work' ? 4.6 : Math.max(view.w, view.h) * 0.62, k);
+    snap = false;
+    camera.position.copy(now.at).addScaledVector(now.dir, now.away);
+    camera.lookAt(now.at);
+    camera.aspect = W / H;
+    camera.setViewOffset(W, H, now.ox, now.oy, W, H);
+    camera.updateMatrixWorld();
+    // 그림자는 보는 만큼만 촘촘하게 만든다
+    const r = now.wide, c = sun.shadow.camera;
+    if (Math.abs(c.right - r) > 0.01) { Object.assign(c, { left: -r, right: r, top: r, bottom: -r }); c.updateProjectionMatrix(); }
+    sun.target.position.copy(now.at);
+    sun.position.copy(now.at).addScaledVector(sunny, 20);
+  };
+  const p2 = new THREE.Vector2(), p3 = V();
+
   return {
-    scene, camera,
+    scene, camera, larder,
+    get gaze() { return gaze; },
+    /** 보는 곳을 바꾼다. 찬장이나 냉장고면 문이 열린다 */
+    look(to: Gaze): void { gaze = to; kitchen.open(to === 'room' || to === 'work' || to === 'tray' ? null : to); },
+    /** 화면에서 가리지 않는 자리 */
+    frame(x: number, y: number, w: number, h: number): void { box = { x, y, w, h }; },
+    /** 화면의 점이 가리키는 물건이나 문 */
+    find(x: number, y: number) { return gaze === 'work' ? null : larder.find(p2.set((x / display.w) * 2 - 1, 1 - (y / display.h) * 2), camera, gaze === 'room' ? null : gaze); },
+    /** 3D 자리를 화면의 점으로 */
+    project(at: THREE.Vector3): { x: number; y: number } { p3.copy(at).project(camera); return { x: ((p3.x + 1) / 2) * display.w, y: ((1 - p3.y) / 2) * display.h }; },
+    /** 지금 조리하는 자리 */
+    get center() { return p3.set(0, FLOOR[on][0], 0).add(work.position).clone(); },
+    /** 재료를 집어 조리하는 자리 뒤에 늘어놓는다. i번째, 모두 n개 */
+    bring(name: string, i: number, n: number, landed: () => void): void {
+      const gap = Math.min(0.95, 4.5 / n), x = Math.max(work.position.x, 1.35) + (i - (n - 1) / 2) * gap;
+      larder.take(name, V(x, 0, -2.02), gap * 1.25, landed);
+    },
+    /** 아랫장의 도구를 제자리에 놓는다 */
+    fetch(name: string, landed: () => void): void {
+      const v = carried[name]!;
+      larder.take(name, V(0, v === 'board' ? 0 : 0.46, 0).add(spotOf(v)), 9, () => { vessels[v].visible = true; larder.goods.get(name)!.mode = 'gone'; landed(); });
+    },
     /** 새 요리를 시작한다 */
-    begin(m: Menu, plain = false): void {
+    begin(m: Menu, dark: boolean, steps: Step[], plain = false): void {
       wipe();
+      kitchen.night(dark);
+      sun.color.set(dark ? 0xffcf96 : 0xffecd2); sun.intensity = dark ? 1.35 : 2.45; sky.intensity = dark ? 0.16 : 0.4; scene.environmentIntensity = dark ? 0.3 : 0.52; // 밤에는 천장등 하나만 켠 듯 어둑하고 따뜻하게
+      for (const g of Object.values(vessels)) g.visible = false;
+      vessels.bowl.visible = steps.some((s) => s.on === 'bowl');
+      resting.visible = false;
+      fresh = snap = true;
+      stock(steps);
+      larder.reset();
       menu = m;
       names = plain ? [] : seasoning(m);
       coat = oil = oily = creamy = heat = cooked = cookAt = brown = turn = spin = flip = shake = cuts = soak = 0;
@@ -269,16 +341,27 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       main.state.uSauce.value.set(red ? brothOf(m.name).color : color);
       side.state.uSauce.value.set(color);
       on = 'board';
+      work.position.copy(SPOT.board);
       food.rotation.set(0, 0, 0);
       toWhole('board');
+      food.visible = extras.visible = shapes.visible = false;
     },
     clear: wipe,
     /** 다음 과정의 그릇과 도구를 꺼낸다 */
     step(s: Step): void {
       const from = on;
+      laying = s.kind === 'season'; // 늘어놓은 재료까지 보이게 조금 물러선다
+      if (s.kind === 'tools') { knife.visible = ladle.visible = false; heat = 0; return; }
       on = s.on;
-      for (const [k, g] of Object.entries(vessels)) g.visible = k === on;
-      stove.visible = ['pan', 'pot', 'fryer', 'steamer', 'tray'].includes(on);
+      larder.putAway();
+      const moved = V().subVectors(spotOf(from), spotOf(on));
+      work.position.copy(spotOf(on));
+      if (spotOf(on) === SPOT.hob) for (const v of ['pan', 'pot', 'grill', 'steamer', 'tray', 'fryer'] as const) vessels[v].visible = v === on;
+      vessels[on].visible = true;
+      if (fresh && on === 'board') toWhole('board'); // 재료를 도마에 올린다
+      const begun = fresh;
+      fresh = false;
+      shapes.visible = true;
       heat = 0;
       ladle.visible = s.kind === 'stir';
       knife.visible = ['score', 'slice', 'even'].includes(s.kind);
@@ -292,6 +375,7 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
         if (stage === 'whole') toWhole(on); else if (stage === 'tiles') toLoose(on); else { const list = dressOf(); lay(list, spread(list, on), 1); }
         if (garnish.length && from !== on) { if (on === 'fryer' || on === 'grill') { drop(garnish, extras); garnish = []; } else for (const o of garnish) { o.from = { p: o.mesh.position.clone(), q: o.mesh.quaternion.clone(), s: o.mesh.scale.x }; o.to.p.y += FLOOR[on][0] - FLOOR[from][0]; o.t = 0; } }
       }
+      if (moved.lengthSq() > 0.1 && !begun) for (const o of [...parts, ...garnish]) if (o.t < 1) { o.from.p.add(moved); o.hop = 2.4; o.pace = 1.7; }
       if (from !== on && !(on === 'fryer')) drops.length = 0;
       food.visible = s.kind !== 'shape' && !shaped;
       extras.visible = s.kind !== 'shape' && !shaped;
@@ -320,11 +404,11 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       shake = 1;
       for (let i = 0; i < 46; i++) spill({ p: V((Math.random() - 0.5) * 1.7, 1.4 + Math.random() * 0.9, (Math.random() - 0.5) * 1), v: V((Math.random() - 0.5) * 0.4, -2, (Math.random() - 0.5) * 0.4), size: 0.014 + Math.random() * 0.012, color: new THREE.Color(0xc4ecf6), stay: false, landed: 0, spin: 0 });
     },
-    /** 양념을 기울여 붓는다 */
+    /** 가져다 둔 것을 넣는다. 병은 기울여 붓고 채소는 조각이 되어 떨어진다 */
     pour(name: string): void {
-      if (pouring) scene.remove(pouring.jar);
-      pouring = { jar: jar(name), name, t: 0, n: 0 };
-      scene.add(pouring.jar);
+      const it = larder.goods.get(name)!;
+      it.mode = 'pour';
+      pouring.push({ it, name, t: 0, from: it.body.position.clone().sub(work.position) });
       if (/우유|생크림|코코넛밀크|콩물/.test(name)) creamy = Math.min(1, creamy + 0.5);
       if (/식용유|올리브유|버터|참기름/.test(name)) { if (on === 'fryer') oil = 0.01; else oily = 1; }
       if (menu.style === 'fried' && /밀가루|빵가루|달걀/.test(name)) coat = Math.min(1, coat + 0.45);
@@ -333,7 +417,7 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       if (/간장|고추장|고춧가루|맛술|된장/.test(name)) soak = Math.min(1, soak + 0.4);
       if (/토마토|고추장|고춧가루/.test(name)) tint.lerp(new THREE.Color(0xc83c18), 0.3);
     },
-    get pouring() { return !!pouring && pouring.t < 0.75; },
+    get pouring() { return pouring.some((o) => o.t < 0.98); },
     /** 불의 세기 0~1과 익은 정도 */
     fire(power: number, done: number): void { heat = power; cookAt = Math.max(cookAt, done); },
     /** 국자가 돈 각도 */
@@ -349,6 +433,7 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       served = 0.001;
       heat = 0;
       knife.visible = ladle.visible = false;
+      larder.putAway();
       reveal.start(photo);
     },
     update(dt: number): void {
@@ -391,8 +476,8 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
         soup.mesh.userData.boil = ease(soup.mesh.userData.boil ?? 0, boil, 4);
         soup.mesh.scale.set(r, 1, r);
         soup.mesh.position.y = line;
-        for (const o of [main.state, side.state, ...heaps.map((h) => h.heap.state)]) { o.uLevel.value = line; o.uMurk.value.copy(soup.color); o.uDeep.value = thin ? 0 : on === 'fryer' ? 2.4 : lerp(9, 2.4, b.clear); }
-      } else for (const o of [main.state, side.state, ...heaps.map((h) => h.heap.state)]) o.uLevel.value = -9;
+        for (const o of [main.state, side.state, ...heaps.map((h) => h.heap.state)]) { o.uLevel.value = line + work.position.y; o.uMurk.value.copy(soup.color); o.uDeep.value = thin ? 0 : on === 'fryer' ? 2.4 : lerp(9, 2.4, b.clear); }
+      } else for (const o of [main.state, side.state, ...heaps.map((h) => h.heap.state)]) o.uLevel.value = -99;
 
       // 조각들: 제자리로 날아가고, 끓으면 둥실거린다
       const bob = heat * (wet ? 1 : on === 'pan' ? 0.25 : 0);
@@ -419,6 +504,7 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       } else food.position.z = 0;
 
       // 칼: 다음 자를 자리 위에서 기다리다 내려친다
+      resting.visible = vessels.board.visible && !knife.visible;
       if (knife.visible) {
         const wide = scoring && stage === 'whole' ? lerp(-0.5, 0.36, clamp(cuts, 0, 3) / 3) : lerp(-0.6, 0.64, clamp((chop < 0.16 ? chopAt - 1 : cuts) / Math.max(1, total - 1), 0, 1)) + (cuts - total / 2) * 0.02;
         const down = chop < 0.16 ? Math.sin((chop / 0.16) * Math.PI) : 0;
@@ -429,9 +515,11 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       bed.position.y = on === 'pot' ? 0.9 : on === 'bowl' ? 0.32 : floor + 0.005;
 
       // 불과 김
-      const burning = stove.visible && heat > 0;
-      flames.forEach((f, i) => { f.visible = burning; f.scale.set(1, (0.4 + heat * 0.4) * (0.9 + 0.15 * Math.sin(time * 19 + i * 2.3)), 1); });
-      fire.intensity = (served ? 0 : heat) * (on === 'grill' ? 6 : 1.6) * (0.9 + 0.1 * Math.sin(time * 21));
+      kitchen.fire(served || !/pan|pot|fryer|steamer|tray|grill/.test(on) ? 0 : heat, Math.sin(time * 9));
+      kitchen.update(dt);
+      larder.update(dt, camera.view ? Math.min(1.3, display.h / 720) : 1);
+      aim(dt);
+      fire.intensity = (served ? 0 : heat) * 0.18 * (0.9 + 0.1 * Math.sin(time * 21));
       const hot = heat > 0.05 && !served ? heat : served > 0.7 && menu && !raw && !/회|샐러드|무침|냉채|주$/.test(menu.name) ? 0.42 : 0;
       steam.forEach((s, i) => {
         const k = (time * 0.42 + i / 12) % 1, m = s.material as THREE.SpriteMaterial;
@@ -443,24 +531,37 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       });
       if (heat > 0.05 && show && Math.random() < dt * (on === 'fryer' ? 46 : on === 'pan' ? 26 : 10)) { const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * room * 0.8; spill({ p: V(Math.cos(a) * d, line + 0.02, Math.sin(a) * d), v: V(0, 0.9 + Math.random() * 0.6, 0), size: 0.008 + Math.random() * 0.01, color: tmp.copy(soup.color).lerp(MILK, 0.3).clone(), stay: false, landed: 0, spin: 0 }); }
 
-      // 양념 붓기: 다가와 기울이고 물러난다
+      // 넣기: 그릇 위로 와서 기울이거나 조각이 되고, 병은 물러난다
       stream.visible = false;
-      if (pouring) {
-        pouring.t += dt;
-        const { jar: j, name, t } = pouring, { fall, color } = PANTRY[name], solid = hasBit(name) || fall === 'chunk' || name === '쌀', tilt = Math.min(1, t / 0.22) * (t > 0.85 ? Math.max(0, 1 - (t - 0.85) / 0.25) : 1), surface = line > 0 ? line : floor + 0.05;
-        j.scale.setScalar(0.8);
-        j.position.set(lerp(1.5, 0.62, tilt), Math.min(floor + 1.1, 1.75) + (fall === 'powder' ? 0.07 * Math.sin(t * 34) * tilt : 0), 0.1);
-        j.rotation.z = tilt * (solid ? 0.9 : 2.05);
+      for (const o of [...pouring]) {
+        o.t += dt;
+        const { it, name } = o, { fall, color } = PANTRY[name], t = o.t - 0.34, body = it.body, pour = tips(name), solid = hasBit(name) || fall === 'chunk' || name === '쌀', surface = line > 0 ? line : floor + 0.05, come = clamp(o.t / 0.34, 0, 1), near = come * come * (3 - 2 * come);
+        if (!pour) {
+          tmp3.set(0, floor + 1.15, 0.1);
+          body.position.lerpVectors(o.from, tmp3, near).add(work.position); body.position.y += 0.6 * Math.sin(near * Math.PI);
+          body.rotation.set(0.3 * near, near * 1.2 + t, 0);
+          body.scale.setScalar(it.size * (1 - 0.35 * near) * Math.max(0.001, 1 - clamp((t - 0.12) / 0.3, 0, 1) ** 2));
+          if (t > 0.45) it.mode = 'gone';
+          if (t > 0.7) pouring.splice(pouring.indexOf(o), 1);
+          continue;
+        }
+        const tilt = clamp(t / 0.22, 0, 1) * (t > 0.85 ? Math.max(0, 1 - (t - 0.85) / 0.22) : 1), away = clamp((t - 0.98) / 0.36, 0, 1), k0 = near * (1 - away * away * (3 - 2 * away)), a = tilt * (solid ? 1.75 : fall === 'powder' ? 2.2 : 2), size = lerp(it.size, Math.min(it.size, 0.92), near), h = it.tall * size;
+        // 주둥이가 그릇 가운데 위에 오도록 몸통의 자리를 거꾸로 구한다
+        const mx = -0.02, my = surface + (fall === 'powder' ? 0.85 : 0.72) + (fall === 'powder' ? 0.05 * Math.sin(t * 34) * tilt : 0);
+        tmp3.set(mx + Math.sin(a) * h, my - Math.cos(a) * h + (1 - tilt) * h, 0.1);
+        body.position.lerpVectors(o.from, tmp3, k0).add(work.position); body.position.y += 0.5 * Math.sin(k0 * Math.PI) * (away ? 0.4 : 1);
+        body.rotation.set(0, 0, a);
+        body.scale.setScalar(size);
         if (fall === 'liquid' && !solid && t > 0.18 && t < 0.86) { // 매끈한 물줄기
-          const k = clamp((t - 0.18) / 0.12, 0, 1), end = clamp((0.86 - t) / 0.14, 0, 1), top = V(j.position.x - 0.52, j.position.y - 0.16, 0.1), high = (top.y - surface) * k;
+          const k = clamp((t - 0.18) / 0.12, 0, 1), end = clamp((0.86 - t) / 0.14, 0, 1), top = V(mx, my, 0.1), high = (top.y - surface) * k;
           stream.visible = true;
           stream.position.copy(top); stream.position.y -= (top.y - surface) * (1 - end);
-          const w = 0.032 * (0.85 + 0.12 * Math.sin(time * 31)); stream.scale.set(w * 0.8, Math.max(0.01, high * end), w * 0.8);
+          const w = 0.036 * (0.85 + 0.12 * Math.sin(time * 31)); stream.scale.set(w * 0.8, Math.max(0.01, high * end), w * 0.8);
           stream.rotation.set(0, time * 3, 0);
           (stream.material as THREE.MeshPhysicalMaterial).color.set(color);
         }
-        if (fall === 'powder' && !solid && t > 0.2 && t < 0.8) { const coarse = /참깨|빵가루/.test(name); for (let i = 0; i < (coarse ? 3 : 6); i++) { const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * room * 0.75; spill({ p: V(j.position.x - 0.42, j.position.y - 0.12, 0.1), v: V((Math.cos(a) * d - j.position.x + 0.42) / 0.42, -0.6, (Math.sin(a) * d - 0.1) / 0.42), size: coarse ? 0.012 + Math.random() * 0.005 : 0.004 + Math.random() * 0.004, color: new THREE.Color(color).multiplyScalar(0.88 + Math.random() * 0.15), stay: true, landed: 0, spin: Math.random() * 6 }); } }
-        if (t > 1.1) { scene.remove(j); pouring = null; }
+        if (fall === 'powder' && !solid && t > 0.2 && t < 0.8) { const coarse = /참깨|빵가루/.test(name); for (let i = 0; i < (coarse ? 3 : 6); i++) { const q = Math.random() * 6.28, d = Math.sqrt(Math.random()) * room * 0.75; spill({ p: V(mx, my, 0.1), v: V((Math.cos(q) * d - mx) / 0.42, -0.6, (Math.sin(q) * d - 0.1) / 0.42), size: coarse ? 0.012 + Math.random() * 0.005 : 0.004 + Math.random() * 0.004, color: new THREE.Color(color).multiplyScalar(0.88 + Math.random() * 0.15), stay: true, landed: 0, spin: Math.random() * 6 }); } }
+        if (t > 1.34) { it.mode = 'row'; pouring.splice(pouring.indexOf(o), 1); }
       }
       // 떨어지는 것들
       let n = 0;
@@ -499,35 +600,23 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
         served += dt;
         if (!gone && reveal.covered) { // 연기에 다 가려졌으니 쓰던 것을 치운다
           gone = true;
-          for (const g of Object.values(vessels)) g.visible = false;
-          stove.visible = food.visible = extras.visible = shapes.visible = bed.visible = soup.mesh.visible = false;
+          vessels[on].visible = food.visible = extras.visible = shapes.visible = bed.visible = soup.mesh.visible = false;
           drops.length = 0;
         }
         reveal.update(dt);
       }
     },
-    /** 화면의 한 구역에 그린다 */
-    render(renderer: THREE.WebGLRenderer, x: number, y: number, w: number, h: number): void {
-      camera.aspect = w / h;
-      const wide = lerp(on === 'board' || on === 'grill' ? 3.45 : 3.3, 3.2, clamp(served / 0.6, 0, 1)), back = Math.max(4.6, wide / (0.48 * camera.aspect)), aim = served ? 0.2 : on === 'board' || on === 'bowl' ? 0.3 : 0.58;
-      zoom = zoom ? lerp(zoom, back, 0.12) : back;
-      look = lerp(look, aim, 0.12);
-      camera.position.set(0, look + zoom * 0.6, zoom * 0.8);
-      camera.lookAt(0, look, 0);
-      camera.updateProjectionMatrix();
-      if (served) reveal.fit(camera, look, zoom);
+    /** 화면 가득 그린다 */
+    render(renderer: THREE.WebGLRenderer): void {
+      if (served) reveal.fit(camera, now.at.y - work.position.y, now.away * (box.h / display.h));
+      renderer.getDrawingBufferSize(larder.aura.size).divideScalar(renderer.getPixelRatio());
       const shadows = renderer.shadowMap.needsUpdate;
       renderer.shadowMap.needsUpdate = true;
-      renderer.setViewport(x, y, w, h);
-      renderer.setScissor(x, y, w, h);
-      renderer.setScissorTest(true);
-      renderer.clearDepth();
+      renderer.clear();
       renderer.render(scene, camera);
-      renderer.setScissorTest(false);
-      renderer.setViewport(0, 0, renderer.domElement.width / renderer.getPixelRatio(), renderer.domElement.height / renderer.getPixelRatio());
       renderer.shadowMap.needsUpdate = shadows;
     },
   };
 }
-const tmp = new THREE.Color(), OIL = new THREE.Color(0xf59a14), SOY = new THREE.Color(0x3a1808), MILK = new THREE.Color(0xfff2dc);
+const tmp3 = new THREE.Vector3(), tmp = new THREE.Color(), OIL = new THREE.Color(0xf59a14), SOY = new THREE.Color(0x3a1808), MILK = new THREE.Color(0xfff2dc);
 const mat4 = new THREE.Matrix4(), rot = new THREE.Matrix4(), quat = new THREE.Quaternion(), euler = new THREE.Euler();

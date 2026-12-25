@@ -18,7 +18,7 @@ const spring = (k: number): number => 1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 
 interface Puff { s: THREE.Sprite; angle: number; reach: number; size: number; delay: number; rise: number; roll: number; front: boolean }
 
 /** 완성 연출: 연기구름이 펑 터지고 그 속에서 요리 사진이 튀어나온다 */
-export function createReveal(scene: THREE.Scene) {
+export function createReveal(scene: THREE.Object3D) {
   const group = new THREE.Group();
   group.visible = false;
   scene.add(group);
