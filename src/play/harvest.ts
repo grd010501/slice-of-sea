@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 import { type Clay, type Hue, type P3, TAU, V, bell, clamp, lerp, mix, noise, soft } from '../food/clay';
 import { place } from '../props/kit';
-import { curve, ring } from './roots';
+import { curve, frame, ring } from './roots';
 import type { Make } from './pantry';
 
 /** 밭에서 거둔 것 여섯 가지: 햇감자, 덩굴째 토마토, 자른 레몬, 버섯 모둠, 바질 다발, 잎채소 모둠. 받은 사진의 생김새를 따랐다 */
 type V3 = THREE.Vector3;
-const frame = (at: P3, x: V3, y: V3): THREE.Matrix4 => { const a = x.clone().normalize(), b = y.clone().addScaledVector(a, -y.dot(a)).normalize(); return new THREE.Matrix4().makeBasis(a, b, a.clone().cross(b)).setPosition(...at); };
 
 // ── 감자
 const potato = (c: Clay, seed: number, r: P3) => {
