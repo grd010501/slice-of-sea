@@ -4,9 +4,9 @@ import type { Make } from './pantry';
 
 /** 향채와 뿌리채소 여섯 가지: 쪽이 드러난 통마늘, 양파, 생강, 대파, 고추, 조선무 */
 /** 여러 값을 부드럽게 잇는다. t는 0~1 */
-const curve = (t: number, k: number[]) => { const f = clamp(t, 0, 0.9999) * (k.length - 1), i = Math.floor(f), at = (n: number) => k[clamp(n, 0, k.length - 1)], [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], x = f - i; return b + 0.5 * x * (c - a + x * (2 * a - 5 * b + 4 * c - d + x * (3 * (b - c) + d - a))); };
+export const curve = (t: number, k: number[]) => { const f = clamp(t, 0, 0.9999) * (k.length - 1), i = Math.floor(f), at = (n: number) => k[clamp(n, 0, k.length - 1)], [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], x = f - i; return b + 0.5 * x * (c - a + x * (2 * a - 5 * b + 4 * c - d + x * (3 * (b - c) + d - a))); };
 /** 한 바퀴 돌아 이어지는 잡음 */
-const ring = (a: number, k: number, y: number) => noise(Math.cos(a) * k + 7, Math.sin(a) * k + y + 5);
+export const ring = (a: number, k: number, y: number) => noise(Math.cos(a) * k + 7, Math.sin(a) * k + y + 5);
 /** 가는 뿌리 수염 */
 const beard = (c: Clay, at: P3, n: number, r: number, long: number, dir: (k: number) => P3, color: Hue = 0xd9c7a0) => {
   for (let k = 0; k < n; k++) { const [x, y, z] = dir(k), a = k * 2.4, d = r * Math.sqrt((k + 0.5) / n), s = long * (0.6 + 0.5 * noise(k * 3.1, 2)), p: P3 = [at[0], at[1] + (x ? Math.cos(a) * d : 0), at[2] + Math.sin(a) * d]; if (!x) p[0] += Math.cos(a) * d; c.limb([p, [p[0] + x * s * 0.5, p[1] + y * s * 0.4, p[2] + z * s * 0.5 + 0.01 * Math.sin(k * 5)], [p[0] + x * s, p[1] + y * s, p[2] + z * s]], [0.0065, 0.005, 0.0025], mix(color, 0xf4ead2, noise(k * 1.7, 4)), { rows: 5, sides: 5, gloss: 0.25 }); }

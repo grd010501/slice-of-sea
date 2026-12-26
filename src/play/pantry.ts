@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { relief } from '../core/surface';
-import { Clay, type Hue, TAU, V, bell, lerp, mix, noise, soft } from '../food/clay';
+import { Clay, TAU, V, lerp, mix, noise, soft } from '../food/clay';
 import { foodMaterial } from '../food/material';
 import { Kit, place } from '../props/kit';
 import { patch } from '../props/patch';
 import { FONT } from './plate';
+import { HARVEST } from './harvest';
 import { ROOTS } from './roots';
 import { BLOCK, BLOCKS, type Block } from './blocks';
 import { BOTTLED, BOTTLES, type Bottled, isTinted } from './bottles';
@@ -120,67 +121,17 @@ export class Make {
 // ── 자주 쓰는 그릇
 const GLASS = 0xf4fbfa;
 
-// ── 채소와 과일
-type At = [number, number, number, number?]; // x, z, 도는 각, 크기
-const spread = (c: Clay, spots: At[], build: (i: number) => void) => spots.forEach(([x, z, turn, s = 1], i) => c.within(place([x, 0, z], [0, turn, 0], s), () => build(i)));
-/** 여러 값을 부드럽게 잇는다. t는 0~1 */
-const curve = (t: number, k: number[]) => { const f = Math.min(0.9999, Math.max(0, t)) * (k.length - 1), i = Math.floor(f), at = (n: number) => k[Math.min(k.length - 1, Math.max(0, n))], [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], x = f - i; return b + 0.5 * x * (c - a + x * (2 * a - 5 * b + 4 * c - d + x * (3 * (b - c) + d - a))); };
-const potato = (c: Clay, i: number) => c.ball([0, 0.25, 0], [0.4, 0.25, 0.29], (d) => mix(mix(0xdcb478, 0xb98c4e, noise(d.x * 4 + i, d.y * 4 + d.z * 3)), 0x8a6234, 0.6 * soft(noise(d.x * 9 + i * 3, d.z * 9 + d.y * 5), 0.72, 0.86)), { seg: 40, kind: 'skin', mark: 1.1, gloss: 0.3, lump: (d) => 0.07 * (noise(d.x * 1.8 + i * 4, d.z * 1.8 + d.y) - 0.5) - 0.05 * soft(noise(d.x * 6 + i * 7, d.y * 6 + d.z * 6), 0.76, 0.9) });
-const tomato = (c: Clay, i: number) => {
-  c.sheet({ nu: 28, nv: 56, wrapV: true, flip: true, gloss: 0.96, thin: 0.35,
-    at: (u, v) => { const a = v * TAU, b = u * Math.PI, lobes = 1 + 0.03 * Math.cos(a * 5 + i) * Math.sin(b), r = Math.sin(b) ** 0.86 * 0.36 * lobes; return V(Math.cos(a) * r, 0.3 + Math.cos(b) * 0.29 - 0.075 * Math.exp(-((u / 0.12) ** 2)), Math.sin(a) * r); },
-    color: (u, v) => mix(mix(0xe02a14, 0xc41c0c, noise(v * 6 + i, u * 4)), 0xe8842c, 0.5 * Math.exp(-((u / 0.16) ** 2))) });
-  for (let k = 0; k < 5; k++) { const a = k * 1.257 + i; c.limb([[0, 0.535, 0], [Math.cos(a) * 0.1, 0.57, Math.sin(a) * 0.1], [Math.cos(a) * 0.2, 0.555 + 0.02 * (k % 2), Math.sin(a) * 0.2]], [0.028, 0.03, 0.004], 0x4a8a2c, { rows: 8, sides: 7, flat: 0.35, gloss: 0.4 }); }
-  c.limb([[0, 0.53, 0], [0.01, 0.62, 0], [0.04, 0.7, 0.01]], [0.02, 0.018, 0.024], 0x5a8f34, { rows: 5, sides: 8 });
-};
-const lemon = (c: Clay, i: number) => c.limb([[-0.36, 0.26, 0], [-0.2, 0.26, 0], [0.2, 0.26, 0], [0.38, 0.26, 0]], (t) => 0.262 * Math.max(0.12, Math.sin(Math.PI * lerp(0.06, 0.95, t)) ** 0.62) * (t > 0.9 ? 0.86 : 1), (t, a) => mix(mix(0xffdf38, 0xf2bc14, noise(t * 6 + i, a)), 0xb9c23a, 0.5 * bell(t, 0.07) + 0.4 * bell(t - 1, 0.05)), { rows: 30, sides: 30, kind: 'skin', mark: 0.8, gloss: 0.7, thin: 0.2 });
-const shroom = (c: Clay, i: number) => {
-  c.limb([[0, 0, 0], [0, 0.14, 0], [0.01, 0.3, 0]], [0.1, 0.075, 0.085], (t, a) => mix(0xf8efdc, 0xe0ccaa, noise(t * 5, a * 3)), { rows: 12, sides: 16, kind: 'fiber', mark: 0.6, gloss: 0.3 });
-  c.sheet({ nu: 26, nv: 44, wrapV: true, flip: true, kind: 'skin', mark: 0.5, gloss: 0.42, thin: 0.15,
-    at: (u, v) => { const a = v * TAU, k = u * 1.5, b = Math.min(1, k) * 1.62, r = (k <= 1 ? Math.sin(b) : 1 - (k - 1) * 1.7) * 0.31 * (1 + 0.025 * Math.sin(a * 3 + i)); return V(Math.cos(a) * r, 0.28 + (k <= 1 ? Math.cos(b) * 0.21 : -0.012 + (k - 1) * 0.05), Math.sin(a) * r); },
-    color: (u, v) => (u > 0.68 ? mix(0xe8d4b0, 0xb89468, 0.5 + 0.5 * Math.sin(v * TAU * 26)) : mix(mix(0x8a5a34, 0x6a4024, noise(v * 9 + i, u * 6)), 0xd8b48a, 0.5 * soft(noise(v * 34 + i, u * 24), 0.7, 0.84))) });
-};
-/** 잎 하나를 그 자리에서 세운다. lean은 바깥으로 눕는 정도 */
-const frond = (c: Clay, turn: number, long: number, wide: number, lean: number, tone: [Hue, Hue], o: { frill?: number; from?: number; curl?: number; seed?: number; fine?: number; shape?: number[]; cup?: number } = {}) => {
-  const { frill = 0.12, from = 0.05, curl = 0.5, seed = 0, fine = 1, cup = 0, shape = [0.3, 0.42, 0.6, 0.8, 0.96, 1, 0.9, 0.6, 0.12] } = o;
-  c.within(place([0, 0, 0], [0, turn, 0]), () => c.blade({ nu: Math.round(20 * fine), nw: Math.round(10 * fine), up: V(0, 0.25 + 0.6 * Math.sin(lean), 0.7), kind: 'leaf', mark: 0.7, gloss: 0.6, thin: 0.5, thick: (u, w) => 0.004 + 0.02 * bell(w - 0.5, 0.08) * (1 - 0.7 * u),
-    at: (u, w) => { // 뿌리에서 lean만큼 눕고, cup이면 끝이 다시 안으로 오므라든다
-      const q = w * 2 - 1, W = wide * 0.5 * curve(u, shape), bend = lean + 0.55 * u - cup * u * u * 2, ripple = frill * 0.1 * Math.sin(u * 15 + q * 4 + seed * 2.1) * Math.abs(q) ** 3 * soft(u, 0.15, 0.6);
-      return V(Math.sin(q * curl) / Math.max(0.3, curl) * W, Math.cos(bend * 0.8) * long * u + ripple * 0.7 + 0.01, from + Math.sin(bend * 0.8) * long * u - (1 - Math.cos(q * curl)) * W * 1.1 + ripple); },
-    coord: (u, w) => [w * 2 - 1, u, seed], color: (u, w) => mix(mix(tone[1], tone[0], soft(u, 0.1, 0.55)), tone[1], 0.75 * bell(w - 0.5, 0.06) * (1 - 0.55 * u)) }));
-};
-const lettuce = (c: Clay) => {
-  for (let k = 0; k < 8; k++) frond(c, k * 0.785, 0.86 + 0.05 * (k % 3), 0.92, 0.42, [0x5a9a28, 0xdcecb0], { frill: 0.75, from: 0.1, curl: 0.9, cup: 0.1, seed: k });
-  for (let k = 0; k < 7; k++) frond(c, k * 0.9 + 0.4, 0.96, 0.86, 0.2, [0x7cb638, 0xe8f2c4], { frill: 0.3, from: 0.09, curl: 1.0, cup: 0.32, fine: 1.2, seed: k + 20 });
-  for (let k = 0; k < 6; k++) frond(c, k * 1.05 + 0.2, 0.92, 0.66, 0.06, [0xa6d05a, 0xf2f8d4], { frill: 0.12, from: 0.06, curl: 1.1, cup: 0.42, fine: 1.2, seed: k + 40 });
-  c.limb([[0, 0, 0], [0, 0.1, 0]], [0.14, 0.13], 0xf0f2d8, { rows: 3, sides: 18 });
-};
-const basil = (m: Make) => {
-  m.lathe('solid', [[0, 0], [0.26, 0], [0.33, 0.42], [0.37, 0.42], [0.375, 0.54], [0.33, 0.54], [0.31, 0.46], [0, 0.46]], (p) => mix(0xc46a42, 0xa85030, noise(p.x * 5, p.y * 6 + p.z * 5)));
-  m.lathe('dust', [[0, 0.5], [0.31, 0.47]], 0x4a3322);
-  m.food((c) => { for (let s = 0; s < 7; s++) { const a = s * 2.4, d = 0.06 + 0.13 * Math.sqrt(s / 7), top = 0.96 + 0.16 * Math.sin(s * 1.7), x = Math.cos(a) * d, z = Math.sin(a) * d; c.limb([[x, 0.46, z], [x * 1.4, 0.7, z * 1.4], [x * 1.9, top, z * 1.9]], [0.016, 0.014, 0.01], 0x7aa040, { rows: 8, sides: 7 });
-    for (let k = 0; k < 7; k++) { const t = 0.35 + 0.65 * (k / 6), turn = k * 1.57 + s; c.within(place([x * (1 + 0.9 * t), lerp(0.5, top, t), z * (1 + 0.9 * t)], [0, 0, 0]), () => frond(c, turn, k === 6 ? 0.16 : 0.27, k === 6 ? 0.12 : 0.21, 0.95 - 0.35 * t, [0x458a22, 0x86bc48], { from: 0.012, frill: 0.05, curl: 0.55, seed: s + k, fine: 0.55, shape: [0.15, 0.62, 0.95, 1, 0.94, 0.8, 0.58, 0.32, 0.04] })); } } });
-};
 
 // ── 하나씩
 const BUILD: Record<string, (m: Make) => void> = {
-  ...SPICES, ...STAPLES, ...BOTTLES, ...DAIRY, ...BLOCKS, ...ROOTS,
+  ...SPICES, ...STAPLES, ...BOTTLES, ...DAIRY, ...BLOCKS, ...ROOTS, ...HARVEST,
   빵: (m) => loaf(m), 또띠아: (m) => tortilla(m),
   김: (m) => { for (let k = 0; k < 9; k++) m.kit('gloss').add(wavy(1.06, 0.8, k), mix(0x16241a, 0x24382a, 0.5 + 0.5 * Math.sin(k * 3)), place([0.012 * Math.sin(k * 2), 0.02 + k * 0.021, 0.012 * Math.cos(k * 3)], [0, 0.03 * Math.sin(k * 4), 0]), 0.1); m.block('solid', 0.36, 0.23, 0.86, [0, 0.112, 0], 0xf3e8cc, 0.02); m.face(0.33, 0.33, [0, 0.231, 0], [-Math.PI / 2, 0, 0]); m.face(0.34, 0.2, [0, 0.112, 0.432]); },
   달걀: (m) => { // 종이 판에 담긴 여섯 알
     m.block('solid', 1.3, 0.2, 0.9, [0, 0.1, 0], 0xb9ab94, 0.06); for (let k = 0; k < 6; k++) { const x = (k % 3 - 1) * 0.41, z = (k < 3 ? -1 : 1) * 0.21; m.lathe('solid', [[0.17, 0.12], [0.2, 0.25], [0.21, 0.25], [0.2, 0.17]], 0xa99a82, place([x, 0, z])); m.food((c) => c.within(place([x, 0.34, z]), () => c.sheet({ nu: 26, nv: 30, wrapV: true, flip: true, at: (u, v) => { const a = v * TAU, b = u * Math.PI, y = Math.cos(b), r = Math.sin(b) * 0.168 * (1 - 0.16 * y); return V(Math.cos(a) * r, y * 0.225, Math.sin(a) * r); }, color: () => mix(k % 3 ? 0xe6b88e : 0xf2d2ae, 0xc48a5c, 0.2 * noise(k * 9, 2)), gloss: 0.4, thin: 0.25, kind: 'skin', mark: 0.25 }))); } },
-  감자: (m) => m.food((c) => spread(c, [[-0.4, -0.1, 0.3], [0.42, -0.06, -0.5, 0.94], [0.02, 0.4, 0.1, 0.86]], (i) => potato(c, i))),
-  토마토: (m) => m.food((c) => spread(c, [[-0.38, -0.08, 0.2], [0.38, -0.1, 1.2, 0.95], [0.02, 0.44, 2.1, 0.9]], (i) => tomato(c, i))),
-  레몬: (m) => m.food((c) => { spread(c, [[-0.34, -0.12, 0.5], [0.34, 0.02, -0.4, 0.95]], (i) => lemon(c, i)); c.within(place([-0.02, 0.27, 0.36], [0, 0, 0]), () => half(c)); }),
-  버섯: (m) => m.food((c) => spread(c, [[-0.3, -0.08, 0], [0.3, -0.12, 1, 1.05], [0.02, 0.32, 2, 0.86]], (i) => shroom(c, i))),
-  허브: (m) => basil(m), 채소: (m) => m.food((c) => c.within(place([0, 0, 0], [0, 0.3, 0], 0.98), () => lettuce(c))),
   김치: (m) => { m.lathe('glass', [[0, 0], [0.42, 0], [0.46, 0.05], [0.46, 0.62], [0.42, 0.7]], GLASS); m.lathe('gloss', [[0.45, 0.67], [0.47, 0.68], [0.47, 0.8], [0.44, 0.83], [0, 0.83]], 0xc8371f); m.lathe('fluid', [[0, 0.03], [0.4, 0.03], [0.42, 0.08], [0.42, 0.34], [0, 0.34]], 0xb8300f); m.food((c) => { for (let k = 0; k < 26; k++) { const a = k * 2.4, d = 0.2 + 0.05 * (k % 2); c.within(place([Math.cos(a) * d, 0.13 + 0.018 * k, Math.sin(a) * d], [0.2 * Math.sin(k), a, 0.3 * Math.cos(k * 2)]), () => c.blade({ nu: 12, nw: 6, thick: () => 0.012, kind: 'leaf', mark: 0.5, gloss: 0.96, thin: 0.4, at: (u, w) => V((u - 0.5) * 0.26, 0.04 * Math.sin(u * 7 + k) + 0.03 * Math.cos(w * 9), (w - 0.5) * 0.2), coord: (u, w) => [w * 2 - 1, u, k], color: (u, w) => mix(k % 3 ? 0xd43c14 : 0xf0c488, 0xa8240c, noise(u * 6 + k, w * 5)) })); } }); m.wrap(0.46, 0.2, 0.52, 1.1); },
 };
 const wavy = (w: number, d: number, seed: number) => { const g = new THREE.BoxGeometry(w, 0.008, d, 16, 1, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + 0.007 * Math.sin(p.getX(i) * 9 + seed) * Math.cos(p.getZ(i) * 7 + seed * 2)); g.computeVertexNormals(); return g; };
-const half = (c: Clay) => c.within(place([0, 0, 0], [1.25, 0.2, 0]), () => {
-  c.sheet({ nu: 16, nv: 36, wrapV: true, at: (u, v) => { const a = v * TAU, b = u * Math.PI / 2; return V(Math.cos(a) * Math.sin(b) * 0.255, -Math.cos(b) * 0.27, Math.sin(a) * Math.sin(b) * 0.255); }, color: () => 0xf8cc20, kind: 'skin', mark: 0.8, gloss: 0.7 });
-  c.sheet({ nu: 14, nv: 90, wrapV: true, flip: true, at: (u, v) => { const a = v * TAU, r = u * 0.255; return V(Math.cos(a) * r, 0.006 * Math.sin(a * 9) ** 2 * u, Math.sin(a) * r); }, gloss: 1, thin: 0.7, color: (k, v) => { const s = Math.abs((v * 9) % 1 - 0.5) * 2; return k > 0.95 ? 0xf2c21c : k > 0.84 ? 0xfffbe4 : k < 0.1 ? 0xfff8dc : s > 0.86 ? 0xfffbe6 : mix(0xffe65a, 0xf6cc2c, noise(v * 60, k * 7)); } });
-});
 const loaf = (m: Make) => m.food((c) => {
   // 식빵: 봉긋한 산 두 개와 썰어 놓은 두 장
   const outline = (v: number, k = 1): [number, number] => { const a = v * TAU, x = Math.cos(a), y = Math.sin(a), X = Math.sign(x) * Math.abs(x) ** 0.34 * 0.4, top = y > 0 ? 0.7 + 0.1 * Math.sqrt(Math.max(0, 1 - (x * 0.98) ** 2)) : 0; return [X * k * (y > 0.35 ? 1.06 : 1), lerp(0.36, y > 0 ? top : 0.015, Math.abs(y) ** 0.3) * (y > 0 ? k : 1)]; };
