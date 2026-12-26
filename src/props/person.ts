@@ -6,7 +6,7 @@ import { patch } from './patch';
 interface Head { n: number; count: number; min: number[]; size: number; bones: [string, number, [number, number, number]][] }
 
 /** data URI를 그대로 푼다. 어떤 곳에서 열어도 막히지 않게 fetch를 쓰지 않는다 */
-async function unpack(uri: string): Promise<Uint8Array> {
+export async function unpack(uri: string): Promise<Uint8Array> {
   const text = atob(uri.slice(uri.indexOf(',') + 1)), bytes = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
