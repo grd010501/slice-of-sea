@@ -49,7 +49,7 @@ export const TOOLS = /* glsl */ `${NOISE}
     return dot(bent, bent) > 1e-12 ? normalize(bent) : n;
   }`;
 
-type Skin = 'creature' | 'rock' | 'coral' | 'sand' | 'wood' | 'glaze' | 'quartz' | 'grain' | 'dust' | 'brushed' | 'crystals' | 'sugar' | 'flakes' | 'pepper' | 'wrinkle' | 'powder' | 'stoneware' | 'root' | 'paper' | 'curd';
+type Skin = 'creature' | 'rock' | 'coral' | 'sand' | 'wood' | 'glaze' | 'quartz' | 'grain' | 'dust' | 'brushed' | 'crystals' | 'sugar' | 'flakes' | 'pepper' | 'wrinkle' | 'powder' | 'stoneware' | 'root' | 'paper' | 'curd' | 'shell' | 'laver' | 'crust' | 'sponge' | 'griddle';
 /** at: 무늬를 매길 좌표를 고르는 GLSL, 높이는 h(표면 단위 길이), 어두워지는 정도는 shade로 돌려준다 */
 const HEIGHT: Record<Skin, string> = {
   // vKind 0 지느러미, 1 비늘, 2 껍질과 살갗, 3 매끈한 큰 동물
@@ -183,6 +183,33 @@ const HEIGHT: Record<Skin, string> = {
     float keep = 1.0 - smoothstep(0.003, 0.014, gritSize(q)), n = pock(q);
     normal = tilt(normal, vec3(pock(q + vec3(0.002, 0.0, 0.0)), pock(q + vec3(0.0, 0.002, 0.0)), pock(q + vec3(0.0, 0.0, 0.002))) - n, 0.42 * keep);
     shade = 1.0 - 0.16 * keep * (1.0 - n);`,
+  // 달걀 껍데기: 오목한 숨구멍이 촘촘하다
+  shell: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.002, 0.009, gritSize(q)), n = pit(q);
+    normal = tilt(normal, vec3(pit(q + vec3(0.002, 0.0, 0.0)), pit(q + vec3(0.0, 0.002, 0.0)), pit(q + vec3(0.0, 0.0, 0.002))) - n, 0.05 * keep);
+    shade = 1.0 - 0.24 * keep * (1.0 - n);`,
+  // 김: 오그라든 해초 결. 얇은 자리는 빛이 비쳐 연둣빛이다
+  laver: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.003, 0.02, gritSize(q)), n = weed(q), thin = smoothstep(0.7, 0.82, sNoise(q.zxy * 58.0 + 2.0 * sNoise(q * 21.0))) * smoothstep(0.35, 0.65, sNoise(q * 9.0 + 3.0));
+    normal = tilt(normal, vec3(weed(q + vec3(0.003, 0.0, 0.0)), weed(q + vec3(0.0, 0.003, 0.0)), weed(q + vec3(0.0, 0.0, 0.003))) - n, 1.5 * keep);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.42, 0.03), 0.62 * keep * thin);
+    shade = 0.55 + 0.9 * n;`,
+  // 빵 껍질: 잔주름과 고운 기포 자국
+  crust: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.003, 0.016, gritSize(q)), n = fluff(q);
+    normal = tilt(normal, vec3(fluff(q + vec3(0.002, 0.0, 0.0)), fluff(q + vec3(0.0, 0.002, 0.0)), fluff(q + vec3(0.0, 0.0, 0.002))) - n, 0.5 * keep);
+    shade = 0.88 + 0.24 * n;`,
+  // 식빵 속살: 크고 작은 구멍
+  sponge: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.003, 0.016, gritSize(q)), n = pore(q);
+    normal = tilt(normal, vec3(pore(q + vec3(0.002, 0.0, 0.0)), pore(q + vec3(0.0, 0.002, 0.0)), pore(q + vec3(0.0, 0.0, 0.002))) - n, 0.6 * keep);
+    shade = 1.0 - 0.36 * keep * (1.0 - n);`,
+  // 번철에 구운 또띠아: 부푼 물집과 그을린 점
+  griddle: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.003, 0.018, gritSize(q)), n = blister(q), far = sNoise(vec3(q.xz * 7.5, floor(q.y * 27.8) * 3.7)), spot = smoothstep(0.7, 0.82, far + 0.16 * (sNoise(q * 34.0) - 0.5)), burn = smoothstep(0.8, 0.9, far + 0.24 * (sNoise(q * 52.0) - 0.5));
+    normal = tilt(normal, vec3(blister(q + vec3(0.003, 0.0, 0.0)), blister(q + vec3(0.0, 0.003, 0.0)), blister(q + vec3(0.0, 0.0, 0.003))) - n, 0.8 * keep);
+    diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.52, 0.22, 0.045), 0.7 * spot), vec3(0.1, 0.035, 0.012), 0.8 * burn);
+    shade = 0.86 + 0.26 * n;`,
   // 가로로 간 금속
   brushed: /* glsl */ `
     float keep = 1.0 - smoothstep(0.004, 0.03, fwidth(q.y) + fwidth(q.z)), n = sNoise(q * vec3(1.2, 120.0, 120.0));
@@ -208,8 +235,12 @@ const GRITS = /* glsl */ `
   float fold(vec3 q) { return smoothstep(0.0, 0.42, abs(sNoise(q * 88.0 + 1.6 * sNoise(q * 40.0)) - 0.5) * 2.0) * 0.8 + 0.2 * sNoise(q * 210.0); }
   float fluff(vec3 q) { q = mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6) * q; return 0.34 * sNoise(q * 22.0) + 0.3 * sNoise(q * 55.0) + 0.22 * sNoise(q * 120.0) + 0.14 * sNoise(q * 230.0); }
   float pock(vec3 q) { return 1.0 - 0.7 * smoothstep(0.8, 0.92, sNoise(q * 40.0)) - 0.35 * smoothstep(0.76, 0.9, sNoise(q * 120.0 + 4.0)) - 0.12 * sNoise(q * 24.0); }
+  float pit(vec3 q) { q = mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6) * q; return 1.0 - 0.6 * smoothstep(0.56, 0.8, sNoise(q * 120.0)) - 0.4 * smoothstep(0.55, 0.8, sNoise(q * 210.0 + 4.0)); }
+  float weed(vec3 q) { q = mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6) * q; float a = 1.0 - abs(sNoise(q * 26.0 + 1.4 * sNoise(q * 11.0)) - 0.5) * 2.0; return 0.5 * a * a + 0.3 * sNoise(q * 60.0) + 0.2 * sNoise(q * 140.0); }
+  float pore(vec3 q) { q = mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6) * q; return 1.0 - 0.75 * smoothstep(0.7, 0.84, sNoise(q * 30.0)) - 0.5 * smoothstep(0.62, 0.82, sNoise(q * 74.0 + 4.0)) - 0.25 * sNoise(q * 150.0); }
+  float blister(vec3 q) { q = mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6) * q; return 0.55 * smoothstep(0.4, 0.8, sNoise(q * 20.0)) + 0.3 * sNoise(q * 48.0) + 0.15 * sNoise(q * 120.0); }
   float bark(vec3 q) { q = mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6) * q; return 0.4 * sNoise(q * 34.0 + 1.5 * sNoise(q * 17.0)) + 0.35 * sNoise(q * 95.0) + 0.25 * sNoise(q * 210.0); }`;
-const GRITTY = new Set<Skin>(['crystals', 'sugar', 'flakes', 'pepper', 'wrinkle', 'powder', 'stoneware', 'root', 'paper', 'curd']);
+const GRITTY = new Set<Skin>(['crystals', 'sugar', 'flakes', 'pepper', 'wrinkle', 'powder', 'stoneware', 'root', 'paper', 'curd', 'shell', 'laver', 'crust', 'sponge', 'griddle']);
 
 /** 가까이서 보이는 잔무늬와 요철을 더한다. 멀어지면 저절로 사라져 깜빡이지 않는다. world면 놓인 자리의 좌표로 무늬를 매긴다 */
 export function relief<T extends THREE.MeshStandardMaterial>(material: T, skin: Skin, world = false): T {
