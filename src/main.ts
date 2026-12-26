@@ -19,6 +19,7 @@ import { createKitchen } from './play/kitchen';
 import { createMarket } from './play/market';
 import { MENUS, canCook } from './play/menus';
 import { createShop } from './play/shop';
+import { createStore } from './play/store';
 import { createPanel, toggleFullscreen } from './play/panel';
 import { createAlbum } from './play/photo';
 import { isBare, isOpen } from './play/recipes';
@@ -105,6 +106,7 @@ const restWhenTired = (dt: number) => {
   if (kitchen.open) kitchen.toggle(false);
   if (market.open) market.toggle(false);
   if (shop.open) shop.toggle(false);
+  if (store.open) store.toggle(false);
   save();
   sound.lull();
   hud.sleep(daylight.night > 0.5, energy() ? '밤이 깊었습니다.' : '에너지를 모두 사용하였습니다.', () => {
@@ -241,17 +243,21 @@ const shop = createShop(album, game, sound, {
   today: () => daylight.day, dateOf: daylight.dateOf, first: () => game.meet === 0 || game.meet === 1,
   bought: () => { guide.did('buy'); trader.greet(); save(); },
 });
+const store = createStore(album, game);
 album.loaded = () => { kitchen.refresh(); market.refresh(); shop.refresh(); codex.refresh(); };
 codex.basket = shop.cart; // 도감에서 담은 재료까지 함께 센다
-const reading = () => codex.open || kitchen.open || market.open || shop.open;
+const reading = () => codex.open || kitchen.open || market.open || shop.open || store.open;
 /** 가게에서 펼치면 요리 도감이 나오고, 닫으면 담아 둔 그대로 가게로 돌아온다 */
 const openCodex = () => { if (indoors) return; if (kitchen.open) kitchen.toggle(false); if (kitchen.open) return; if (market.open) market.toggle(false); panel.toggle(false); if (!shop.open) game.fresh = false; codex.toggle(daylight.night > 0.5, shop.open); };
 
 /** 주방은 메인섬의 집에 있다 */
-const openKitchen = () => { if (diving || hud.busy || daylight.skipping) return; if (codex.open) openCodex(); if (market.open) market.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
+const openKitchen = () => { if (diving || hud.busy || daylight.skipping) return; if (codex.open) openCodex(); if (market.open) market.toggle(false); if (shop.open) shop.toggle(false); if (store.open) store.toggle(false); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
 
 /** 요리와 해산물은 섬에서 판다 */
 const openMarket = () => { if (diving || indoors || hud.busy || kitchen.cooking) return; if (codex.open) openCodex(); if (kitchen.open) kitchen.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); market.toggle(daylight.night > 0.5); };
+
+/** 재고관리는 로비의 매니저에게서 열고, 닫으면 로비로 돌아온다 */
+const openStore = () => { if (!indoors || hud.busy || kitchen.open) return; hud.endTalk(); panel.toggle(false); store.toggle(daylight.night > 0.5); };
 
 /** 상인의 배를 누르면 바로 가게가 열린다 */
 const openShop = () => { if (diving || indoors || hud.busy || kitchen.cooking || !trader.here) return; if (codex.open) { openCodex(); if (shop.open) return; } if (kitchen.open) kitchen.toggle(false); if (market.open) market.toggle(false); hud.ask(null); panel.toggle(false); shop.toggle(daylight.night > 0.5); if (shop.open) { trader.greet(); guide.did('shop'); } };
@@ -295,11 +301,11 @@ const hud = createHud({
   talk: (choice) => {
     if (choice === 'cook') { hud.endTalk(); openKitchen(); }
     else if (choice === 'close') { sound.tick(); hud.endTalk(); }
-    else { sound.tick(); hud.say('재고관리 화면은 현재 준비 중입니다.', '다른 업무를 선택해 주세요.'); } // 4단계에서 잇는다
+    else { sound.tick(); openStore(); }
   },
   sell: openMarket,
   shop: openShop,
-}, codex, kitchen, market, shop, panel, guide, settle);
+}, codex, kitchen, market, shop, store, panel, guide, settle);
 const block = createBlock(), coral = createReef(), house = createHouse(), foliage = createFoliage();
 scene.add(
   lights.group, backdrop.group, block, createTerrain(), createRocks(), coral,
@@ -341,7 +347,7 @@ window.addEventListener('wheel', (e) => {
   if (panel.contains(e.clientX, e.clientY)) e.stopPropagation();
   if (!reading()) return;
   e.stopPropagation(); // 도감을 보는 동안에는 확대 대신 책장을 넘긴다
-  if (Math.abs(e.deltaY) > 20) (codex.open ? codex : market.open ? market : shop.open ? shop : kitchen).turn(Math.sign(e.deltaY));
+  if (Math.abs(e.deltaY) > 20) (codex.open ? codex : market.open ? market : shop.open ? shop : store.open ? store : kitchen).turn(Math.sign(e.deltaY));
 }, true);
 /** Esc: 펼친 것을 닫는다. 바닷속에서는 섬으로 돌아갈지 묻고, 로비에서는 맵으로 돌아가고, 섬에서는 설정을 연다 */
 const escape = () => {
@@ -349,6 +355,7 @@ const escape = () => {
   else if (kitchen.open) openKitchen();
   else if (market.open) openMarket();
   else if (shop.open) openShop();
+  else if (store.open) openStore();
   else if (hud.hidden) hud.hidden = false;
   else if (hud.busy) return;
   else if (panel.open) panel.toggle(false);
@@ -579,7 +586,7 @@ renderer.setAnimationLoop((now) => {
   lookOn(dt);
   if (indoors) { steer(); lobby!.look(-push.x * dt, push.y * dt * 0.7); } else view().update(dt, steer());
   if (diving && push.lengthSq() > 0.1 && !hud.busy && (swum += dt) > 1.2) guide.did('swim');
-  const paused = !daylight.skipping && (hud.busy || hud.leaving || hud.talking || panel.open || codex.open || kitchen.open || shop.open); // 하루가 멈춰 있는 때
+  const paused = !daylight.skipping && (hud.busy || hud.leaving || hud.talking || panel.open || codex.open || kitchen.open || shop.open || store.open); // 하루가 멈춰 있는 때
   daylight.update(paused ? 0 : dt);
   if (!paused && !daylight.skipping) spend(dt * (diving ? DRAIN.sea : DRAIN.isle));
   if (today !== daylight.day) { today = daylight.day; save(); } // 날이 바뀔 때마다 저장한다

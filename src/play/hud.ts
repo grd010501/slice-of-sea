@@ -5,6 +5,7 @@ import { type createCodex } from './codex';
 import type { createKitchen } from './kitchen';
 import type { createMarket } from './market';
 import type { createShop } from './shop';
+import type { createStore } from './store';
 import { ENERGY, coins } from './economy';
 import { createRest, ring as drawRing } from './rest';
 import { FACTS } from './facts';
@@ -167,7 +168,7 @@ export interface HudState {
  * 왼쪽 위 날짜와 에너지(바닷속에서는 옆에 목숨), 오른쪽 위 돈과 설정, 왼쪽 아래 도감과 팔기, 오른쪽 아래 다음 날.
  * PC의 바닷속에는 커서가 없으므로 버튼마다 누를 키를 함께 보여 준다
  */
-export function createHud(actions: Actions, codex: ReturnType<typeof createCodex>, kitchen: ReturnType<typeof createKitchen>, market: ReturnType<typeof createMarket>, shop: ReturnType<typeof createShop>, panel: ReturnType<typeof createPanel>, guide: Guide, settle: ReturnType<typeof createSettle>) {
+export function createHud(actions: Actions, codex: ReturnType<typeof createCodex>, kitchen: ReturnType<typeof createKitchen>, market: ReturnType<typeof createMarket>, shop: ReturnType<typeof createShop>, store: ReturnType<typeof createStore>, panel: ReturnType<typeof createPanel>, guide: Guide, settle: ReturnType<typeof createSettle>) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
   const skip = new Plate(132, 52), gear = new Plate(BUTTON, BUTTON), clock = new Plate(208, 60);
@@ -208,9 +209,9 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     return { plate, cap };
   });
   let farAlpha = 0;
-  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, sell.mesh, skip.mesh, gear.mesh, sail.mesh, resort.mesh, map.mesh, out.mesh, book.mesh, alert.mesh, sign.mesh, pad.mesh, tooFar.mesh, ...keys.map((o) => o.cap.mesh), guide.group, veil.group, talk.mesh, leave.group, panel.mesh, codex.mesh, market.mesh, shop.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
+  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, sell.mesh, skip.mesh, gear.mesh, sail.mesh, resort.mesh, map.mesh, out.mesh, book.mesh, alert.mesh, sign.mesh, pad.mesh, tooFar.mesh, ...keys.map((o) => o.cap.mesh), guide.group, veil.group, talk.mesh, leave.group, panel.mesh, codex.mesh, market.mesh, shop.mesh, store.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
   const asks: { spot: Spot; plate: Plate; grow: number }[] = [{ spot: 'dock', plate: sail, grow: 0 }, { spot: 'house', plate: resort, grow: 0 }];
-  const reading = () => codex.open || kitchen.open || market.open || shop.open; // 도감, 주방, 팔기, 상인의 가게를 펼쳤다
+  const reading = () => codex.open || kitchen.open || market.open || shop.open || store.open; // 도감, 주방, 팔기, 상인의 가게, 재고관리를 펼쳤다
   const browsing = () => shop.open && !codex.open; // 가게에서는 도감 버튼을 그대로 둔다
   sail.mesh.visible = resort.mesh.visible = map.mesh.visible = out.mesh.visible = alert.mesh.visible = sign.mesh.visible = false;
   const buttons = [
@@ -281,6 +282,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     rest.layout(w, h);
     market.layout();
     shop.layout();
+    store.layout();
     codex.layout();
     kitchen.layout();
   };
@@ -471,7 +473,6 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     /** 매니저와 이야기하는 중 */
     get talking() { return talk.open; },
     talk(m: Moment): void { hintTime = 0; talk.start(m); },
-    say: talk.speak,
     endTalk(): void { talk.close(); },
     askLeave(on: boolean): void { leave.toggle(on, lastDark); },
     sleep(dark: boolean, why: string, change: () => void): void { panel.toggle(false); talk.close(); leave.toggle(false); asked = null; rest.start(dark, why, () => { power = 0; change(); }); },
@@ -494,7 +495,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       if (settle.busy) settle.press();
       if (busy()) return true;
       if (browsing() && at(x, y)?.plate === book) { actions.codex(); return true; }
-      if (reading()) { (codex.open ? codex : market.open ? market : shop.open ? shop : kitchen).press(x, y); return true; }
+      if (reading()) { (codex.open ? codex : market.open ? market : shop.open ? shop : store.open ? store : kitchen).press(x, y); return true; }
       if (leave.open) {
         const on = leave.press(x, y);
         if (on) leave.toggle(false);
@@ -540,6 +541,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       settle.update(dt);
       market.update();
       shop.update();
+      store.update();
       codex.update();
       curtain.update(dt, s.night);
       veil.update(dt);

@@ -8,7 +8,7 @@ import { MENUS, canCook } from './menus';
 import { type Stock, isBare, isOpen, seasoning } from './recipes';
 import { cross, framed, lock, pager, shell, tone, write } from './skin';
 
-const UNIT = (s: Species) => (s.id === 'wakame' || s.id === 'kelp' ? '묶음' : s.habit === 'bed' ? '개' : '마리');
+export const UNIT = (s: Species) => (s.id === 'wakame' || s.id === 'kelp' ? '묶음' : s.habit === 'bed' ? '개' : '마리');
 
 /** 도감. 해산물: 얻은 것의 이름, 만들 수 있는 메뉴, 보유 개수. 요리: 필요한 해산물과 부재료, 가진 개수. goods는 가진 부재료, cuts는 잘라 쓰고 남은 것 */
 export function createCodex(album: Album, owned: Record<string, number>, seen: Set<string>, dishes: Record<string, number>, goods: Stock, cuts: Record<string, number>) {

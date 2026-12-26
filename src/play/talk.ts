@@ -89,7 +89,6 @@ export function createTalk() {
       hot = held = null;
       speak(...line.say.filter((s) => s !== undefined));
     },
-    speak,
     close(): void { open = false; },
     contains(x: number, y: number): boolean { const [u, v] = local(x, y); return open && ((u >= 0 && u <= W && v >= 0 && v <= BOX) || (u >= -GAP - card.w && u <= -GAP && v >= H - card.h && v <= H) || !!at(x, y)); },
     hover(x: number, y: number): void { hot = at(x, y); },
