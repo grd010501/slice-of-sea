@@ -329,10 +329,10 @@ export class Sound {
   drop(): void { this.graph?.drop(); }
 
   /** wave: 파도 세기 0~1, night: 밤의 정도 0~1 */
-  update(wave: number, night: number, diving: boolean): void {
+  update(wave: number, night: number, diving: boolean, indoors: boolean): void {
     if (!this.ctx || !this.graph || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime, g = this.graph;
-    g.lid.frequency.setTargetAtTime(diving ? 420 : 18000, now, 0.35);
+    g.lid.frequency.setTargetAtTime(diving ? 420 : indoors ? 1100 : 18000, now, 0.35);
     if (diving && Math.random() < 0.006) g.drop(0.25); // 이따금 올라오는 공기 방울
     g.sea.gain.setTargetAtTime((diving ? 0.14 : 0) + 0.05 + 0.13 * wave, now, 0.6);
     g.shore.gain.setTargetAtTime(0.75 + 0.75 * wave, now, 0.6);

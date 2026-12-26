@@ -138,6 +138,7 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
     scene.environment = next.texture;
   };
 
+  let seenNight = -1, seenDusk = -1;
   const now = { yaw: 0, pitch: 0, zoom: 0 }, want = { yaw: 0, pitch: 0, zoom: 0 }, dir = new THREE.Vector3(), home = new THREE.Spherical().setFromVector3(AIM.clone().sub(EYE)), ball = new THREE.Spherical();
   return {
     scene, camera,
@@ -148,6 +149,8 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
       lobbyLight.uDay.value.setRGB(lerp(1, 0.95, dusk) * k + 0.012 * night, lerp(1, 0.55, dusk) * k + 0.018 * night, lerp(1, 0.36, dusk) * k + 0.036 * night);
       lobbyLight.uWarm.value = lerp(0.72, 1.1, Math.max(night, dusk * 0.7));
       lobbyLight.uMoon.value = night;
+      if (Math.abs(night - seenNight) + Math.abs(dusk - seenDusk) < 0.12) return; // 비치는 모습은 눈에 띄게 바뀌었을 때만 다시 찍는다
+      [seenNight, seenDusk] = [night, dusk];
       capture();
     },
     resize(w: number, h: number, pixels: number): void {
@@ -162,7 +165,7 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
     look(x: number, y: number): void { want.yaw = clamp(want.yaw + x, -0.75, 0.75); want.pitch = clamp(want.pitch + y, -0.28, 0.24); },
     /** 앞으로 다가간다 (0~1) */
     zoom(by: number): void { want.zoom = clamp(want.zoom + by, 0, 1); },
-    home(): void { want.yaw = want.pitch = want.zoom = 0; },
+    home(atOnce = false): void { want.yaw = want.pitch = want.zoom = 0; if (atOnce) now.yaw = now.pitch = now.zoom = 0; },
     update(dt: number): void {
       lobbyLight.uTime.value += dt;
       for (const k of ['yaw', 'pitch', 'zoom'] as const) now[k] = damp(now[k], want[k], 7, dt);

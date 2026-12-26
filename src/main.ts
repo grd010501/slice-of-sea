@@ -12,6 +12,7 @@ import { createSeabed } from './dive/seabed';
 import { createCodex } from './play/codex';
 import { createCursor } from './play/cursor';
 import { type Spot, createHud } from './play/hud';
+import { type Lobby, createLobby } from './lobby/lobby';
 import { DRAIN, EFFORT, VISIT } from './play/economy';
 import { createGuide } from './play/guide';
 import { createKitchen } from './play/kitchen';
@@ -59,10 +60,14 @@ const sound = new Sound();
 /** 수중맵은 처음 나갈 때 만든다 (섬 화면의 시작 시간을 늘리지 않는다) */
 let sea: { seabed: Awaited<ReturnType<typeof createSeabed>>; life: Awaited<ReturnType<typeof createLife>> } | null = null;
 let diving = false;
+/** 리조트 로비. 처음 들어갈 때 만든다 */
+let lobby: Lobby | null = null;
+let indoors = false;
 let streak = 0;
 let shake = 0;
 const moveTo = (dive: boolean) => {
   diving = dive;
+  indoors = false;
   island.controls.enabled = !dive;
   reef.controls.enabled = dive;
   if (dive) { reef.reset(); grab(); }
@@ -112,7 +117,7 @@ const restWhenTired = (dt: number) => {
 };
 
 const travel = (dive: boolean) => {
-  if (hud.busy || reading() || dive === diving) return;
+  if (hud.busy || reading() || indoors || dive === diving) return;
   hud.ask(null);
   sound.plunge();
   const enter = () => moveTo(dive);
@@ -120,6 +125,29 @@ const travel = (dive: boolean) => {
     if (!dive) return enter();
     return (sea ? newSea(sea) : openSea()).then(enter, (error) => console.error('바닷속을 준비하지 못했습니다', error)); // 실패하면 섬에 남는다
   });
+};
+
+/** 맵과 리조트 로비를 오간다 */
+const visit = (enter: boolean) => {
+  if (diving || hud.busy || reading() || daylight.skipping || enter === indoors) return;
+  hud.ask(null);
+  panel.toggle(false);
+  sound.door(enter);
+  hud.veil.start(enter ? openLobby : () => moveTo(false));
+};
+const openLobby = async () => {
+  try {
+    await new Promise((done) => setTimeout(done, 60)); // 도는 고리가 먼저 그려지게 한다
+    const first = !lobby;
+    lobby ??= await createLobby(renderer);
+    lobby.resize(stage.w, stage.h, renderer.getPixelRatio());
+    lobby.home(true);
+    lobby.light(daylight.night, daylight.dusk);
+    lobby.update(0);
+    if (first) await renderer.compileAsync(lobby.scene, lobby.camera);
+    indoors = true;
+    island.controls.enabled = false;
+  } catch (error) { console.error('로비를 준비하지 못했습니다', error); } // 실패하면 섬에 남는다
 };
 
 /** 나갈 때마다 바다가 새로 정해진다 */
@@ -216,22 +244,22 @@ album.loaded = () => { kitchen.refresh(); market.refresh(); shop.refresh(); code
 codex.basket = shop.cart; // 도감에서 담은 재료까지 함께 센다
 const reading = () => codex.open || kitchen.open || market.open || shop.open;
 /** 가게에서 펼치면 요리 도감이 나오고, 닫으면 담아 둔 그대로 가게로 돌아온다 */
-const openCodex = () => { if (kitchen.open) kitchen.toggle(false); if (kitchen.open) return; if (market.open) market.toggle(false); panel.toggle(false); if (!shop.open) game.fresh = false; codex.toggle(daylight.night > 0.5, shop.open); };
+const openCodex = () => { if (indoors) return; if (kitchen.open) kitchen.toggle(false); if (kitchen.open) return; if (market.open) market.toggle(false); panel.toggle(false); if (!shop.open) game.fresh = false; codex.toggle(daylight.night > 0.5, shop.open); };
 
 /** 주방은 메인섬의 집에 있다 */
-const openKitchen = () => { if (diving || hud.busy || daylight.skipping) return; if (codex.open) openCodex(); if (market.open) market.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
+const openKitchen = () => { if (diving || indoors || hud.busy || daylight.skipping) return; if (codex.open) openCodex(); if (market.open) market.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
 
 /** 요리와 해산물은 섬에서 판다 */
-const openMarket = () => { if (diving || hud.busy || kitchen.cooking) return; if (codex.open) openCodex(); if (kitchen.open) kitchen.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); market.toggle(daylight.night > 0.5); };
+const openMarket = () => { if (diving || indoors || hud.busy || kitchen.cooking) return; if (codex.open) openCodex(); if (kitchen.open) kitchen.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); market.toggle(daylight.night > 0.5); };
 
 /** 상인의 배를 누르면 바로 가게가 열린다 */
-const openShop = () => { if (diving || hud.busy || kitchen.cooking || !trader.here) return; if (codex.open) { openCodex(); if (shop.open) return; } if (kitchen.open) kitchen.toggle(false); if (market.open) market.toggle(false); hud.ask(null); panel.toggle(false); shop.toggle(daylight.night > 0.5); if (shop.open) { trader.greet(); guide.did('shop'); } };
+const openShop = () => { if (diving || indoors || hud.busy || kitchen.cooking || !trader.here) return; if (codex.open) { openCodex(); if (shop.open) return; } if (kitchen.open) kitchen.toggle(false); if (market.open) market.toggle(false); hud.ask(null); panel.toggle(false); shop.toggle(daylight.night > 0.5); if (shop.open) { trader.greet(); guide.did('shop'); } };
 
 /** 상인은 7일마다 와서 하루 동안 머문다. 섬에 있고 화면이 비었을 때 들어온다 */
 const callTrader = () => {
   const due = daylight.day % VISIT === 0;
   if (!due) return trader.leave();
-  if (trader.coming || diving || hud.busy || reading() || daylight.skipping) return;
+  if (trader.coming || diving || indoors || hud.busy || reading() || daylight.skipping) return;
   trader.arrive(() => { game.trader = true; if (game.visit !== daylight.day) sound.berth(); game.visit = daylight.day; save(); });
 };
 
@@ -250,6 +278,7 @@ const applySettings = () => {
   if (shadow.mapSize.x !== q.shadow) { shadow.mapSize.set(q.shadow, q.shadow); shadow.map?.dispose(); shadow.map = null; }
   sea?.seabed.setShadow(q.shadow);
   sea?.seabed.setRange(q.range);
+  lobby?.resize(stage.w, stage.h, renderer.getPixelRatio());
   frame = 0; // 새 그림자를 곧바로 그린다
 };
 const panel = createPanel(settings, applySettings, () => guide.restart());
@@ -260,7 +289,8 @@ const hud = createHud({
   sail: () => travel(true),
   home: () => travel(false),
   codex: openCodex,
-  cook: openKitchen,
+  resort: () => visit(true),
+  map: () => visit(false),
   sell: openMarket,
   shop: openShop,
 }, codex, kitchen, market, shop, panel, guide, settle);
@@ -288,6 +318,7 @@ window.addEventListener('resize', () => {
   fitCanvas(renderer.domElement);
   island.resize();
   reef.resize();
+  lobby?.resize(stage.w, stage.h, renderer.getPixelRatio());
   hud.layout();
 });
 
@@ -306,7 +337,7 @@ window.addEventListener('wheel', (e) => {
   e.stopPropagation(); // 도감을 보는 동안에는 확대 대신 책장을 넘긴다
   if (Math.abs(e.deltaY) > 20) (codex.open ? codex : market.open ? market : shop.open ? shop : kitchen).turn(Math.sign(e.deltaY));
 }, true);
-/** Esc: 펼친 것을 닫는다. 바닷속에서는 섬으로 돌아갈지 묻고, 섬에서는 설정을 연다 */
+/** Esc: 펼친 것을 닫는다. 바닷속에서는 섬으로 돌아갈지 묻고, 로비에서는 맵으로 돌아가고, 섬에서는 설정을 연다 */
 const escape = () => {
   if (codex.open) openCodex();
   else if (kitchen.open) openKitchen();
@@ -316,6 +347,7 @@ const escape = () => {
   else if (hud.busy) return;
   else if (panel.open) panel.toggle(false);
   else if (diving) hud.askLeave(!hud.leaving);
+  else if (indoors) visit(false);
   else { hud.ask(null); panel.toggle(true); }
 };
 let unlocked = 0; // 브라우저가 Esc로 마우스를 풀어 준 때
@@ -331,7 +363,7 @@ window.addEventListener('keydown', (e) => {
   }
   held.add(e.code);
   if (e.repeat) return;
-  if (e.code === 'KeyR') view().reset();
+  if (e.code === 'KeyR') { if (indoors) lobby!.home(); else view().reset(); }
   if (e.code === 'Escape' && performance.now() - unlocked > 250) escape();
   if ((e.code === 'Space' || e.code === 'Enter') && !reading() && guide.key()) return;
   if (e.code === 'KeyO' && !hud.busy && !reading()) panel.toggle();
@@ -339,7 +371,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') openKitchen();
   if (e.code === 'KeyP') openMarket();
   if (e.code === 'KeyT') openShop();
-  if (e.code === 'KeyN' && !hud.asleep) daylight.nextDay();
+  if (e.code === 'KeyN' && !hud.asleep && !indoors && !hud.veil.busy) daylight.nextDay();
   if (e.code === 'KeyM') mute();
   if (e.code === 'KeyF') toggleFullscreen();
   if (e.code === 'KeyH') hud.hidden = !hud.hidden;
@@ -439,6 +471,7 @@ canvas.addEventListener('pointerup', (e) => {
   const quick = diving && e.pointerType === 'mouse' && e.timeStamp - downAt < 250;
   if (multi || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > (e.pointerType === 'touch' ? 10 : quick ? 60 : 5)) return;
   if (!blind(e) && hud.press(e.clientX, e.clientY)) return;
+  if (indoors) return;
   if (diving) {
     if (!energy()) return; // 곧 잠든다
     raycaster.setFromCamera(pointer.set(0, 0), reef.camera); // 어디를 누르든 화면 한가운데로 쏜다
@@ -479,6 +512,20 @@ const lookOn = (dt: number) => {
   const pull = (at: number, size: number) => { const k = Math.max(0, 1 - at / zone) - Math.max(0, 1 - (size - 1 - at) / zone); return -Math.sign(k) * Math.min(1, Math.abs(k)) ** 1.5; };
   reef.look(pull(mouse.x, stage.w) * 1.6 * dt, pull(mouse.y, stage.h) * 1.1 * dt);
 };
+// 로비: 끌면 고개를 돌리고, 휠이나 두 손가락으로 다가간다
+const fingers = new Map<number, { x: number; y: number }>();
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+canvas.addEventListener('pointerdown', (e) => { if (!indoors || hud.busy) return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); });
+window.addEventListener('pointermove', (e) => {
+  const last = fingers.get(e.pointerId);
+  if (!last) return;
+  const before = fingers.size === 2 ? spread() : 0, dx = e.clientX - last.x, dy = e.clientY - last.y;
+  [last.x, last.y] = [e.clientX, e.clientY];
+  if (!indoors) return;
+  if (before) lobby!.zoom((spread() - before) / (stage.h * 0.6)); else if (fingers.size === 1) lobby!.look(dx / stage.h, -dy / stage.h);
+});
+for (const name of ['pointerup', 'pointercancel'] as const) window.addEventListener(name, (e) => fingers.delete(e.pointerId));
+canvas.addEventListener('wheel', (e) => { if (indoors && !hud.busy) lobby!.zoom(-THREE.MathUtils.clamp(e.deltaY, -240, 240) / 1200); });
 let over = false, cursor = '';
 const arrow = createCursor();
 /** 바닷속을 다니는 동안에는 커서를 감춘다. 알림창이나 도감을 펼치면 다시 보인다. */
@@ -492,7 +539,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch' || e.buttons) return;
   if (blind(e)) return hud.hover(-1, -1);
   hud.hover(e.clientX, e.clientY);
-  over = hud.over(e.clientX, e.clientY) || (!diving && !!pointed(e));
+  over = hud.over(e.clientX, e.clientY) || (!diving && !indoors && !!pointed(e));
   showCursor(0);
 });
 
@@ -516,7 +563,7 @@ renderer.setAnimationLoop((now) => {
   const time = timer.getElapsed();
   showCursor(dt);
   lookOn(dt);
-  view().update(dt, steer());
+  if (indoors) { steer(); lobby!.look(-push.x * dt, push.y * dt * 0.7); } else view().update(dt, steer());
   if (diving && push.lengthSq() > 0.1 && !hud.busy && (swum += dt) > 1.2) guide.did('swim');
   const paused = !daylight.skipping && (hud.busy || hud.leaving || panel.open || codex.open || kitchen.open || shop.open); // 하루가 멈춰 있는 때
   daylight.update(paused ? 0 : dt);
@@ -525,15 +572,16 @@ renderer.setAnimationLoop((now) => {
   callTrader();
   restWhenTired(dt);
   scene.environmentIntensity = 0.34 - 0.26 * daylight.night;
-  sound.update(water.wave, daylight.night, diving);
+  sound.update(water.wave, daylight.night, diving, indoors);
   const aimed = diving && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera);
   hud.update(dt, {
-    night: daylight.night, date: daylight.date, hour: daylight.label, fps: settings.fps ? fps : '', diving, fresh: game.fresh, lives: lives(), energy: energy(), money: game.money, spots, guest: trader.here, view: view().camera,
+    night: daylight.night, date: daylight.date, hour: daylight.label, fps: settings.fps ? fps : '', diving, indoors, fresh: game.fresh, lives: lives(), energy: energy(), money: game.money, spots, guest: trader.here, view: view().camera,
     aimed, far: diving && !aimed && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera, 20), food: hasFood,
     wounded: diving ? sea!.life.wounded : [], attacker: (diving && /warn|charge/.test(sea!.life.attacker?.phase ?? '') && sea!.life.attacker?.u) || null,
   });
   renderer.shadowMap.needsUpdate = frame++ % QUALITY[settings.quality].every === 0;
-  if (hud.curtain.waiting) { // 물이 화면을 다 가렸으니 장면은 그리지 않고 준비에 힘을 쏟는다
+  if (hud.veil.waiting) { // 다 가려져 있으니 로비를 준비하는 데 힘을 쏟는다
+  } else if (hud.curtain.waiting) { // 물이 화면을 다 가렸으니 장면은 그리지 않고 준비에 힘을 쏟는다
     if (warmUp?.()) warmUp = null;
   } else if (diving && sea) {
     seaUniforms.uTime.value += dt;
@@ -545,6 +593,10 @@ renderer.setAnimationLoop((now) => {
     reef.camera.position.add(hit);
     renderer.render(sea.seabed.scene, reef.camera);
     reef.camera.position.sub(hit);
+  } else if (indoors) {
+    lobby!.light(daylight.night, daylight.dusk);
+    lobby!.update(dt);
+    lobby!.render();
   } else if (!kitchen.cooking) { // 요리하는 동안에는 주방이 화면을 채우니 섬은 그리지 않는다
     boat.update(dt);
     trader.update(dt);

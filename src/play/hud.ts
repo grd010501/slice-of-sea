@@ -15,6 +15,7 @@ import { createLeave } from './leave';
 import type { createPanel } from './panel';
 import { FONT, GROW, Plate } from './plate';
 import { LIVES } from './save';
+import { createVeil } from './veil';
 import { bolt, coin, plain, tone, write } from './skin';
 
 const BUTTON = 50;
@@ -153,9 +154,9 @@ function createLoader() {
 }
 
 export type Spot = 'dock' | 'house' | 'trader';
-interface Actions { shop: () => void; nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void; cook: () => void; sell: () => void }
+interface Actions { shop: () => void; nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void; resort: () => void; map: () => void; sell: () => void }
 export interface HudState {
-  night: number; date: string; hour: string; fps: string; diving: boolean; fresh: boolean; lives: number; energy: number; money: number; food: () => boolean;
+  night: number; date: string; hour: string; fps: string; diving: boolean; /** 리조트 로비에 있는지 */ indoors: boolean; fresh: boolean; lives: number; energy: number; money: number; food: () => boolean;
   /** 물어보는 버튼이 뜰 자리 */
   spots: Record<Spot, THREE.Vector3>; /** 상인의 배가 와 있는지 */ guest: boolean; view: THREE.PerspectiveCamera; aimed: boolean; far: boolean; wounded: Unit[]; attacker: Unit | null;
 }
@@ -172,7 +173,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   const hearts = new Plate(108, 52), eyes = createEyes();
   const wheel = new Plate(76, 76), purse = new Plate(156, 52), sell = new Plate(120, 52), rest = createRest();
   const meter = new Plate(96, 24), hint = new Plate(620, 30);
-  const sail = new Plate(172, 52), cook = new Plate(132, 52), out = new Plate(BUTTON, BUTTON), book = new Plate(120, 52), alert = new Plate(40, 40), sign = new Plate(92, 46);
+  const sail = new Plate(172, 52), resort = new Plate(172, 52), map = new Plate(180, 52), out = new Plate(BUTTON, BUTTON), book = new Plate(120, 52), alert = new Plate(40, 40), sign = new Plate(92, 46);
   const leave = createLeave(), tooFar = new Plate(170, 30);
   tooFar.draw((c) => {
     c.beginPath(); c.roundRect(21, 0, 128, 30, 15); c.fillStyle = 'rgba(12,38,54,0.5)'; c.fill();
@@ -193,7 +194,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     return plate;
   });
   let lock = 0;
-  const curtain = createCurtain(), daze = createDaze(), loader = createLoader();
+  const curtain = createCurtain(), daze = createDaze(), veil = createVeil(), loader = createLoader();
   const pad = new Plate(PAD, PAD), steer = new THREE.Vector2();
   let padKey = '';
   const keys = ([[book, 'B'], [skip, 'N'], [gear, 'O']] as const).map(([plate, letter]) => { // 누를 키
@@ -206,14 +207,14 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     return { plate, cap };
   });
   let farAlpha = 0;
-  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, sell.mesh, skip.mesh, gear.mesh, sail.mesh, cook.mesh, out.mesh, book.mesh, alert.mesh, sign.mesh, pad.mesh, tooFar.mesh, ...keys.map((o) => o.cap.mesh), guide.group, leave.group, panel.mesh, codex.mesh, market.mesh, shop.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
-  const asks: { spot: Spot; plate: Plate; grow: number }[] = [{ spot: 'dock', plate: sail, grow: 0 }, { spot: 'house', plate: cook, grow: 0 }];
+  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, sell.mesh, skip.mesh, gear.mesh, sail.mesh, resort.mesh, map.mesh, out.mesh, book.mesh, alert.mesh, sign.mesh, pad.mesh, tooFar.mesh, ...keys.map((o) => o.cap.mesh), guide.group, veil.group, leave.group, panel.mesh, codex.mesh, market.mesh, shop.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
+  const asks: { spot: Spot; plate: Plate; grow: number }[] = [{ spot: 'dock', plate: sail, grow: 0 }, { spot: 'house', plate: resort, grow: 0 }];
   const reading = () => codex.open || kitchen.open || market.open || shop.open; // 도감, 주방, 팔기, 상인의 가게를 펼쳤다
   const browsing = () => shop.open && !codex.open; // 가게에서는 도감 버튼을 그대로 둔다
-  sail.mesh.visible = cook.mesh.visible = out.mesh.visible = alert.mesh.visible = sign.mesh.visible = false;
+  sail.mesh.visible = resort.mesh.visible = map.mesh.visible = out.mesh.visible = alert.mesh.visible = sign.mesh.visible = false;
   const buttons = [
     { plate: skip, act: actions.nextDay }, { plate: gear, act: actions.settings },
-    { plate: sail, act: actions.sail }, { plate: cook, act: actions.cook }, { plate: out, act: () => leave.toggle(true, lastDark) }, { plate: book, act: actions.codex },
+    { plate: sail, act: actions.sail }, { plate: resort, act: actions.resort }, { plate: map, act: actions.map }, { plate: out, act: () => leave.toggle(true, lastDark) }, { plate: book, act: actions.codex },
     { plate: sell, act: actions.sell }, { plate: purse, act: actions.sell }, { plate: sign, act: actions.shop },
   ];
   // 맞힌 생물의 남은 기운
@@ -234,7 +235,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   let lastPlace = '';
   let lastDark = false, hintAlpha = 0, onHint = false, heartKey = '', lastLives = LIVES, ache = 0;
   let energy = -1, energyKey = '', tired = 0, lastEnergy = ENERGY, money = -1, moneyKey = '';
-  const busy = () => curtain.busy || eyes.busy || rest.busy || settle.busy;
+  const busy = () => curtain.busy || veil.busy || eyes.busy || rest.busy || settle.busy;
   let pop = 0, asked: Spot | null = null, clockTime = 0, power = 0;
 
   let k = 1, pk = 1; // 휴대폰에서는 버튼과 방향키를 줄인다
@@ -244,7 +245,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     k = small ? 0.78 : 1;
     pk = small ? 0.86 : 1;
     const edge = small ? 16 : 24, low = edge + 24 * k, high = h - (small ? 12 : 18) - (clock.h / 2) * k;
-    for (const plate of [skip, gear, out, book, sell, purse, wheel, clock, hearts, hint]) plate.mesh.scale.setScalar(k);
+    for (const plate of [skip, gear, out, map, book, sell, purse, wheel, clock, hearts, hint]) plate.mesh.scale.setScalar(k);
     pad.mesh.scale.setScalar(pk);
     camera.right = w;
     camera.top = h;
@@ -261,6 +262,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     hintKey = '';
     panel.layout();
     book.mesh.position.set(edge + (book.w / 2) * k, low, 0);
+    map.mesh.position.set(edge + (map.w / 2) * k, low, 0);
     sell.mesh.position.set(edge + (book.w + 6 + sell.w / 2) * k, low, 0);
     out.mesh.position.set(w - edge - (BUTTON * 1.5 + 6) * k, high, 0);
     tooFar.mesh.position.set(w / 2, h / 2 + 46, 0);
@@ -273,6 +275,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     curtain.uniforms.uAspect.value = w / h;
     pad.mesh.position.set(edge - 4 + (PAD / 2) * pk, low + 24 * k + 8 + (PAD / 2) * pk, 0);
     loader.layout(w, h);
+    veil.layout(w, h);
     rest.layout(w, h);
     market.layout();
     shop.layout();
@@ -294,7 +297,11 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       icon(c);
     });
     pill(sail, '바다로 나가기', undefined, dark ? '#2f7f95' : '#1f7f8c', '#ffffff');
-    pill(cook, '요리하기', undefined, dark ? '#2f7f95' : '#1f7f8c', '#ffffff');
+    pill(resort, '리조트로 가기', undefined, dark ? '#2f7f95' : '#1f7f8c', '#ffffff');
+    pill(map, '맵으로 돌아가기', (c) => { // 왼쪽 화살표
+      c.lineWidth = 2.2;
+      c.beginPath(); c.moveTo(7, 0); c.lineTo(-6, 0); c.moveTo(-1, -6); c.lineTo(-7, 0); c.lineTo(-1, 6); c.stroke();
+    });
     sign.draw((c) => { // 상인의 배 위에 뜨는 이름표
       c.beginPath(); c.moveTo(39, 36); c.lineTo(53, 36); c.lineTo(46, 45); c.closePath(); c.fillStyle = dark ? '#2f7f95' : '#1f7f8c'; c.fill();
       c.beginPath(); c.roundRect(5, 3, 82, 34, 17); c.fill();
@@ -448,7 +455,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   const { clamp } = THREE.MathUtils;
 
   return {
-    layout, curtain, panel,
+    layout, curtain, veil, panel,
     /** 화면의 표시를 모두 숨긴다 */
     get hidden() { return hidden; },
     set hidden(v: boolean) { hidden = v; if (v) panel.toggle(false); },
@@ -527,20 +534,24 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       shop.update();
       codex.update();
       curtain.update(dt, s.night);
+      veil.update(dt);
       loader.update(dt, curtain.waiting);
-      panel.update(dt, dark, s.diving);
+      panel.update(dt, dark, s.diving || s.indoors);
       kitchen.update(dt);
-      for (const { plate } of buttons) if (plate !== sail && plate !== cook) {
+      for (const { plate } of buttons) if (plate !== sail && plate !== resort) {
         const goal = k * (plate === held ? 0.94 : plate === hot ? 1.06 : 1), now = plate.mesh.scale.x;
         plate.mesh.scale.setScalar(now + (goal - now) * (1 - Math.exp(-dt * 18)));
       }
       const clean = hidden || reading(); // 도감을 펼치면 뒤의 표시는 치운다
       out.mesh.visible = s.diving && stage.touch && !panel.open && !clean;
       gear.mesh.visible = !panel.open && !clean;
-      book.mesh.visible = !clean || (browsing() && !hidden);
+      map.mesh.visible = s.indoors && !clean; // 로비에는 맵으로 돌아가는 버튼만 둔다
+      book.mesh.visible = (!clean && !s.indoors) || (browsing() && !hidden);
       shop.mesh.visible = browsing();
-      skip.mesh.visible = clock.mesh.visible = !clean;
-      sell.mesh.visible = purse.mesh.visible = !s.diving && !clean;
+      clock.mesh.visible = !clean;
+      skip.mesh.visible = !s.indoors && !clean;
+      purse.mesh.visible = !s.diving && !clean;
+      sell.mesh.visible = purse.mesh.visible && !s.indoors;
       if (panel.open) purse.mesh.visible = false;
       wheel.mesh.visible = !clean;
       // 에너지는 스르르 줄고, 쓸 때마다 살짝 튄다. 얼마 남지 않으면 두근거린다
@@ -559,7 +570,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       farAlpha += ((s.far && s.diving && !clean && !panel.open && !leave.open && !busy() ? 1 : 0) - farAlpha) * (1 - Math.exp(-dt * 12));
       tooFar.mesh.visible = farAlpha > 0.03;
       tooFar.mesh.material.opacity = farAlpha;
-      guide.update(dt, { dark, diving: s.diving, hidden: clean || busy() || leave.open, scale: k, guest: s.guest, food: s.food, where: (mark) => {
+      guide.update(dt, { dark, diving: s.diving, hidden: clean || s.indoors || busy() || leave.open, scale: k, guest: s.guest, food: s.food, where: (mark) => {
         if (mark === 'dock' || mark === 'house' || mark === 'trader') { const o = project(s.spots[mark]); return { x: p.x, y: o.y + (mark === 'trader' ? 46 * k : asked === mark ? 74 * k : 0), below: false }; }
         const { mesh, h } = { wheel, hearts, sell, book, skip }[mark as Exclude<Mark, Spot>], below = mark === 'wheel' || mark === 'hearts';
         return { x: mesh.position.x, y: mesh.position.y + ((below ? -h : h) / 2) * k, below };
@@ -583,7 +594,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         meter.draw((c) => { c.beginPath(); c.roundRect(0, 0, 96, 24, 12); c.fillStyle = 'rgba(20,34,44,0.55)'; c.fill(); write(c, fpsText, 48, 16.5, 12.5, '#ffffff', 'center'); });
       }
       // 조작 안내는 잠깐만 보인다. 섬에서는 처음 한 번, 바닷속은 들어갈 때마다
-      const place = s.diving ? 'sea' : 'isle';
+      const place = s.diving ? 'sea' : s.indoors ? 'lobby' : 'isle';
       if (place !== lastPlace && !busy()) { lastPlace = place; if (place === 'sea') seen.delete(place); }
       if (guide.active) { seen.add(place); hintTime = 0; } // 튜토리얼이 대신 알려 준다
       if (!busy() && !seen.has(place)) { seen.add(place); hintTime = 11; hintKey = ''; }
@@ -597,7 +608,8 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         hint.resize(byKey ? 412 : Math.min(620, stage.w - 40), byKey ? 58 : 30);
         const text = s.diving
           ? '방향키로 이동   드래그로 가운데에 맞추고   화면을 눌러 작살'
-          : (stage.touch ? '한 손가락 이동   두 손가락 회전과 확대   선착장을 눌러 바다로   집을 눌러 요리' : '드래그 이동   오른쪽 드래그 회전   휠 확대   선착장을 눌러 바다로   집을 눌러 요리');
+          : s.indoors ? (stage.touch ? '드래그로 둘러보기   두 손가락으로 확대' : '드래그로 둘러보기   휠 확대   Esc 맵으로')
+          : (stage.touch ? '한 손가락 이동   두 손가락 회전과 확대   선착장을 눌러 바다로   집을 눌러 리조트로' : '드래그 이동   오른쪽 드래그 회전   휠 확대   선착장을 눌러 바다로   집을 눌러 리조트로');
         if (byKey) hint.draw((c) => paintKeys(c, dark)); else hint.draw((c) => {
           c.font = `700 ${14 * GROW}px ${FONT}`;
           const long = Math.min(hint.w, c.measureText(text).width + 36);
@@ -633,7 +645,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         alert.mesh.scale.setScalar(1 + 0.16 * Math.sin(clockTime * 16));
       }
 
-      sign.mesh.visible = s.guest && !s.diving && !clean && !busy();
+      sign.mesh.visible = s.guest && !s.diving && !s.indoors && !clean && !busy();
       if (sign.mesh.visible) {
         project(s.spots.trader);
         sign.mesh.position.set(clamp(p.x, 56, w - 56), clamp(p.y + 22 * k + 3 * Math.sin(clockTime * 2.2), 60, h - 40), 0);
@@ -641,8 +653,8 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
 
       for (const ask of asks) {
         const { mesh, w: wide } = ask.plate;
-        ask.grow += ((asked === ask.spot && !s.diving && !hidden ? 1 : 0) - ask.grow) * (1 - Math.exp(-dt * 14));
-        mesh.visible = ask.grow > 0.02 && !reading();
+        ask.grow += ((asked === ask.spot && !s.diving && !s.indoors && !hidden ? 1 : 0) - ask.grow) * (1 - Math.exp(-dt * 14));
+        mesh.visible = ask.grow > 0.02 && !reading() && !s.indoors;
         if (!mesh.visible) continue;
         mesh.scale.setScalar(k * ask.grow * (ask.plate === held ? 0.95 : ask.plate === hot ? 1.05 : 1));
         mesh.material.opacity = ask.grow;
