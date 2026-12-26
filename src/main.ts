@@ -131,6 +131,7 @@ const travel = (dive: boolean) => {
 const visit = (enter: boolean) => {
   if (diving || hud.busy || reading() || daylight.skipping || enter === indoors) return;
   hud.ask(null);
+  hud.endTalk();
   panel.toggle(false);
   sound.door(enter);
   hud.veil.start(enter ? openLobby : () => moveTo(false));
@@ -247,7 +248,7 @@ const reading = () => codex.open || kitchen.open || market.open || shop.open;
 const openCodex = () => { if (indoors) return; if (kitchen.open) kitchen.toggle(false); if (kitchen.open) return; if (market.open) market.toggle(false); panel.toggle(false); if (!shop.open) game.fresh = false; codex.toggle(daylight.night > 0.5, shop.open); };
 
 /** 주방은 메인섬의 집에 있다 */
-const openKitchen = () => { if (diving || indoors || hud.busy || daylight.skipping) return; if (codex.open) openCodex(); if (market.open) market.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
+const openKitchen = () => { if (diving || hud.busy || daylight.skipping) return; if (codex.open) openCodex(); if (market.open) market.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
 
 /** 요리와 해산물은 섬에서 판다 */
 const openMarket = () => { if (diving || indoors || hud.busy || kitchen.cooking) return; if (codex.open) openCodex(); if (kitchen.open) kitchen.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); market.toggle(daylight.night > 0.5); };
@@ -291,6 +292,11 @@ const hud = createHud({
   codex: openCodex,
   resort: () => visit(true),
   map: () => visit(false),
+  talk: (choice) => {
+    if (choice === 'cook') { hud.endTalk(); openKitchen(); }
+    else if (choice === 'close') { sound.tick(); hud.endTalk(); }
+    else { sound.tick(); hud.say('재고 장부를 정리하고 있어요.', '곧 보여 드릴게요.'); } // 4단계에서 잇는다
+  },
   sell: openMarket,
   shop: openShop,
 }, codex, kitchen, market, shop, panel, guide, settle);
@@ -346,6 +352,7 @@ const escape = () => {
   else if (hud.hidden) hud.hidden = false;
   else if (hud.busy) return;
   else if (panel.open) panel.toggle(false);
+  else if (hud.talking) hud.endTalk();
   else if (diving) hud.askLeave(!hud.leaving);
   else if (indoors) visit(false);
   else { hud.ask(null); panel.toggle(true); }
@@ -405,6 +412,11 @@ const pointed = (e: PointerEvent): Spot | null => {
   aim(e);
   const on = ({ inverse, box }: typeof home) => ray.copy(raycaster.ray).applyMatrix4(inverse).intersectsBox(box);
   return trader.here && on(berth) ? 'trader' : harbor.some(on) ? 'dock' : on(home) ? 'house' : null;
+};
+/** 로비의 매니저를 가리켰는지 */
+const greets = (e: PointerEvent): boolean => {
+  raycaster.setFromCamera(pointer.set((e.clientX / stage.w) * 2 - 1, 1 - (e.clientY / stage.h) * 2), lobby!.camera);
+  return lobby!.manager.on(raycaster.ray);
 };
 /** PC의 바닷속: 커서를 감추고 마우스를 화면에 가둔다. 가둘 수 없는 곳에서는 감추기만 한다 */
 const roaming = () => diving && !reading() && !panel.open && !hud.leaving;
@@ -471,7 +483,7 @@ canvas.addEventListener('pointerup', (e) => {
   const quick = diving && e.pointerType === 'mouse' && e.timeStamp - downAt < 250;
   if (multi || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > (e.pointerType === 'touch' ? 10 : quick ? 60 : 5)) return;
   if (!blind(e) && hud.press(e.clientX, e.clientY)) return;
-  if (indoors) return;
+  if (indoors) { if (greets(e)) { hud.talk({ hour: daylight.label, served: game.shift > 0 }); lobby!.manager.greet(); sound.order(); } return; }
   if (diving) {
     if (!energy()) return; // 곧 잠든다
     raycaster.setFromCamera(pointer.set(0, 0), reef.camera); // 어디를 누르든 화면 한가운데로 쏜다
@@ -539,7 +551,9 @@ canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch' || e.buttons) return;
   if (blind(e)) return hud.hover(-1, -1);
   hud.hover(e.clientX, e.clientY);
-  over = hud.over(e.clientX, e.clientY) || (!diving && !indoors && !!pointed(e));
+  const onUi = hud.over(e.clientX, e.clientY);
+  if (indoors) lobby!.manager.hot = !onUi && greets(e);
+  over = onUi || (indoors ? lobby!.manager.hot : !diving && !!pointed(e));
   showCursor(0);
 });
 
@@ -565,7 +579,7 @@ renderer.setAnimationLoop((now) => {
   lookOn(dt);
   if (indoors) { steer(); lobby!.look(-push.x * dt, push.y * dt * 0.7); } else view().update(dt, steer());
   if (diving && push.lengthSq() > 0.1 && !hud.busy && (swum += dt) > 1.2) guide.did('swim');
-  const paused = !daylight.skipping && (hud.busy || hud.leaving || panel.open || codex.open || kitchen.open || shop.open); // 하루가 멈춰 있는 때
+  const paused = !daylight.skipping && (hud.busy || hud.leaving || hud.talking || panel.open || codex.open || kitchen.open || shop.open); // 하루가 멈춰 있는 때
   daylight.update(paused ? 0 : dt);
   if (!paused && !daylight.skipping) spend(dt * (diving ? DRAIN.sea : DRAIN.isle));
   if (today !== daylight.day) { today = daylight.day; save(); } // 날이 바뀔 때마다 저장한다
@@ -575,7 +589,7 @@ renderer.setAnimationLoop((now) => {
   sound.update(water.wave, daylight.night, diving, indoors);
   const aimed = diving && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera);
   hud.update(dt, {
-    night: daylight.night, date: daylight.date, hour: daylight.label, fps: settings.fps ? fps : '', diving, indoors, fresh: game.fresh, lives: lives(), energy: energy(), money: game.money, spots, guest: trader.here, view: view().camera,
+    night: daylight.night, date: daylight.date, hour: daylight.label, fps: settings.fps ? fps : '', diving, indoors, fresh: game.fresh, lives: lives(), energy: energy(), money: game.money, spots, manager: indoors ? lobby!.manager.top : null, guest: trader.here, view: indoors ? lobby!.camera : view().camera,
     aimed, far: diving && !aimed && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera, 20), food: hasFood,
     wounded: diving ? sea!.life.wounded : [], attacker: (diving && /warn|charge/.test(sea!.life.attacker?.phase ?? '') && sea!.life.attacker?.u) || null,
   });
@@ -593,7 +607,8 @@ renderer.setAnimationLoop((now) => {
     reef.camera.position.add(hit);
     renderer.render(sea.seabed.scene, reef.camera);
     reef.camera.position.sub(hit);
-  } else if (indoors) {
+  } else if (indoors && !kitchen.cooking) {
+    lobby!.talk(hud.talking);
     lobby!.light(daylight.night, daylight.dusk);
     lobby!.update(dt);
     lobby!.render();

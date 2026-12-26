@@ -24,8 +24,15 @@ async function picture(src: string, color: boolean): Promise<THREE.Texture> {
   return map;
 }
 
+/** 그림은 밝고 옅게 칠해져 있어 햇빛 아래에서 하얗게 날아간다. 흰 천은 두고 살결과 머리의 빛깔을 깊게 한다 */
+const sunny = (map: THREE.Texture, normalMap: THREE.Texture): THREE.Material => applyUnderwater(bounce(patch(new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1, -1), roughness: 0.82, side: THREE.DoubleSide }), 'person', (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+    float shine = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), bright = smoothstep(0.25, 0.8, shine);
+    diffuseColor.rgb = max(mix(vec3(shine), diffuseColor.rgb, mix(1.15, 1.95, bright)), 0.0) * mix(vec3(1.12), vec3(0.69, 0.665, 0.645), bright);`);
+}), 0.05, 0.2));
+
 /** 사용자가 준 사람 모델(tools/character에서 줄여 묶은 것)을 읽는다. 뼈의 이름은 body, head, armR, elbowR, wristR, armL, elbowL, wristL */
-export async function loadPerson(body: string, skin: string, relief: string): Promise<{ mesh: THREE.SkinnedMesh; bones: Record<string, THREE.Bone> }> {
+export async function loadPerson(body: string, skin: string, relief: string, paint = sunny): Promise<{ mesh: THREE.SkinnedMesh; bones: Record<string, THREE.Bone> }> {
   const [data, map, normalMap] = await Promise.all([unpack(body), picture(skin, true), picture(relief, false)]);
   const long = new DataView(data.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(data.subarray(4, 4 + long))) as Head, { n, count } = head;
   let at = 4 + long;
@@ -46,13 +53,7 @@ export async function loadPerson(body: string, skin: string, relief: string): Pr
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(all(new Uint8Array(n * 4), 4), 4, true));
   geometry.setIndex(new THREE.BufferAttribute(all(new Uint16Array(count), 1), 1));
 
-  // 그림은 밝고 옅게 칠해져 있어 햇빛 아래에서 하얗게 날아간다. 흰 천은 두고 살결과 머리의 빛깔을 깊게 한다
-  const material = applyUnderwater(bounce(patch(new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1, -1), roughness: 0.82, side: THREE.DoubleSide }), 'person', (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
-      float shine = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), bright = smoothstep(0.25, 0.8, shine);
-      diffuseColor.rgb = max(mix(vec3(shine), diffuseColor.rgb, mix(1.15, 1.95, bright)), 0.0) * mix(vec3(1.12), vec3(0.69, 0.665, 0.645), bright);`);
-  }), 0.05, 0.2));
-  const mesh = new THREE.SkinnedMesh(geometry, material), bones: Record<string, THREE.Bone> = {};
+  const mesh = new THREE.SkinnedMesh(geometry, paint(map, normalMap)), bones: Record<string, THREE.Bone> = {};
   const list = head.bones.map(([name, up, [x, y, z]]) => {
     const bone = (bones[name] = new THREE.Bone()), from = up < 0 ? [0, 0, 0] : head.bones[up][2];
     bone.name = name;

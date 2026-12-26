@@ -15,6 +15,7 @@ import { createLeave } from './leave';
 import type { createPanel } from './panel';
 import { FONT, GROW, Plate } from './plate';
 import { LIVES } from './save';
+import { type Choice, type Moment, createTalk } from './talk';
 import { createVeil } from './veil';
 import { bolt, coin, plain, tone, write } from './skin';
 
@@ -154,11 +155,11 @@ function createLoader() {
 }
 
 export type Spot = 'dock' | 'house' | 'trader';
-interface Actions { shop: () => void; nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void; resort: () => void; map: () => void; sell: () => void }
+interface Actions { shop: () => void; nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void; resort: () => void; map: () => void; talk: (choice: Choice) => void; sell: () => void }
 export interface HudState {
   night: number; date: string; hour: string; fps: string; diving: boolean; /** 리조트 로비에 있는지 */ indoors: boolean; fresh: boolean; lives: number; energy: number; money: number; food: () => boolean;
   /** 물어보는 버튼이 뜰 자리 */
-  spots: Record<Spot, THREE.Vector3>; /** 상인의 배가 와 있는지 */ guest: boolean; view: THREE.PerspectiveCamera; aimed: boolean; far: boolean; wounded: Unit[]; attacker: Unit | null;
+  spots: Record<Spot, THREE.Vector3>; /** 로비의 매니저 머리 위 */ manager: THREE.Vector3 | null; /** 상인의 배가 와 있는지 */ guest: boolean; view: THREE.PerspectiveCamera; aimed: boolean; far: boolean; wounded: Unit[]; attacker: Unit | null;
 }
 
 /**
@@ -174,7 +175,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   const wheel = new Plate(76, 76), purse = new Plate(156, 52), sell = new Plate(120, 52), rest = createRest();
   const meter = new Plate(96, 24), hint = new Plate(620, 30);
   const sail = new Plate(172, 52), resort = new Plate(172, 52), map = new Plate(180, 52), out = new Plate(BUTTON, BUTTON), book = new Plate(120, 52), alert = new Plate(40, 40), sign = new Plate(92, 46);
-  const leave = createLeave(), tooFar = new Plate(170, 30);
+  const leave = createLeave(), talk = createTalk(), tooFar = new Plate(170, 30);
   tooFar.draw((c) => {
     c.beginPath(); c.roundRect(21, 0, 128, 30, 15); c.fillStyle = 'rgba(12,38,54,0.5)'; c.fill();
     write(c, '더 다가가세요', 85, 20.5, 14.5, '#ffffff', 'center');
@@ -207,7 +208,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     return { plate, cap };
   });
   let farAlpha = 0;
-  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, sell.mesh, skip.mesh, gear.mesh, sail.mesh, resort.mesh, map.mesh, out.mesh, book.mesh, alert.mesh, sign.mesh, pad.mesh, tooFar.mesh, ...keys.map((o) => o.cap.mesh), guide.group, veil.group, leave.group, panel.mesh, codex.mesh, market.mesh, shop.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
+  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, sell.mesh, skip.mesh, gear.mesh, sail.mesh, resort.mesh, map.mesh, out.mesh, book.mesh, alert.mesh, sign.mesh, pad.mesh, tooFar.mesh, ...keys.map((o) => o.cap.mesh), guide.group, veil.group, talk.mesh, leave.group, panel.mesh, codex.mesh, market.mesh, shop.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
   const asks: { spot: Spot; plate: Plate; grow: number }[] = [{ spot: 'dock', plate: sail, grow: 0 }, { spot: 'house', plate: resort, grow: 0 }];
   const reading = () => codex.open || kitchen.open || market.open || shop.open; // 도감, 주방, 팔기, 상인의 가게를 펼쳤다
   const browsing = () => shop.open && !codex.open; // 가게에서는 도감 버튼을 그대로 둔다
@@ -268,6 +269,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     tooFar.mesh.position.set(w / 2, h / 2 + 46, 0);
     for (const { plate, cap } of keys) cap.mesh.position.set(plate.mesh.position.x + plate.w / 2 - 6, plate.mesh.position.y + plate.h / 2 - 4, 0);
     leave.layout(w, h);
+    talk.layout(w, h);
     for (const { mesh } of [curtain, daze]) {
       mesh.position.set(w / 2, h / 2, 0);
       mesh.scale.set(w, h, 1);
@@ -466,22 +468,27 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     get resting() { return rest.busy; },
     /** 섬으로 돌아갈지 묻는 알림창 */
     get leaving() { return leave.open; },
+    /** 매니저와 이야기하는 중 */
+    get talking() { return talk.open; },
+    talk(m: Moment): void { hintTime = 0; talk.start(m); },
+    say: talk.speak,
+    endTalk(): void { talk.close(); },
     askLeave(on: boolean): void { leave.toggle(on, lastDark); },
-    sleep(dark: boolean, why: string, change: () => void): void { panel.toggle(false); leave.toggle(false); asked = null; rest.start(dark, why, () => { power = 0; change(); }); },
+    sleep(dark: boolean, why: string, change: () => void): void { panel.toggle(false); talk.close(); leave.toggle(false); asked = null; rest.start(dark, why, () => { power = 0; change(); }); },
     faint(change: () => void): void { panel.toggle(false); leave.toggle(false); eyes.close(() => { power = 0; change(); }); },
     /** 화면을 누르면 조작 안내가 바로 사라진다 */
     dismiss(): void { if (hintAlpha > 0) hintTime = 0; },
-    over: (x: number, y: number) => busy() || leave.open || guide.contains(x, y) || overHint(x, y) || reading() || panel.contains(x, y) || !!at(x, y),
+    over: (x: number, y: number) => busy() || leave.open || talk.contains(x, y) || guide.contains(x, y) || overHint(x, y) || reading() || panel.contains(x, y) || !!at(x, y),
     /** 마우스가 올라간 버튼이 살짝 커진다 */
-    hover(x: number, y: number): void { if (leave.open) leave.hover(x, y); hot = busy() || (reading() && !browsing()) || leave.open || panel.contains(x, y) ? null : at(x, y)?.plate ?? null; panel.hover(x, y); },
+    hover(x: number, y: number): void { if (leave.open) leave.hover(x, y); talk.hover(x, y); hot = busy() || (reading() && !browsing()) || leave.open || panel.contains(x, y) ? null : at(x, y)?.plate ?? null; panel.hover(x, y); },
     /** 누르는 순간: 버튼이 눌리고, 막대는 잡힌다 */
     hold(x: number, y: number): void {
       onHint = !busy() && !leave.open && !reading() && overHint(x, y) && !at(x, y) && !panel.contains(x, y);
       if (kitchen.open && !busy()) kitchen.hold(x, y);
       if (busy() || (reading() && !browsing()) || leave.open) return;
-      if (panel.contains(x, y)) panel.grab(x, y); else held = at(x, y)?.plate ?? null;
+      if (panel.contains(x, y)) panel.grab(x, y); else if (talk.contains(x, y)) talk.hold(x, y); else held = at(x, y)?.plate ?? null;
     },
-    release(): void { held = null; panel.release(); kitchen.release(); },
+    release(): void { held = null; talk.release(); panel.release(); kitchen.release(); },
     /** 버튼을 눌렀으면 true. 장면을 바꾸거나 도감을 보는 동안에는 바다를 누를 수 없다. */
     press(x: number, y: number): boolean {
       if (settle.busy) settle.press();
@@ -495,6 +502,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         return true;
       }
       if (panel.contains(x, y)) { panel.press(x, y); return true; }
+      if (talk.contains(x, y)) { const on = talk.press(x, y); if (on) actions.talk(on); return true; }
       if (guide.contains(x, y)) { guide.press(x, y); return true; }
       if (onHint) return true; // 안내를 닫으려고 누른 것이다
       const b = at(x, y);
@@ -535,6 +543,8 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       codex.update();
       curtain.update(dt, s.night);
       veil.update(dt);
+      if (reading() && talk.open) talk.close();
+      talk.update(dt, dark);
       loader.update(dt, curtain.waiting);
       panel.update(dt, dark, s.diving || s.indoors);
       kitchen.update(dt);
@@ -545,7 +555,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       const clean = hidden || reading(); // 도감을 펼치면 뒤의 표시는 치운다
       out.mesh.visible = s.diving && stage.touch && !panel.open && !clean;
       gear.mesh.visible = !panel.open && !clean;
-      map.mesh.visible = s.indoors && !clean; // 로비에는 맵으로 돌아가는 버튼만 둔다
+      map.mesh.visible = s.indoors && !clean && !talk.open; // 로비에는 맵으로 돌아가는 버튼만 둔다
       book.mesh.visible = (!clean && !s.indoors) || (browsing() && !hidden);
       shop.mesh.visible = browsing();
       clock.mesh.visible = !clean;
@@ -570,9 +580,10 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       farAlpha += ((s.far && s.diving && !clean && !panel.open && !leave.open && !busy() ? 1 : 0) - farAlpha) * (1 - Math.exp(-dt * 12));
       tooFar.mesh.visible = farAlpha > 0.03;
       tooFar.mesh.material.opacity = farAlpha;
-      guide.update(dt, { dark, diving: s.diving, hidden: clean || s.indoors || busy() || leave.open, scale: k, guest: s.guest, food: s.food, where: (mark) => {
+      guide.update(dt, { dark, diving: s.diving, indoors: s.indoors, hidden: clean || busy() || leave.open || talk.open, scale: k, guest: s.guest, food: s.food, where: (mark) => {
         if (mark === 'dock' || mark === 'house' || mark === 'trader') { const o = project(s.spots[mark]); return { x: p.x, y: o.y + (mark === 'trader' ? 46 * k : asked === mark ? 74 * k : 0), below: false }; }
-        const { mesh, h } = { wheel, hearts, sell, book, skip }[mark as Exclude<Mark, Spot>], below = mark === 'wheel' || mark === 'hearts';
+        if (mark === 'manager') { if (s.manager) project(s.manager); return { x: p.x, y: p.y, below: false }; }
+        const { mesh, h } = { wheel, hearts, sell, book, skip, map }[mark as Exclude<Mark, Spot | 'manager'>], below = mark === 'wheel' || mark === 'hearts';
         return { x: mesh.position.x, y: mesh.position.y + ((below ? -h : h) / 2) * k, below };
       } });
       pad.mesh.visible = s.diving && stage.touch && !clean;
@@ -608,7 +619,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         hint.resize(byKey ? 412 : Math.min(620, stage.w - 40), byKey ? 58 : 30);
         const text = s.diving
           ? '방향키로 이동   드래그로 가운데에 맞추고   화면을 눌러 작살'
-          : s.indoors ? (stage.touch ? '드래그로 둘러보기   두 손가락으로 확대' : '드래그로 둘러보기   휠 확대   Esc 맵으로')
+          : s.indoors ? (stage.touch ? '매니저를 눌러 대화   드래그로 둘러보기   두 손가락으로 확대' : '매니저를 눌러 대화   드래그로 둘러보기   휠 확대   Esc 맵으로')
           : (stage.touch ? '한 손가락 이동   두 손가락 회전과 확대   선착장을 눌러 바다로   집을 눌러 리조트로' : '드래그 이동   오른쪽 드래그 회전   휠 확대   선착장을 눌러 바다로   집을 눌러 리조트로');
         if (byKey) hint.draw((c) => paintKeys(c, dark)); else hint.draw((c) => {
           c.font = `700 ${14 * GROW}px ${FONT}`;

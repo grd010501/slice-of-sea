@@ -6,7 +6,7 @@ import { framed, tone, write } from './skin';
 /** 튜토리얼이 기다리는 행동. food는 지금 만들 수 있는 요리의 재료를 구한 것 */
 export type Deed = 'swim' | 'food' | 'cook' | 'shop' | 'buy';
 /** 화살표로 가리키는 것 */
-export type Mark = 'dock' | 'house' | 'trader' | 'wheel' | 'hearts' | 'sell' | 'book' | 'skip';
+export type Mark = 'dock' | 'house' | 'trader' | 'wheel' | 'hearts' | 'sell' | 'book' | 'skip' | 'map' | 'manager';
 interface Card { title: string; lines: string[]; mark?: Mark }
 /** at: 이 과정을 하는 곳, until: 이 행동을 하면 넘어간다. 없으면 '다음'을 누른다 */
 interface Lesson { at: 'isle' | 'sea' | 'any'; until?: Deed; card: (touch: boolean, met: Met | null) => Card }
@@ -23,7 +23,7 @@ const LESSONS: Lesson[] = [
     ? { title: `${met.name} 획득!`, lines: met.more ? ['잘했어요! 재료가 조금 더 있으면 요리할 수 있어요.', '하나 더 잡아 보세요.'] : ['이 재료는 양념이 있어야 요리할 수 있어요.', '정어리나 광어, 바닥의 소라를 찾아보세요.'] }
     : { title: '작살로 잡기', lines: [`생물을 화면 가운데에 맞추고 ${touch ? '화면을 누르세요' : '클릭하세요'}.`, '작살은 멀리 가지 못해요. 조준점이 노래질 때까지', '다가가세요. 바닥의 조개와 해초는 손으로 주워요.'] }) },
   { at: 'any', card: () => ({ title: '덤벼드는 생물 조심', mark: 'hearts', lines: ['하루에 세 번 공격당하면 쓰러져서 다음 날 깨어나요.', '달려들 때 작살을 맞히면 물러나요.'] }) },
-  { at: 'isle', until: 'cook', card: () => ({ title: '요리하기', mark: 'house', lines: ["집을 누르고 '리조트로 가기'를 눌러 보세요.", '오늘 낼 메뉴와 개수를 고르면 주문이 들어와요.', '영업이 끝나면 정산하고 다음 날이 돼요.'] }) },
+  { at: 'isle', until: 'cook', card: () => ({ title: '요리하기', mark: 'house', lines: ["집을 누르고 '리조트로 가기'를 눌러 보세요.", '로비에서 매니저가 기다리고 있어요.'] }) },
   { at: 'isle', card: () => ({ title: '팔기', mark: 'sell', lines: ["남은 해산물은 '팔기'에서 바로 팔 수 있어요.", '요리해서 손님에게 내면 더 비싸게 받아요.'] }) },
   { at: 'isle', card: () => ({ title: '도감', mark: 'book', lines: ['잡은 해산물과 요리가 모여 있어요.', "'요리'를 누르면 필요한 재료를 볼 수 있어요."] }) },
   { at: 'isle', card: () => ({ title: '준비 끝!', mark: 'skip', lines: ["하루를 일찍 마치고 싶으면 '다음 날'을 누르세요.", '이제 마음껏 바다를 즐겨 보세요.'] }) },
@@ -38,10 +38,14 @@ const MEET: Lesson[] = [
 const TO_SEA: Card = { title: '바다로 나가기', mark: 'dock', lines: ["선착장을 누르고 '바다로 나가기'를 눌러 보세요."] };
 const TO_ISLE = (touch: boolean): Card => ({ title: '섬으로 돌아가기', lines: [touch ? '오른쪽 위의 집 그림을 누르고 섬으로 돌아가세요.' : 'Esc 키를 누르고 섬으로 돌아가세요.'] });
 
+/** 로비에서 보여 주는 것: 요리를 배우는 과정뿐이다 */
+const TO_MANAGER: Card = { title: '요리하기', mark: 'manager', lines: ["매니저를 누르고 '요리하기'를 눌러 보세요.", '오늘 낼 메뉴와 개수를 고르면 주문이 들어와요.', '영업이 끝나면 정산하고 다음 날이 돼요.'] };
+const TO_MAP: Card = { title: '재료 구하기', mark: 'map', lines: ['요리할 재료가 아직 없어요.', '맵으로 돌아가 바다에서 재료를 구해 오세요.'] };
+
 const W = 460;
 interface Area { x: number; y: number; w: number; h: number }
 export interface GuideView {
-  dark: boolean; diving: boolean; hidden: boolean; scale: number;
+  dark: boolean; diving: boolean; indoors: boolean; hidden: boolean; scale: number;
   /** 상인의 배가 와 있는지 */
   guest: boolean;
   /** 요리할 재료를 가지고 있는지 */
@@ -117,13 +121,13 @@ export function createGuide(store: { guide: number; meet: number }, moved: () =>
       guest = v.guest;
       let step = lesson();
       if (step?.until && past.has(step.until)) { go(store[track()[0]] + 1); step = lesson(); }
-      const on = !!step && !v.hidden;
+      const on = !!step && !v.hidden && !(v.indoors && step.until !== 'cook');
       time += dt;
       show = on ? Math.min(1, show + dt * 5) : 0;
       group.visible = on;
       if (!step || !on) { key = ''; return; }
       const place = v.diving ? 'sea' : 'isle', away = step.at !== 'any' && step.at !== place, hungry = step.until === 'cook' && !v.diving && !v.food();
-      const card = away || hungry ? (v.diving ? TO_ISLE(stage.touch) : TO_SEA) : step.card(stage.touch, met);
+      const card = v.indoors ? (hungry ? TO_MAP : TO_MANAGER) : away || hungry ? (v.diving ? TO_ISLE(stage.touch) : TO_SEA) : step.card(stage.touch, met);
       const button = away || hungry || step.until ? '' : `${store.meet === MEET.length - 1 ? '알겠어요' : store.guide === LESSONS.length - 1 ? '시작하기' : '다음'}${stage.touch ? '' : '  Space'}`;
       const skip = !v.diving || stage.touch; // PC의 바닷속에는 커서가 없다
       const now = [track()[0] + store[track()[0]], card.title, card.lines[0], v.dark, button, skip].join();
@@ -131,7 +135,7 @@ export function createGuide(store: { guide: number; meet: number }, moved: () =>
       small = Math.min(v.scale, (stage.w - 24) / W);
       const ease = 1 - (1 - show) ** 3, edge = v.scale < 1 ? 10 : 18, half = (plate.h / 2) * small;
       // 섬에서는 위, 바닷속과 휴대폰에서는 아래에 둔다. 조준점과 집을 가리지 않는다
-      const under = v.diving || v.scale < 1;
+      const under = v.diving || v.indoors || v.scale < 1;
       plate.mesh.position.set(stage.w / 2, under ? edge + half - (1 - ease) * 20 : stage.h - edge - half + (1 - ease) * 20, 0);
       plate.mesh.scale.setScalar(small);
       plate.mesh.material.opacity = ease;

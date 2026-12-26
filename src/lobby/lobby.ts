@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { unpack } from '../props/person';
 import { grid } from './builder';
+import { createManager } from './manager';
 import { ROOM, buildPlan } from './plan';
 import { createSkins, lobbyLight } from './skins';
 import dayUrl from '../assets/lobby-day.webp';
@@ -88,7 +89,7 @@ async function readImage(url: string): Promise<THREE.Texture> {
 
 /** 리조트 로비. 처음 들어갈 때 만든다 */
 export async function createLobby(renderer: THREE.WebGLRenderer) {
-  const [day, warm, raw] = await Promise.all([readImage(dayUrl), readImage(warmUrl), unpack(pointsUrl)]);
+  const [day, warm, raw, manager] = await Promise.all([readImage(dayUrl), readImage(warmUrl), unpack(pointsUrl), createManager()]);
   lobbyLight.uDayMap.value = day; lobbyLight.uWarmMap.value = warm;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, 1, 0.1, 100), skin = createSkins(renderer), points = raw, plan = buildPlan();
   let floor: THREE.Mesh | null = null;
@@ -106,7 +107,7 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
     if (name === 'stone' && !out) floor = mesh;
   }
   const sky = backdrop(), shades = curtains(), halos = shine(plan);
-  scene.add(sky, ...shades, halos);
+  scene.add(sky, ...shades, halos, manager.group);
 
   // 바닥에 비치는 모습: 바닥 아래에서 거울처럼 뒤집어 본 화면
   const mirror = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }), below = new THREE.PerspectiveCamera();
@@ -119,10 +120,12 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
     below.lookAt(below.position.x + dir.x, below.position.y - dir.y, below.position.z + dir.z);
     below.projectionMatrix.copy(camera.projectionMatrix); below.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
     if (floor) floor.visible = false;
+    manager.group.visible = false; // 데스크에 가려 바닥에 비치지 않는다
     const under = (sky.material as THREE.ShaderMaterial).uniforms.uBelow; under.value = 1;
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(mirror); renderer.clear(); renderer.render(scene, below); renderer.setRenderTarget(before);
     if (floor) floor.visible = true;
+    manager.group.visible = true;
     under.value = 0;
   };
 
@@ -132,7 +135,9 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
   let room: THREE.WebGLRenderTarget | null = null;
   const capture = () => {
     scene.environment = null;
+    manager.group.visible = false;
     eye.update(renderer, scene);
+    manager.group.visible = true;
     const next = maker.fromCubemap(cube.texture);
     room?.dispose(); room = next;
     scene.environment = next.texture;
@@ -141,7 +146,9 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
   let seenNight = -1, seenDusk = -1;
   const now = { yaw: 0, pitch: 0, zoom: 0 }, want = { yaw: 0, pitch: 0, zoom: 0 }, dir = new THREE.Vector3(), home = new THREE.Spherical().setFromVector3(AIM.clone().sub(EYE)), ball = new THREE.Spherical();
   return {
-    scene, camera,
+    scene, camera, manager,
+    /** 매니저와 이야기하는 동안에는 마주 보고 다가간다. 낮고 넓은 화면(휴대폰)에서는 대화 상자가 상체를 가리지 않게 시선을 조금 내린다 */
+    talk(on: boolean): void { if (on === manager.talking) return; manager.talking = on; want.yaw = 0; want.pitch = on && camera.aspect > 1.95 ? 0.11 : 0; want.zoom = on ? 0.95 : 0; },
     /** 낮밤. night 0~1, dusk 0~1 */
     light(night: number, dusk: number): void {
       const u = (sky.material as THREE.ShaderMaterial).uniforms, k = 1 - night;
@@ -168,6 +175,7 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
     home(atOnce = false): void { want.yaw = want.pitch = want.zoom = 0; if (atOnce) now.yaw = now.pitch = now.zoom = 0; },
     update(dt: number): void {
       lobbyLight.uTime.value += dt;
+      manager.update(dt);
       for (const k of ['yaw', 'pitch', 'zoom'] as const) now[k] = damp(now[k], want[k], 7, dt);
       ball.copy(home); ball.theta += now.yaw; ball.phi += now.pitch;
       camera.position.copy(EYE).lerp(AIM, smoothstep(now.zoom, -0.2, 1.4) * 0.6 - 0.6 * smoothstep(0, -0.2, 1.4));

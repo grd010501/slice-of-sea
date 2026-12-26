@@ -1,9 +1,9 @@
 import numpy as np, xatlas, open3d as o3d, sys, time
 from PIL import Image
-S=int(sys.argv[1]); R=lambda f,t,k: np.fromfile(f,t).reshape(-1,k)
+S=int(sys.argv[1]); WHO=sys.argv[2]; R=lambda f,t,k: np.fromfile(f,t).reshape(-1,k)
 hP,hU,hN,hI=R('hP.bin','f4',3),R('hU.bin','f4',2),R('hN.bin','f4',3),R('hI.bin','u4',3); lP,lN=R('lP.bin','f4',3),R('lN.bin','f4',3)
 at=xatlas.Atlas(); meshes=[]
-for k,sc in enumerate([2.3,1.3,1.0]):
+for k,sc in enumerate({'merchant':[2.3,1.3,1.0],'manager':[2.2,1.35,0.6]}[WHO]):
     F=R(f'l{k}.bin','u4',3); u,inv=np.unique(F,return_inverse=True); F=inv.reshape(-1,3).astype('u4'); meshes.append((lP[u],lN[u])); at.add_mesh(lP[u]*sc,F,lN[u])
 co=xatlas.ChartOptions(); co.max_iterations=3; co.normal_deviation_weight=1.5
 po=xatlas.PackOptions(); po.padding=5; po.resolution=S; po.bilinear=True; po.create_image=False; po.bruteForce=False
@@ -36,9 +36,10 @@ base=np.asarray(Image.open('tex0.jpg').convert('RGB')); nm=np.asarray(Image.open
 print('mr mean',mr.reshape(-1,3).mean(0))
 col=samp(base,st)
 # 상인만: 가방 위에 잘못 칠해진 흰 얼룩을 가방 색으로 덮는다
-X,Y,Z=pt.T; pale=np.ptp(col,axis=1)<45; lit=col.min(1)
-spot=pale&(((X>.125)&(X<.19)&(Y>1.1)&(Y<1.135)&(Z>-.11)&(Z<.03)&(nn[:,1]>.4)&(lit>75))|((X>.06)&(X<.2)&(Y>1.115)&(Y<1.26)&(Z>-.13)&(Z<-.1)&(nn[:,2]>.4)&(lit>75))|((X>.13)&(X<.2)&(Y>1.085)&(Y<1.14)&(Z>.03)&(col[:,0]>=col[:,2]-4)&(lit>95)))
-print('spot',spot.sum()); col[spot]=[31,41,66]
+if WHO=='merchant':
+    X,Y,Z=pt.T; pale=np.ptp(col,axis=1)<45; lit=col.min(1)
+    spot=pale&(((X>.125)&(X<.19)&(Y>1.1)&(Y<1.135)&(Z>-.11)&(Z<.03)&(nn[:,1]>.4)&(lit>75))|((X>.06)&(X<.2)&(Y>1.115)&(Y<1.26)&(Z>-.13)&(Z<-.1)&(nn[:,2]>.4)&(lit>75))|((X>.13)&(X<.2)&(Y>1.085)&(Y<1.14)&(Z>.03)&(col[:,0]>=col[:,2]-4)&(lit>95)))
+    print('spot',spot.sum()); col[spot]=[31,41,66]
 tn=samp(nm,st)/127.5-1
 def frame(P0,P1,P2,s0,s1,s2,N): # three.js의 getTangentFrame과 같다 (v는 위로)
     q0,q1=P1-P0,P2-P0; a,b=s1-s0,s2-s0; det=(a[:,0]*b[:,1]-b[:,0]*a[:,1]); s=np.where(det<0,-1.,1.)[:,None]
