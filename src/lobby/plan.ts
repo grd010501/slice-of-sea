@@ -12,7 +12,7 @@ import { coconut, fronds, tree } from './plants';
  */
 export const ROOM = { left: -6.2, right: 4.7, back: -7, front: 8, high: 3.5 };
 /** 데스크는 이 점을 중심으로 한 활 모양이다 */
-const DESK = { x: 0.2, z: -3.2, out: 3.2, in: 2.5, half: 0.665, high: 1.04 };
+export const DESK = { x: 0.2, z: -3.2, out: 3.2, in: 2.5, half: 0.665, high: 1.04 };
 /** 매니저가 설 자리(발의 가운데). 데스크 바로 뒤이고 앞(+z)을 본다. 비워 둔다 */
 export const STAFF = new THREE.Vector3(DESK.x, 0, -1.4);
 

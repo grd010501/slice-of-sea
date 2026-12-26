@@ -59,7 +59,7 @@ export async function createManager() {
   group.updateMatrixWorld(true);
   edge.bind(mesh.skeleton, mesh.bindMatrix);
   const spots = [new THREE.Box3(new THREE.Vector3(-0.23, 0.95, -0.2), new THREE.Vector3(0.23, 1.39, 0.2)), new THREE.Box3(new THREE.Vector3(-0.13, 1.36, -0.16), new THREE.Vector3(0.13, 1.67, 0.16))].map((b) => b.translate(STAFF));
-  let time = 0, show = 0, near = 0, nod = 0;
+  let time = 0, show = 0, near = 0, nod = 0, face = 0;
   const at = new THREE.Vector3();
   return {
     group,
@@ -70,9 +70,13 @@ export async function createManager() {
     /** 이야기하는 동안에는 이쪽을 똑바로 본다 */
     talking: false,
     greet(): void { nod = 1; },
-    on: (ray: THREE.Ray): boolean => spots.some((b) => ray.intersectBox(b, at)),
-    update(dt: number): void {
+    /** 벽 뒤에서는 고를 수 없다 */
+    on: (ray: THREE.Ray): boolean => ray.origin.z > -2.9 && spots.some((b) => ray.intersectBox(b, at)),
+    /** eye: 손님의 눈. 옆으로 걸어가면 고개를 돌려 바라본다 */
+    update(dt: number, eye: THREE.Vector3): void {
       time += dt;
+      const side = Math.atan2(eye.x - STAFF.x, eye.z - STAFF.z);
+      face = damp(face, Math.abs(side) < 1.75 ? THREE.MathUtils.clamp(side * 0.75, -0.62, 0.62) : 0, 3, dt);
       show = damp(show, this.hot ? 1 : 0, 14, dt);
       near = damp(near, this.talking || this.hot ? 1 : 0, 4, dt);
       nod = Math.max(0, nod - dt * 1.1);
@@ -81,7 +85,7 @@ export async function createManager() {
       const breath = Math.sin(time * 1.5), idle = 1 - near * 0.8, bow = Math.sin(Math.min(1, nod) * Math.PI);
       bones.body.scale.set(1, 1 + 0.0016 * breath, 1 + 0.005 * breath);
       bones.body.rotation.set(0.035 * bow, 0.02 * Math.sin(time * 0.31), 0.005 * Math.sin(time * 0.6));
-      bones.head.rotation.set(0.018 * Math.sin(time * 0.7) + 0.13 * bow, idle * 0.14 * Math.sin(time * 0.37) * Math.sin(time * 0.23 + 1), 0.022 * Math.sin(time * 0.52) + 0.03 * near);
+      bones.head.rotation.set(0.018 * Math.sin(time * 0.7) + 0.13 * bow, idle * 0.14 * Math.sin(time * 0.37) * Math.sin(time * 0.23 + 1) + face, 0.022 * Math.sin(time * 0.52) + 0.03 * near);
     },
   };
 }

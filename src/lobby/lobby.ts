@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { unpack } from '../props/person';
 import { grid } from './builder';
+import { createDoor } from './door';
 import { createManager } from './manager';
 import { ROOM, buildPlan } from './plan';
 import { createSkins, lobbyLight } from './skins';
+import { createWalk } from './walk';
 import dayUrl from '../assets/lobby-day.webp';
 import warmUrl from '../assets/lobby-warm.webp';
 import pointsUrl from '../assets/lobby-points.bin?inline';
 
-const { lerp, clamp, damp, smoothstep } = THREE.MathUtils;
-/** 들어와서 처음 보는 자리. 데스크가 화면 한가운데 온다 */
-const EYE = new THREE.Vector3(0.15, 1.5, 4.75), AIM = new THREE.Vector3(0.15, 1.37, -1);
+const { lerp, clamp } = THREE.MathUtils;
+const STILL = new THREE.Vector2();
 
 /** 창밖의 하늘과 바다. 눈높이에 수평선이 있다 */
 function backdrop(): THREE.Mesh {
@@ -23,7 +24,7 @@ function backdrop(): THREE.Mesh {
       float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
       float c(vec2 p) { return n(p) * 0.5 + n(p * 2.1) * 0.28 + n(p * 4.3) * 0.14 + n(p * 8.7) * 0.08; }
       void main() {
-        vec3 d = normalize(vDir); if (uBelow > 0.5 && (d.y < 0.0 || d.x > -0.1)) { gl_FragColor = vec4(0.08, 0.06, 0.045, 1.0); return; } // 반사 화면에서 벽 밑으로 하늘이 보이지 않게
+        vec3 d = normalize(vDir); vec2 g = cameraPosition.xz - d.xz * cameraPosition.y / max(d.y, 1e-4); if (uBelow > 0.5 && (d.y < 0.0 || g.x > 4.7 || g.x < -6.2 || g.y < -7.0 || g.y > 8.0)) { gl_FragColor = vec4(0.08, 0.06, 0.045, 1.0); return; } // 반사 화면에서 벽 밑으로 하늘이 보이지 않게
         float a = atan(d.x, -d.z), y = d.y;
         vec3 low = mix(mix(vec3(0.95, 0.98, 0.98), vec3(1.5, 0.72, 0.36), uDusk), vec3(0.035, 0.06, 0.13), uNight), high = mix(mix(vec3(0.3, 0.55, 0.88), vec3(0.4, 0.38, 0.6), uDusk), vec3(0.008, 0.014, 0.04), uNight);
         vec3 sky = mix(low, high, pow(clamp(y * 1.7, 0.0, 1.0), 0.6));
@@ -37,7 +38,7 @@ function backdrop(): THREE.Mesh {
       }`,
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(60, 48, 32), mat);
-  m.position.copy(EYE);
+  m.position.set(0.15, 1.5, 0);
   m.renderOrder = -1;
   return m;
 }
@@ -107,7 +108,7 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
     if (name === 'stone' && !out) floor = mesh;
   }
   const sky = backdrop(), shades = curtains(), halos = shine(plan);
-  scene.add(sky, ...shades, halos, manager.group);
+  scene.add(sky, ...shades, halos, ...createDoor(skin), manager.group);
 
   // 바닥에 비치는 모습: 바닥 아래에서 거울처럼 뒤집어 본 화면
   const mirror = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }), below = new THREE.PerspectiveCamera();
@@ -144,12 +145,11 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
   };
 
   let seenNight = -1, seenDusk = -1;
-  const now = { yaw: 0, pitch: 0, zoom: 0 }, want = { yaw: 0, pitch: 0, zoom: 0 }, dir = new THREE.Vector3(), home = new THREE.Spherical().setFromVector3(AIM.clone().sub(EYE)), ball = new THREE.Spherical();
-  let low = false; // 휴대폰처럼 낮은 화면
+  const walk = createWalk();
   return {
     scene, camera, manager,
-    /** 매니저와 이야기하는 동안에는 마주 보고 다가간다. 낮은 화면(휴대폰)에서는 대화 상자가 상체를 가리지 않게 시선을 조금 내린다 */
-    talk(on: boolean): void { if (on === manager.talking) return; manager.talking = on; want.yaw = 0; want.pitch = on && low ? 0.11 : 0; want.zoom = on ? 0.95 : 0; },
+    /** 매니저와 이야기하는 동안에는 데스크 앞에서 마주 본다 */
+    talk(on: boolean): void { manager.talking = on; walk.talk(on); },
     /** 낮밤. night 0~1, dusk 0~1 */
     light(night: number, dusk: number): void {
       const u = (sky.material as THREE.ShaderMaterial).uniforms, k = 1 - night;
@@ -162,7 +162,7 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
       capture();
     },
     resize(w: number, h: number, pixels: number): void {
-      low = h < 600;
+      walk.low = h < 600;
       camera.aspect = w / h;
       // 화면이 넓든 좁든 데스크와 양옆이 함께 들어온다
       const wide = Math.tan(THREE.MathUtils.degToRad(37.5)), tall = Math.tan(THREE.MathUtils.degToRad(23));
@@ -170,19 +170,13 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
       camera.updateProjectionMatrix();
       lobbyLight.uScreen.value.set(w * pixels, h * pixels);
     },
-    /** 고개를 돌린다 (라디안). 방 밖이 보이지 않을 만큼만 돌아간다 */
-    look(x: number, y: number): void { want.yaw = clamp(want.yaw + x, -0.75, 0.75); want.pitch = clamp(want.pitch + y, -0.28, 0.24); },
-    /** 앞으로 다가간다 (0~1) */
-    zoom(by: number): void { want.zoom = clamp(want.zoom + by, 0, 1); },
-    home(atOnce = false): void { want.yaw = want.pitch = want.zoom = 0; if (atOnce) now.yaw = now.pitch = now.zoom = 0; },
-    update(dt: number): void {
+    walk, look: walk.look, step: walk.step, home: walk.home,
+    /** push: 걷는 쪽. 발을 디딘 순간이면 true */
+    update(dt: number, push = STILL): boolean {
       lobbyLight.uTime.value += dt;
-      manager.update(dt);
-      for (const k of ['yaw', 'pitch', 'zoom'] as const) now[k] = damp(now[k], want[k], 7, dt);
-      ball.copy(home); ball.theta += now.yaw; ball.phi += now.pitch;
-      camera.position.copy(EYE).lerp(AIM, smoothstep(now.zoom, -0.2, 1.4) * 0.6 - 0.6 * smoothstep(0, -0.2, 1.4));
-      camera.lookAt(dir.setFromSpherical(ball).add(camera.position));
-      camera.updateMatrixWorld();
+      const landed = walk.update(dt, push, camera);
+      manager.update(dt, camera.position);
+      return landed;
     },
     render(): void { reflect(); renderer.render(scene, camera); },
   };

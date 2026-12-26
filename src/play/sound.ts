@@ -248,6 +248,8 @@ export function buildSound(ctx: BaseAudioContext) {
     step(good: boolean): void { const now = ctx.currentTime; bell(note(good ? 5 : 3), now, 0.09); if (good) bell(note(7), now + 0.09, 0.08); },
     /** 찬장이나 냉장고 문을 연다 */
     door(open: boolean): void { sweep(open ? 170 : 210, open ? 240 : 90, 0.12, 0.16, ctx.currentTime); puff(open ? 900 : 600, open ? 300 : 180, 0.3, open ? 0.28 : 0.14); },
+    /** 돌바닥을 딛는 부드러운 발소리 */
+    footstep(): void { sweep(150 + Math.random() * 30, 62, 0.07, 0.07, ctx.currentTime); puff(900 + Math.random() * 300, 260, 0.05, 0.07); },
     /** 물건에 마우스를 올렸을 때의 작은 달그락 소리 */
     tick(): void { sweep(1250, 900, 0.035, 0.035, ctx.currentTime); },
     /** 물건을 집어 든다 */
@@ -336,6 +338,7 @@ export class Sound {
   poof(): void { this.graph?.poof(); }
   door(open: boolean): void { this.graph?.door(open); }
   tick(): void { this.graph?.tick(); }
+  footstep(): void { this.graph?.footstep(); }
   take(): void { this.graph?.take(); }
   dish(first: boolean): void { this.graph?.dish(first); }
   order(): void { this.graph?.order(); }

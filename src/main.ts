@@ -342,7 +342,8 @@ window.addEventListener('resize', () => {
 const held = new Set<string>();
 window.addEventListener('keyup', (e) => { held.delete(e.code); kitchen.key(e.code, false); });
 window.addEventListener('blur', () => held.clear());
-const push = new THREE.Vector2();
+const push = new THREE.Vector2(), stroll = new THREE.Vector2();
+const axis = (to: THREE.Vector2, right: string, left: string, ahead: string, back: string) => to.set(+held.has(right) - +held.has(left), +held.has(ahead) - +held.has(back));
 /** WASD와 방향키 */
 const steer = () => {
   const on = (...keys: string[]) => (keys.some((k) => held.has(k)) ? 1 : 0);
@@ -536,7 +537,7 @@ const lookOn = (dt: number) => {
   const pull = (at: number, size: number) => { const k = Math.max(0, 1 - at / zone) - Math.max(0, 1 - (size - 1 - at) / zone); return -Math.sign(k) * Math.min(1, Math.abs(k)) ** 1.5; };
   reef.look(pull(mouse.x, stage.w) * 1.6 * dt, pull(mouse.y, stage.h) * 1.1 * dt);
 };
-// 로비: 끌면 고개를 돌리고, 휠이나 두 손가락으로 다가간다
+// 로비: 끌면 고개를 돌리고, 휠이나 두 손가락으로 몇 걸음 다가간다
 const fingers = new Map<number, { x: number; y: number }>();
 const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 canvas.addEventListener('pointerdown', (e) => { if (!indoors || hud.busy) return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); });
@@ -546,10 +547,10 @@ window.addEventListener('pointermove', (e) => {
   const before = fingers.size === 2 ? spread() : 0, dx = e.clientX - last.x, dy = e.clientY - last.y;
   [last.x, last.y] = [e.clientX, e.clientY];
   if (!indoors) return;
-  if (before) lobby!.zoom((spread() - before) / (stage.h * 0.6)); else if (fingers.size === 1) lobby!.look(dx / stage.h, -dy / stage.h);
+  if (before) lobby!.step((spread() - before) / (stage.h * 0.6)); else if (fingers.size === 1) lobby!.look(dx / stage.h, -dy / stage.h);
 });
 for (const name of ['pointerup', 'pointercancel'] as const) window.addEventListener(name, (e) => fingers.delete(e.pointerId));
-canvas.addEventListener('wheel', (e) => { if (indoors && !hud.busy) lobby!.zoom(-THREE.MathUtils.clamp(e.deltaY, -240, 240) / 1200); });
+canvas.addEventListener('wheel', (e) => { if (indoors && !hud.busy) lobby!.step(-THREE.MathUtils.clamp(e.deltaY, -240, 240) / 1200); });
 let over = false, cursor = '';
 const arrow = createCursor();
 /** 바닷속을 다니는 동안에는 커서를 감춘다. 알림창이나 도감을 펼치면 다시 보인다. */
@@ -589,7 +590,11 @@ renderer.setAnimationLoop((now) => {
   const time = timer.getElapsed();
   showCursor(dt);
   lookOn(dt);
-  if (indoors) { steer(); lobby!.look(-push.x * dt, push.y * dt * 0.7); } else view().update(dt, steer());
+  if (indoors) { // 로비: WASD는 걷기, 방향키는 고개 돌리기
+    const free = !reading() && !hud.busy && !hud.talking;
+    axis(push, 'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'); axis(stroll, 'KeyD', 'KeyA', 'KeyW', 'KeyS').add(hud.steer);
+    if (free) lobby!.look(-push.x * dt * 1.6, -push.y * dt * 0.9); else stroll.set(0, 0);
+  } else view().update(dt, steer());
   if (diving && push.lengthSq() > 0.1 && !hud.busy && (swum += dt) > 1.2) guide.did('swim');
   const paused = hud.busy || hud.leaving || hud.talking || panel.open || codex.open || kitchen.open || shop.open || store.open; // 하루가 멈춰 있는 때
   daylight.update(paused ? 0 : dt);
@@ -622,7 +627,7 @@ renderer.setAnimationLoop((now) => {
   } else if (indoors && !kitchen.cooking) {
     lobby!.talk(hud.talking);
     lobby!.light(daylight.night, daylight.dusk);
-    lobby!.update(dt);
+    if (lobby!.update(dt, stroll)) sound.footstep();
     lobby!.render();
   } else if (!kitchen.cooking) { // 요리하는 동안에는 주방이 화면을 채우니 섬은 그리지 않는다
     boat.update(dt);

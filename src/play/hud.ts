@@ -584,11 +584,12 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       tooFar.mesh.material.opacity = farAlpha;
       guide.update(dt, { dark, diving: s.diving, indoors: s.indoors, hidden: clean || busy() || leave.open || talk.open, scale: k, guest: s.guest, food: s.food, where: (mark) => {
         if (mark === 'dock' || mark === 'house' || mark === 'trader') { const o = project(s.spots[mark]); return { x: p.x, y: o.y + (mark === 'trader' ? 46 * k : asked === mark ? 74 * k : 0), below: false }; }
-        if (mark === 'manager') { if (s.manager) project(s.manager); return { x: p.x, y: p.y, below: false }; }
+        if (mark === 'manager') { if (s.manager) project(s.manager); const x = p.z > 1 ? (p.x > w / 2 ? -1 : w + 1) : p.x, side = x < 30 ? -1 : x > w - 30 ? 1 : 0; return { x: clamp(x, 44, w - 44), y: side ? stage.h * 0.55 : clamp(p.y, 60, stage.h - 130), below: false, side }; }
         const { mesh, h } = { wheel, hearts, sell, book, skip, map }[mark as Exclude<Mark, Spot | 'manager'>], below = mark === 'wheel' || mark === 'hearts';
         return { x: mesh.position.x, y: mesh.position.y + ((below ? -h : h) / 2) * k, below };
       } });
-      pad.mesh.visible = s.diving && stage.touch && !clean;
+      pad.mesh.visible = (s.diving || (s.indoors && !talk.open && !busy())) && stage.touch && !clean;
+      if (!pad.mesh.visible) steer.set(0, 0);
       hearts.mesh.visible = s.diving && !clean;
       lock += ((s.aimed ? 1 : 0) - lock) * (1 - Math.exp(-dt * 20));
       sights.forEach(({ mesh }, i) => {
@@ -621,7 +622,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         hint.resize(byKey ? 412 : Math.min(620, stage.w - 40), byKey ? 58 : 30);
         const text = s.diving
           ? '방향키로 이동   드래그로 가운데에 맞추고   화면을 눌러 작살'
-          : s.indoors ? (stage.touch ? '매니저를 눌러 대화   드래그로 둘러보기   두 손가락으로 확대' : '매니저를 눌러 대화   드래그로 둘러보기   휠 확대   Esc 맵으로')
+          : s.indoors ? (stage.touch ? '방향키로 걷기   드래그로 둘러보기   매니저를 눌러 대화' : 'WASD로 걷기   드래그로 둘러보기   매니저를 눌러 대화   Esc 맵으로')
           : (stage.touch ? '한 손가락 이동   두 손가락 회전과 확대   선착장을 눌러 바다로   집을 눌러 리조트로' : '드래그 이동   오른쪽 드래그 회전   휠 확대   선착장을 눌러 바다로   집을 눌러 리조트로');
         if (byKey) hint.draw((c) => paintKeys(c, dark)); else hint.draw((c) => {
           c.font = `700 ${14 * GROW}px ${FONT}`;

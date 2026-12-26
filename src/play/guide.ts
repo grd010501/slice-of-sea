@@ -50,8 +50,8 @@ export interface GuideView {
   guest: boolean;
   /** 요리할 재료를 가지고 있는지 */
   food: () => boolean;
-  /** 가리킬 것의 화면 자리. below면 화살표가 아래에서 위를 가리킨다 */
-  where: (mark: Mark) => { x: number; y: number; below: boolean };
+  /** 가리킬 것의 화면 자리. below면 화살표가 아래에서 위를 가리킨다. side는 화면 밖에 있을 때 그쪽(-1 왼쪽, 1 오른쪽) */
+  where: (mark: Mark) => { x: number; y: number; below: boolean; side?: number };
 }
 
 /** 처음 시작한 사람에게 직접 해 보며 알려 주는 튜토리얼. store.guide가 지금 과정이고, 끝나면 -1. store.meet은 상인을 처음 만났을 때의 과정이고, 배가 와 있으면 먼저 보여 준다 */
@@ -144,11 +144,11 @@ export function createGuide(store: { guide: number; meet: number }, moved: () =>
       const mark = card.mark === 'hearts' && !v.diving ? undefined : card.mark;
       arrow.mesh.visible = !!mark;
       if (!mark) return;
-      const { x, y, below } = v.where(mark), bob = 7 * Math.abs(Math.sin(time * 4));
+      const { x, y, below, side = 0 } = v.where(mark), bob = 7 * Math.abs(Math.sin(time * 4));
       let ay = y + (below ? -30 - bob : 30 + bob) * v.scale;
       if (!under && !low && Math.abs(x - stage.w / 2) < (W / 2) * small + 24) ay = Math.min(ay, plate.mesh.position.y - half - 26 - bob); // 안내판에 겹치지 않게
-      arrow.mesh.position.set(x, ay, 0);
-      arrow.mesh.rotation.z = below ? Math.PI : 0;
+      arrow.mesh.position.set(side ? x - side * bob * v.scale : x, side ? y : ay, 0);
+      arrow.mesh.rotation.z = side ? (side * Math.PI) / 2 : below ? Math.PI : 0;
       arrow.mesh.scale.setScalar(v.scale);
       arrow.mesh.material.opacity = ease;
     },
