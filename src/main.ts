@@ -252,7 +252,7 @@ const kitchen = createKitchen(renderer, album, game, sound, {
   cooked: () => { spend(EFFORT.cook); guide.did('cook'); save(); },
   closed: (report) => endDay(report),
 });
-const market = createMarket(album, game, () => daylight.day, () => { if (market.stall) trader.greet(); sound.coins(); save(); });
+const market = createMarket(album, game, () => daylight.day, () => { trader.greet(); sound.coins(); save(); });
 const guide = createGuide(game, () => { sound.step(true); save(); });
 const shop = createShop(album, game, sound, {
   today: () => daylight.day, dateOf: daylight.dateOf, first: () => game.meet === 0 || game.meet === 1,
@@ -269,7 +269,6 @@ const openCodex = () => { if (indoors) return; if (kitchen.open) kitchen.toggle(
 const openKitchen = () => { if (diving || hud.busy) return; if (codex.open) openCodex(); if (market.open) market.toggle(false); if (shop.open) shop.toggle(false); if (store.open) store.toggle(false); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
 
 /** 요리와 해산물은 섬에서 판다 */
-const openMarket = () => { if (diving || indoors || hud.busy || kitchen.cooking) return; if (codex.open) openCodex(); if (kitchen.open) kitchen.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); market.toggle(daylight.night > 0.5); };
 
 /** 재고관리는 로비의 매니저에게서 열고, 닫으면 로비로 돌아온다 */
 const openStore = () => { if (!indoors || hud.busy || kitchen.open) return; hud.endTalk(); panel.toggle(false); store.toggle(daylight.night > 0.5); };
@@ -279,7 +278,7 @@ const meetTrader = () => {
   if (diving || indoors || hud.busy || kitchen.cooking || !trader.here) return;
   if (codex.open) openCodex();
   if (shop.open) return openShop();
-  if (market.stall) return openStall();
+  if (market.open) return openStall();
   if (reading() || hud.talking) return;
   hud.ask(null);
   panel.toggle(false);
@@ -289,7 +288,7 @@ const meetTrader = () => {
   guide.did('shop');
 };
 /** 상인에게 해산물 팔기 */
-const openStall = () => { if (diving || indoors || hud.busy || !trader.here) return; hud.endTalk(); panel.toggle(false); market.toggle(daylight.night > 0.5, true); };
+const openStall = () => { if (diving || indoors || hud.busy || !trader.here) return; hud.endTalk(); panel.toggle(false); market.toggle(daylight.night > 0.5); };
 /** 상인의 가게 */
 const openShop = () => { if (diving || indoors || hud.busy || kitchen.cooking || !trader.here) return; hud.endTalk(); if (codex.open) { openCodex(); if (shop.open) return; } if (kitchen.open) kitchen.toggle(false); if (market.open) market.toggle(false); hud.ask(null); panel.toggle(false); shop.toggle(daylight.night > 0.5); };
 
@@ -334,7 +333,6 @@ const hud = createHud({
     else if (choice === 'close') { sound.tick(); hud.endTalk(); }
     else { sound.tick(); ({ stock: openStore, buy: openShop, sell: openStall })[choice](); }
   },
-  sell: () => { if (!hud.talking) openMarket(); },
   shop: meetTrader,
 }, codex, kitchen, market, shop, store, panel, guide, settle);
 const block = createBlock(), coral = createReef(), house = createHouse(), foliage = createFoliage();
@@ -388,7 +386,7 @@ window.addEventListener('wheel', (e) => {
 const escape = () => {
   if (codex.open) openCodex();
   else if (kitchen.open) openKitchen();
-  else if (market.open) openMarket();
+  else if (market.open) openStall();
   else if (shop.open) openShop();
   else if (store.open) openStore();
   else if (hud.hidden) hud.hidden = false;
@@ -412,14 +410,13 @@ window.addEventListener('keydown', (e) => {
   }
   held.add(e.code);
   if (e.repeat) return;
-  if (hud.talking && !indoors && /^Key[BCPTNR]$/.test(e.code)) return; // 상인과 이야기하는 동안
+  if (hud.talking && !indoors && /^Key[BCTNR]$/.test(e.code)) return; // 상인과 이야기하는 동안
   if (e.code === 'KeyR') { if (indoors) lobby!.home(); else view().reset(); }
   if (e.code === 'Escape' && performance.now() - unlocked > 250) escape();
   if ((e.code === 'Space' || e.code === 'Enter') && !reading() && guide.key()) return;
   if (e.code === 'KeyO' && !hud.busy && !reading()) { hud.endTalk(); panel.toggle(); }
   if (e.code === 'KeyB' && !hud.busy) openCodex();
   if (e.code === 'KeyC') openKitchen();
-  if (e.code === 'KeyP') openMarket();
   if (e.code === 'KeyT') meetTrader();
   if (e.code === 'KeyN' && !e.repeat) nextDay();
   if (e.code === 'KeyM') mute();
@@ -669,7 +666,7 @@ renderer.setAnimationLoop((now) => {
     water.guest = trader.foam;
     fish.update(time);
     lamps.update(time, daylight.night);
-    close.update(dt, hud.partner === 'merchant' || shop.open || market.stall);
+    close.update(dt, hud.partner === 'merchant' || shop.open || market.open);
     close.show(() => {
       water.update(renderer, scene, island.camera, dt);
       renderer.render(scene, island.camera);

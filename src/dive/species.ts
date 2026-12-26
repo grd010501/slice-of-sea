@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import * as A from './animals';
+import { turtle } from './turtle';
 import type { Zone } from './land';
 import { type FishName, giants, makeFish } from './fishes';
 
@@ -43,11 +44,12 @@ export interface Species {
   temper: Temper;
   height: number; // 바닥에서 헤엄치는 높이
   clear?: boolean; // 비치는 몸
+  strokes?: boolean; // 바다거북: 지느러미를 젓고 미끄러지기를 되풀이한다(turtle.ts의 재질과 움직임)
   menus: string[];
   make: () => THREE.BufferGeometry[];
 }
 
-type Extra = Partial<Pick<Species, 'hp' | 'speed' | 'dodge' | 'temper' | 'height' | 'clear'>>;
+type Extra = Partial<Pick<Species, 'hp' | 'speed' | 'dodge' | 'temper' | 'height' | 'clear' | 'strokes'>>;
 const LEVEL = { 1: [1, 0], 2: [2, 0.05], 3: [3, 0.12], 4: [4, 0.14], 5: [6, 0.16] } as const;
 const add = (id: string, name: string, make: Species['make'], habit: Habit, size: number, [groups, each]: [number, number], zones: Zone[], level: Species['level'], menus: string, extra: Extra = {}): Species => ({
   // 넓은 바다에 드문드문: 자리는 두 배로 넓지만 마릿수는 조금만 늘린다
@@ -113,7 +115,7 @@ export const SPECIES: Species[] = [
   add('bigJelly', '보라해파리', () => [A.jellyfish(0xa03a90, 0x6a2a9a, 0x9a6ad8, true)], 'drift', 2.0, [4, 1], ['deep'], 3, '해파리 콩국수, 해파리 무침', { height: 3.4, clear: true, temper: 'fight' }),
   add('stingray', '가오리', () => [A.ray({ span: 0.42, nose: 0.36, back: 0x9a7a52, spot: 0xd8b880, belly: 0xf8f0e0, tail: 0.65 })], 'swim', 1.6, [6, 1], ['sand', 'deep'], 3, '가오리찜, 가오리 회무침, 홍어 삼합', { temper: 'fight', height: 0.5, speed: 0.7 }),
   add('manta', '만타가오리', () => [A.ray({ span: 0.72, nose: 0.3, back: 0x1c2c48, spot: 0x4f7090, belly: 0xf4f8fa, horns: true, tail: 0.5 })], 'giant', 3.4, [2, 1], ['sand', 'garden'], 4, '만타 스테이크, 가오리 날개 튀김', { speed: 0.9, height: 3.6 }),
-  add('turtle', '바다거북', () => [A.turtle(0x4f7a4a, 0x1f3a28, 0x9ab86a), A.turtle(0x2f5fae, 0x16305e, 0x6ab07a)], 'giant', 1.9, [4, 1], ['reef', 'garden', 'sand'], 3, '바다거북 수프, 거북 스튜', { speed: 0.6, height: 2.6 }),
+  add('turtle', '바다거북', () => [turtle(0x7a4a2a, 0x3d2c20), turtle(0x5c5630, 0x2e2e22)], 'giant', 1.9, [4, 1], ['reef', 'garden', 'sand'], 3, '바다거북 수프, 거북 스튜', { speed: 0.6, height: 2.6, strokes: true }),
   add('dolphin', '돌고래', () => [giants.dolphin()], 'giant', 3, [2, 3], ['sand', 'deep'], 4, '돌고래 스튜, 돌고래 육포', { speed: 2.2 }),
   add('blacktip', '흑기흉상어', () => [giants.blacktip()], 'giant', 3.1, [3, 1], ['reef', 'deep', 'sand'], 4, '상어 스테이크, 상어 꼬치구이', { temper: 'hunt', speed: 1.5, height: 3 }),
   add('hammerhead', '귀상어', () => [giants.hammerhead()], 'giant', 4, [2, 1], ['deep', 'sand'], 5, '귀상어 스테이크, 상어 어묵', { temper: 'hunt', speed: 1.5, height: 3.6 }),

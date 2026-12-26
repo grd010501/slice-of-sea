@@ -18,7 +18,7 @@ export interface Game {
   money: number;
   sold: Record<string, number>; // soldDay에 판 개수. 많이 팔수록 값이 내린다
   soldDay: number;
-  earned: number; // earnedDay에 '팔기'에서 번 돈. 하루 정산에 넣는다
+  earned: number; // earnedDay에 상인에게 해산물을 팔아 번 돈. 하루 정산에 넣는다
   earnedDay: number;
   shift: number; // 마지막으로 영업을 시작한 날. 영업이 끝나면 하루가 끝난다
   trader: boolean; // 상인이 온 적이 있는지

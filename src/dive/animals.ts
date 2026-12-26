@@ -210,25 +210,6 @@ export function ray(o: RayLook): THREE.BufferGeometry {
   }
   return g.done();
 }
-export function turtle(shell: Hue, seam: Hue, skin: Hue): THREE.BufferGeometry {
-  const g = new Shape((p) => [0, step(Math.abs(p.x), 0.26, 0.6) * 0.17, 0, p.z > 0 ? 0 : 1.6]);
-  const plates: number[][] = [[0, 0.62], [0, 0.22], [0, -0.2], [0, -0.62], ...[-1, 1].flatMap((x) => [[x * 0.5, 0.45], [x * 0.58, 0], [x * 0.5, -0.45], [x * 0.92, 0.3], [x * 0.95, -0.15], [x * 0.75, 0.75], [x * 0.75, -0.72]])];
-  const scales = (p: THREE.Vector3) => mix(skin, seam, step(noise(p.x * 14 + 3, p.z * 14 + p.y * 9), 0.42, 0.62) * 0.75);
-  g.add(new THREE.SphereGeometry(1, 72, 40), (p) => {
-    if (p.y < 0.05) return mix(seam, 0xffffff, 0.3);
-    const d = plates.map(([x, z]) => Math.hypot(p.x - x, p.z - z)).sort((a, b) => a - b), e = d[1] - d[0];
-    return e < 0.05 ? seam : mix(shell, 0xffffff, 0.16 * noise(p.x * 9, p.z * 9)).multiplyScalar(0.72 + 0.5 * Math.min(e * 2, 0.55));
-  }, place([0, 0.06, -0.02], [0, 0, 0], [0.29, 0.15, 0.36]));
-  g.limb([[0, 0.05, 0.28], [0, 0.07, 0.4], [0, 0.1, 0.5]], [0.075, 0.062, 0.05], scales, 12).ball([0, 0.11, 0.53], [0.066, 0.062, 0.085], scales, 20);
-  const blade = (points: P3[], r: number[]) => g.limb(points, r, scales, 12, 16);
-  for (const x of [-1, 1]) {
-    g.eye([x * 0.056, 0.125, 0.565], 0.018, 0x3a2c1c);
-    blade([[x * 0.2, 0.03, 0.2], [x * 0.42, 0.02, 0.27], [x * 0.6, 0.01, 0.12], [x * 0.68, 0, -0.08]], [0.05, 0.052, 0.045, 0.008]);
-    blade([[x * 0.17, 0.02, -0.28], [x * 0.3, 0.01, -0.38], [x * 0.36, 0, -0.5]], [0.05, 0.055, 0.012]);
-  }
-  g.limb([[0, 0.03, -0.34], [0, 0.02, -0.46]], [0.03, 0.003], skin, 7);
-  return g.done();
-}
 
 // ── 해조류
 export function weed(kind: 'wakame' | 'kelp'): THREE.BufferGeometry {

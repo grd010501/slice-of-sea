@@ -6,7 +6,7 @@ import { RIM, sheet, tone, write } from './skin';
 /** 튜토리얼이 기다리는 행동. food는 지금 만들 수 있는 요리의 재료를 구한 것 */
 export type Deed = 'swim' | 'food' | 'cook' | 'shop' | 'buy';
 /** 화살표로 가리키는 것 */
-export type Mark = 'dock' | 'house' | 'trader' | 'wheel' | 'hearts' | 'sell' | 'book' | 'skip' | 'map' | 'manager';
+export type Mark = 'dock' | 'house' | 'trader' | 'wheel' | 'hearts' | 'book' | 'skip' | 'map' | 'manager';
 interface Card { title: string; lines: string[]; mark?: Mark }
 /** at: 이 과정을 하는 곳, until: 이 행동을 하면 넘어간다. 없으면 '다음'을 누른다 */
 interface Lesson { at: 'isle' | 'sea' | 'any'; until?: Deed; card: (touch: boolean, met: Met | null) => Card }
@@ -24,7 +24,6 @@ const LESSONS: Lesson[] = [
     : { title: '작살로 잡기', lines: [`생물을 화면 가운데에 맞추고 ${touch ? '화면을 누르세요' : '클릭하세요'}.`, '작살은 멀리 가지 못해요. 조준점이 노래질 때까지', '다가가세요. 바닥의 조개와 해초는 손으로 주워요.'] }) },
   { at: 'any', card: () => ({ title: '덤벼드는 생물 조심', mark: 'hearts', lines: ['하루에 세 번 공격당하면 쓰러져서 다음 날 깨어나요.', '달려들 때 작살을 맞히면 물러나요.'] }) },
   { at: 'isle', until: 'cook', card: () => ({ title: '요리하기', mark: 'house', lines: ["집을 누르고 '리조트로 가기'를 눌러 보세요.", '로비에서 매니저가 기다리고 있어요.'] }) },
-  { at: 'isle', card: () => ({ title: '팔기', mark: 'sell', lines: ["남은 해산물은 '팔기'에서 바로 팔 수 있어요.", '요리해서 손님에게 내면 더 비싸게 받아요.'] }) },
   { at: 'isle', card: () => ({ title: '도감', mark: 'book', lines: ['잡은 해산물과 요리가 모여 있어요.', "'요리'를 누르면 필요한 재료를 볼 수 있어요."] }) },
   { at: 'isle', card: () => ({ title: '준비 끝!', mark: 'skip', lines: ["하루를 일찍 마치고 싶으면 '다음 날'을 누르세요.", '이제 마음껏 바다를 즐겨 보세요.'] }) },
 ];
@@ -32,7 +31,7 @@ const LESSONS: Lesson[] = [
 const MEET: Lesson[] = [
   { at: 'isle', until: 'shop', card: () => ({ title: '상인이 왔어요!', mark: 'trader', lines: ['상인의 배가 선착장에 들어왔어요.', '배를 누르면 부재료를 사고 해산물을 팔 수 있어요.'] }) },
   { at: 'isle', until: 'buy', card: () => ({ title: '부재료 사기', mark: 'trader', lines: ["상인을 누르고 '재료 사기'를 골라 보세요.", "재료를 담아 '사기'를 누르면 돼요.", "필요한 재료는 왼쪽 아래 '도감'에서 볼 수 있어요."] }) },
-  { at: 'isle', card: () => ({ title: '이제 더 많은 요리를!', mark: 'house', lines: ['산 재료는 주방의 찬장과 냉장고에 들어 있어요.', '한 접시를 만들 때마다 하나씩 줄어요.', '상인은 일주일마다 와요. 떨어지기 전에 사 두세요.'] }) },
+  { at: 'isle', card: () => ({ title: '이제 더 많은 요리를!', mark: 'house', lines: ['산 재료는 주방의 찬장과 냉장고에 들어 있어요.', '한 접시를 만들 때마다 하나씩 줄어요.', '상인은 일주일마다 와요. 남은 해산물도 그때 팔아요.'] }) },
 ];
 /** 과정을 하는 곳에 있지 않을 때의 안내 */
 const TO_SEA: Card = { title: '바다로 나가기', mark: 'dock', lines: ["선착장을 누르고 '바다로 나가기'를 눌러 보세요."] };
@@ -136,7 +135,7 @@ export function createGuide(store: { guide: number; meet: number }, moved: () =>
       small = Math.min(v.scale, (stage.w - 24) / W);
       const ease = 1 - (1 - show) ** 3, edge = v.scale < 1 ? 10 : 18, half = (plate.h / 2) * small;
       // 섬에서는 위, 바닷속과 휴대폰에서는 아래에 둔다. 조준점과 집, 그 위에 뜨는 '리조트로 가기' 같은 버튼을 가리지 않는다
-      const phone = v.scale < 1, low = /sell|book|skip/.test(card.mark ?? ''), lift = phone && low && !v.diving && stage.w / 2 - (W / 2) * small < 215; // 작은 휴대폰에서 아래쪽 버튼을 가리킬 때는 위로
+      const phone = v.scale < 1, low = /book|skip/.test(card.mark ?? ''), lift = phone && low && !v.diving && stage.w / 2 - (W / 2) * small < 215; // 작은 휴대폰에서 아래쪽 버튼을 가리킬 때는 위로
       const under = !lift && (v.diving || v.indoors || phone || /house|dock|trader/.test(card.mark ?? '')), top = lift ? 66 : edge;
       plate.mesh.position.set(stage.w / 2, under ? edge + half - (1 - ease) * 20 : stage.h - top - half + (1 - ease) * 20, 0);
       plate.mesh.scale.setScalar(small);

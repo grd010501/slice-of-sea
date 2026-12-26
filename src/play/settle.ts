@@ -44,7 +44,7 @@ export function createSettle(album: Album, sound: Sound) {
     }
     if (!bill.rows.length) { if (i++ >= seen) return; write(c, '오늘은 낸 요리가 없어요', W / 2, y + 26, 17, SOFT, 'center'); y += 38; }
     y += 6;
-    const extra: [string, number | string][] = [...(bill.cut ? [['덜 익거나 너무 익혀서 깎인 돈', -bill.cut] as [string, number]] : []), ...(bill.tips ? [['손님이 준 팁', bill.tips] as [string, number]] : []), ...(bill.sales ? [['팔기에서 번 돈', bill.sales] as [string, number]] : []), ...(bill.missed ? [['놓친 주문', `${bill.missed}개`] as [string, string]] : [])];
+    const extra: [string, number | string][] = [...(bill.cut ? [['덜 익거나 너무 익혀서 깎인 돈', -bill.cut] as [string, number]] : []), ...(bill.tips ? [['손님이 준 팁', bill.tips] as [string, number]] : []), ...(bill.sales ? [['해산물을 판 돈', bill.sales] as [string, number]] : []), ...(bill.missed ? [['놓친 주문', `${bill.missed}개`] as [string, string]] : [])];
     for (const [name, value] of extra) {
       if (i++ >= seen) return;
       write(c, name, 28, y + 20, 16, SOFT);

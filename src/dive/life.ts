@@ -8,6 +8,7 @@ import { ROCKS, SURFACE, seabedHeight, zoneAt } from './land';
 import { seabedLight } from './haze';
 import { isTower } from './stone';
 import { creatureMaterial } from './shape';
+import { turtleMaterial, turtleShadow } from './turtle';
 import { RANKS, SPECIES, type Species, shapesOf } from './species';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -44,7 +45,7 @@ const AROUND = 46; // 사람 둘레 이 안에 생물이 산다. 멀어진 무�
 export async function createLife(scene: THREE.Scene, on: LifeEvents) {
   const high = random(77);
   const rnd = Math.random, solid = seabedLight(creatureMaterial(), 0.14);
-  const clear = seabedLight(creatureMaterial({ transparent: true, opacity: 0.78, roughness: 0.25 }), 0.32);
+  const clear = seabedLight(creatureMaterial({ transparent: true, opacity: 0.78, roughness: 0.25 }), 0.32), shelled = seabedLight(turtleMaterial(), 0.12);
   const units: Unit[] = [], shoals: Shoal[] = [];
   const meshes: { mesh: THREE.InstancedMesh; beat: THREE.InstancedBufferAttribute }[] = [];
 
@@ -87,9 +88,10 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     await breathe();
     const kinds = shapesOf(s).map((shape) => {
       const geo = new THREE.InstancedBufferGeometry().copy(shape as THREE.InstancedBufferGeometry);
-      const total = s.groups * s.each, beat = new THREE.InstancedBufferAttribute(new Float32Array(total * 2), 2);
+      const total = s.groups * s.each, beat = new THREE.InstancedBufferAttribute(new Float32Array(total * 3), 3);
       geo.setAttribute('aBeat', beat);
-      const mesh = new THREE.InstancedMesh(geo, s.clear ? clear : solid, total);
+      const mesh = new THREE.InstancedMesh(geo, s.strokes ? shelled : s.clear ? clear : solid, total);
+      if (s.strokes) mesh.customDepthMaterial = turtleShadow();
       mesh.frustumCulled = false;
       mesh.castShadow = !s.clear;
       mesh.receiveShadow = true;
@@ -201,6 +203,9 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
   let shown: Unit[] = [];
   const before = V(), heading = new THREE.Vector2();
 
+  /** 거북이 젓는 세기: 몇 번 젓고 나면 지느러미를 펴고 미끄러진다. 놀라면 쉬지 않고 세게 젓는다 */
+  const stroke = (u: Unit, time: number) => Math.max(0.12 + 0.68 * smoothstep(Math.sin(time * 0.38 + u.seed), -0.62, -0.1), Math.min(1.15, u.panic * 1.4), u.hurt < 2 ? 1 : 0);
+
   /** 헤엄치는 생물의 한 순간 */
   const swim = (u: Unit, time: number, dt: number, eye: THREE.Vector3) => {
     const { s, shoal } = u, fast = u.panic;
@@ -249,7 +254,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
       u.vel.lerp(want, 1 - Math.exp(-dt * (fast > 0.3 ? 9 : 1.7)));
     }
 
-    u.pos.addScaledVector(u.vel, dt);
+    u.pos.addScaledVector(u.vel, s.strokes ? dt * (1 - 0.42 * stroke(u, time) * Math.cos(u.phase + 0.4)) : dt); // 거북은 내리칠 때마다 앞으로 나아간다
     for (const [x, z, r, h] of ROCKS) { // 바위를 돌아간다
       const dx = u.pos.x - x, dz = u.pos.z - z, d = Math.hypot(dx, dz), keep = r * 0.95 + u.size * 0.25;
       if (d < keep && u.pos.y < seabedHeight(x, z) + h * 0.85 + u.size * 0.2) { const k = ((keep - d) / Math.max(d, 0.05)) * Math.min(1, dt * 6); u.pos.x += dx * k; u.pos.z += dz * k; u.pos.y += dt * 0.8; }
@@ -266,12 +271,13 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
       u.phase += dt * 16;
     } else if (pace > 0.03) {
       const turn = Math.atan2(Math.sin(Math.atan2(u.vel.x, u.vel.z) - u.yaw), Math.cos(Math.atan2(u.vel.x, u.vel.z) - u.yaw));
-      const step = turn * (1 - Math.exp(-dt * (fast > 0.3 || attack?.u === u ? 12 : 4)));
+      const step = turn * (1 - Math.exp(-dt * (fast > 0.3 || attack?.u === u ? 12 : s.strokes ? 1.1 : 4)));
       u.yaw += step;
-      u.roll = lerp(u.roll, clamp(-step / Math.max(dt, 0.001) * 0.12, -0.5, 0.5), 1 - Math.exp(-dt * 5));
-      u.pitch = lerp(u.pitch, clamp(-Math.asin(clamp(u.vel.y / pace, -1, 1)), -0.7, 0.7), 1 - Math.exp(-dt * 5));
+      u.roll = lerp(u.roll, clamp(-step / Math.max(dt, 0.001) * (s.strokes ? 0.5 : 0.12), -0.5, 0.5), 1 - Math.exp(-dt * (s.strokes ? 1.6 : 5)));
+      u.pitch = lerp(u.pitch, clamp(-Math.asin(clamp(u.vel.y / pace, -1, 1)), -0.7, 0.7), 1 - Math.exp(-dt * (s.strokes ? 1.4 : 5)));
     }
-    u.phase += dt * (2.5 + pace * 4.2 / Math.sqrt(u.size)) * (s.habit === 'giant' ? 0.55 : 1);
+    if (s.strokes) u.phase += dt * (0.7 + 2.1 * stroke(u, time) + 2 * fast); // 한 번 젓는 데 2~3초
+    else u.phase += dt * (2.5 + pace * 4.2 / Math.sqrt(u.size)) * (s.habit === 'giant' ? 0.55 : 1);
   };
 
   const crawl = (u: Unit, time: number, dt: number) => {
@@ -464,7 +470,8 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
         }
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
-        beat.setXY(i, u.phase, u.s.habit === 'bed' || u.s.habit === 'drift' ? 1 : 0.55 + Math.min(1.1, u.vel.length() * 0.2) + u.panic * 0.4);
+        if (u.s.strokes) beat.setXYZ(i, u.phase, stroke(u, time), clamp(-u.roll * 1.4, -0.6, 0.6)); // 도는 쪽도 함께
+        else beat.setXY(i, u.phase, u.s.habit === 'bed' || u.s.habit === 'drift' ? 1 : 0.55 + Math.min(1.1, u.vel.length() * 0.2) + u.panic * 0.4);
       }
       for (const { mesh, beat } of meshes) {
         mesh.visible = mesh.count > 0;

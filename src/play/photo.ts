@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { surroundings } from '../core/surface';
 import { SPECIES, TOTAL, shapesOf } from '../dive/species';
+import { turtleMaterial } from '../dive/turtle';
 import { DISH_NAMES } from './dishnames';
 import { MENUS } from './menus';
 import { jar } from './pantry';
@@ -93,13 +94,15 @@ export function createAlbum(renderer: THREE.WebGLRenderer) {
   return {
     creature(c: C, i: number, x: number, y: number, size: number, known: boolean): void {
       if (!creatures) {
-        const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide }), mesh = new THREE.Mesh(undefined, material);
+        const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide }), shelled = turtleMaterial(), mesh = new THREE.Mesh<THREE.BufferGeometry>(undefined, material);
         const photo = shoot(renderer, TOTAL, (k) => {
           const s = SPECIES[k];
           mesh.geometry = shapesOf(s)[0];
+          mesh.material = s.strokes ? shelled : material;
           return { model: mesh, from: s.habit === 'crawl' || s.habit === 'bed' || FLAT.has(s.id) ? [-3, 5.5, 4.5] : [-6, 1.1, 1.8] };
         });
         material.dispose();
+        shelled.dispose();
         creatures = { photo, shadow: shadowed(photo) };
       }
       c.drawImage(known ? creatures.photo : creatures.shadow, (i % ACROSS) * CELL, Math.floor(i / ACROSS) * CELL, CELL, CELL, x, y, size, size);
