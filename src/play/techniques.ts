@@ -9,7 +9,7 @@ export type Kind = 'tools' | 'season' | 'wash' | 'score' | 'slice' | 'even' | 'h
 export interface Craft { play: Play; tab: string; say: string; verb: string; need: number; pace: [number, number] }
 const c = (play: Play, tab: string, say: string, verb: string, need: number, base: number, each = 0): Craft => ({ play, tab, say, verb, need, pace: [base, each] });
 
-/** 조리 과정 25가지. 새 과정은 여기에 한 줄, 모습은 cooktop.ts, 어느 요리에 쓰는지는 recipes.ts에 더한다 */
+/** 조리 과정 27가지. 새 과정은 여기에 한 줄, 모습은 cooktop.ts, 어느 요리에 쓰는지는 recipes.ts에 더한다 */
 export const CRAFT: Record<Kind, Craft> = {
   tools: c('fetch', '도구', '아랫장에서 쓸 도구를 꺼내요', '', 1, 5, 1.8),
   season: c('fetch', '양념', '레시피대로 넣어요', '', 1, 5, 3.7),
