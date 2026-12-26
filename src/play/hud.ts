@@ -626,6 +626,10 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         if (byKey) hint.draw((c) => paintKeys(c, dark)); else hint.draw((c) => {
           c.font = `700 ${14 * GROW}px ${FONT}`;
           const long = Math.min(hint.w, c.measureText(text).width + 36);
+          if (stage.touch && h < 600 && !s.diving) { // 휴대폰에서는 아래 버튼 사이에 놓고, 좁으면 그 위로 올린다
+            const left = (s.indoors ? map.mesh.position.x + (map.w / 2) * k : sell.mesh.position.x + (sell.w / 2) * k) + 6, right = s.indoors ? w - 16 : skip.mesh.position.x - (skip.w / 2) * k - 6, half = (long / 2) * k, low = map.mesh.position.y;
+            if (right - left >= half * 2) hint.mesh.position.set(clamp(w / 2, left + half, right - half), low, 0); else hint.mesh.position.set(w / 2, low + 44 * k, 0);
+          } else if (stage.touch && h < 600) hint.mesh.position.set(w / 2, map.mesh.position.y, 0);
           c.beginPath(); c.roundRect((hint.w - long) / 2, 0, long, 30, 15);
           c.fillStyle = s.diving || dark ? 'rgba(12,38,54,0.5)' : 'rgba(253,249,241,0.82)'; c.fill();
           write(c, text, hint.w / 2, 20, 14, s.diving || dark ? '#ffffff' : tone(false).ink, 'center');
@@ -672,7 +676,8 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         mesh.scale.setScalar(k * ask.grow * (ask.plate === held ? 0.95 : ask.plate === hot ? 1.05 : 1));
         mesh.material.opacity = ask.grow;
         if (!s.diving) project(s.spots[ask.spot]);
-        mesh.position.set(clamp(p.x, wide / 2 + 12, w - wide / 2 - 12), clamp(p.y + 44, 90, h - 40), 0);
+        const y = clamp(p.y + 44, 90, h - 40), half = (wide / 2) * k + 4, top = y > wheel.mesh.position.y - (wheel.h / 2 + 26) * k; // 위쪽 표시와 같은 높이면 그 사이로 비켜난다
+        mesh.position.set(top ? clamp(p.x, wheel.mesh.position.x + (wheel.w / 2) * k + half, purse.mesh.position.x - (purse.w / 2) * k - half) : clamp(p.x, wide / 2 + 12, w - wide / 2 - 12), y, 0);
       }
     },
     render(renderer: THREE.WebGLRenderer): void {

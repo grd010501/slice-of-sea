@@ -297,7 +297,7 @@ const panel = createPanel(settings, applySettings, () => guide.restart());
 const mute = () => { settings.muted = !settings.muted; applySettings(); panel.refresh(); };
 const hud = createHud({
   nextDay,
-  settings: () => panel.toggle(),
+  settings: () => { hud.endTalk(); panel.toggle(); }, // 설정판과 대화 상자는 함께 뜨지 않는다
   sail: () => travel(true),
   home: () => travel(false),
   codex: openCodex,
@@ -385,7 +385,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') { if (indoors) lobby!.home(); else view().reset(); }
   if (e.code === 'Escape' && performance.now() - unlocked > 250) escape();
   if ((e.code === 'Space' || e.code === 'Enter') && !reading() && guide.key()) return;
-  if (e.code === 'KeyO' && !hud.busy && !reading()) panel.toggle();
+  if (e.code === 'KeyO' && !hud.busy && !reading()) { hud.endTalk(); panel.toggle(); }
   if (e.code === 'KeyB' && !hud.busy) openCodex();
   if (e.code === 'KeyC') openKitchen();
   if (e.code === 'KeyP') openMarket();
@@ -495,7 +495,7 @@ canvas.addEventListener('pointerup', (e) => {
   const quick = diving && e.pointerType === 'mouse' && e.timeStamp - downAt < 250;
   if (multi || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > (e.pointerType === 'touch' ? 10 : quick ? 60 : 5)) return;
   if (!blind(e) && hud.press(e.clientX, e.clientY)) return;
-  if (indoors) { if (greets(e)) { hud.talk({ hour: daylight.label, served: game.shift > 0 }); lobby!.manager.greet(); sound.order(); } return; }
+  if (indoors) { if (greets(e)) { panel.toggle(false); hud.talk({ hour: daylight.label, served: game.shift > 0 }); lobby!.manager.greet(); sound.order(); } return; }
   if (diving) {
     if (!energy()) return; // 곧 잠든다
     raycaster.setFromCamera(pointer.set(0, 0), reef.camera); // 어디를 누르든 화면 한가운데로 쏜다

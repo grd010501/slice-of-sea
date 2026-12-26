@@ -134,9 +134,10 @@ export function createGuide(store: { guide: number; meet: number }, moved: () =>
       if (now !== key) { if (key.split(',')[1] !== card.title) show = 0; key = now; paint(card, v.dark, button, skip); }
       small = Math.min(v.scale, (stage.w - 24) / W);
       const ease = 1 - (1 - show) ** 3, edge = v.scale < 1 ? 10 : 18, half = (plate.h / 2) * small;
-      // 섬에서는 위, 바닷속과 휴대폰에서는 아래에 둔다. 조준점과 집을 가리지 않는다
-      const under = v.diving || v.indoors || v.scale < 1;
-      plate.mesh.position.set(stage.w / 2, under ? edge + half - (1 - ease) * 20 : stage.h - edge - half + (1 - ease) * 20, 0);
+      // 섬에서는 위, 바닷속과 휴대폰에서는 아래에 둔다. 조준점과 집, 그 위에 뜨는 '리조트로 가기' 같은 버튼을 가리지 않는다
+      const phone = v.scale < 1, low = /sell|book|skip/.test(card.mark ?? ''), lift = phone && low && !v.diving && stage.w / 2 - (W / 2) * small < 215; // 작은 휴대폰에서 아래쪽 버튼을 가리킬 때는 위로
+      const under = !lift && (v.diving || v.indoors || phone || /house|dock|trader/.test(card.mark ?? '')), top = lift ? 66 : edge;
+      plate.mesh.position.set(stage.w / 2, under ? edge + half - (1 - ease) * 20 : stage.h - top - half + (1 - ease) * 20, 0);
       plate.mesh.scale.setScalar(small);
       plate.mesh.material.opacity = ease;
       const mark = card.mark === 'hearts' && !v.diving ? undefined : card.mark;
@@ -144,7 +145,7 @@ export function createGuide(store: { guide: number; meet: number }, moved: () =>
       if (!mark) return;
       const { x, y, below } = v.where(mark), bob = 7 * Math.abs(Math.sin(time * 4));
       let ay = y + (below ? -30 - bob : 30 + bob) * v.scale;
-      if (!under && Math.abs(x - stage.w / 2) < (W / 2) * small + 24) ay = Math.min(ay, plate.mesh.position.y - half - 26 - bob); // 안내판에 겹치지 않게
+      if (!under && !low && Math.abs(x - stage.w / 2) < (W / 2) * small + 24) ay = Math.min(ay, plate.mesh.position.y - half - 26 - bob); // 안내판에 겹치지 않게
       arrow.mesh.position.set(x, ay, 0);
       arrow.mesh.rotation.z = below ? Math.PI : 0;
       arrow.mesh.scale.setScalar(v.scale);

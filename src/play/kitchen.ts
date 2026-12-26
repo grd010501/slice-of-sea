@@ -101,8 +101,9 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, game:
     const W = plate.w, H = plate.h, tall = W > 640 && H > 520;
     const look = tone(dark), { ink, soft, card, accent } = look, gold = dark ? '#ffd873' : '#a8690e', pale = dark ? 'rgba(127,208,220,0.22)' : 'rgba(31,127,140,0.16)', dim = dark ? 'rgba(255,255,255,0.1)' : 'rgba(110,90,60,0.14)';
     const side = tall ? 316 : Math.min(260, W * 0.36);
-    const gx = 20, gy = H < 520 ? 56 : 76, gw = W - side - 60, gh = H - gy - (list.length > 6 || tall ? 48 : 20);
-    const cols = Math.max(2, Math.floor(gw / (tall ? 158 : 124))), rows = Math.max(1, Math.floor(gh / (tall ? 172 : 122))), cw = gw / cols, ch = gh / rows, per = cols * rows;
+    const gx = 20, gy = H < 520 ? 56 : 76, gw = W - side - 60, cols = Math.max(2, Math.floor(gw / (tall ? 158 : 124)));
+    const fits = (foot: number) => Math.max(1, Math.floor((H - gy - foot) / (tall ? 172 : 122))), many = tall || list.length > cols * fits(20); // 쪽을 넘겨야 하면 그 자리를 비워 둔다
+    const gh = H - gy - (many ? 48 : 20), rows = fits(many ? 48 : 20), cw = gw / cols, ch = gh / rows, per = cols * rows;
     pages = Math.max(1, Math.ceil(list.length / per));
     page = Math.min(page, pages - 1);
     zones = [];
