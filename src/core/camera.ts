@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { stage } from './stage';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { BLOCK } from '../config';
 import { keepClear } from '../dive/land';
+import { CORE, RADIUS, TOP, seaLevel } from '../world/planet';
 
 const AZIMUTH = THREE.MathUtils.degToRad(32);
 
@@ -13,12 +13,13 @@ interface View {
   target: THREE.Vector3;
   reach: number; // 시선을 옮길 수 있는 거리
   nearest: number; // 가장 가까이 갔을 때의 거리 비율
+  farthest: number; // 가장 멀리 갔을 때의 거리 비율
   swim?: (eye: THREE.Vector3) => void; // 있으면 눈을 중심으로 둘러보고, 바라보는 쪽으로 헤엄친다. 눈이 갈 수 없는 곳에서 밀어낸다
 }
 
 /** 낮은 화각 = 아이소메트릭에 가까운 미니어처 느낌 */
-export const ISLAND_VIEW: View = { fov: 24, radius: BLOCK.size * 0.74, polar: 59, target: new THREE.Vector3(0, 0.1, 0), reach: 5, nearest: 0.2 };
-export const DIVE_VIEW: View = { fov: 46, radius: 4.4, polar: 81, target: new THREE.Vector3(0, 1.9, 1), reach: Infinity, nearest: 0.35, swim: keepClear };
+export const ISLAND_VIEW: View = { fov: 24, radius: 5.7, polar: 70, target: new THREE.Vector3(TOP.x + 0.3, 0.35, TOP.z), reach: 7, nearest: 0.3, farthest: 2.7 };
+export const DIVE_VIEW: View = { fov: 46, radius: 4.4, polar: 81, target: new THREE.Vector3(0, 1.9, 1), reach: Infinity, nearest: 0.35, farthest: 1.45, swim: keepClear };
 
 const shift2 = new THREE.Vector2();
 
@@ -67,7 +68,7 @@ export function createCamera(dom: HTMLElement, view: View) {
   };
   const limits = () => {
     controls.minDistance = base * view.nearest;
-    controls.maxDistance = base * 1.45;
+    controls.maxDistance = base * view.farthest;
   };
   limits();
   reset();
@@ -126,11 +127,16 @@ export function createCamera(dom: HTMLElement, view: View) {
       camera.position.add(shift);
     }
     offset.copy(controls.target).sub(TARGET);
-    const y = THREE.MathUtils.clamp(offset.y, -1.2, 2.5);
-    offset.setY(0).clampLength(0, view.reach).setY(y);
+    const y = offset.y;
+    offset.setY(0).clampLength(0, view.reach);
+    // 시선은 행성의 겉을 따라 내려가고, 멀리 물러나면 행성 가운데로 옮겨 가 둥근 모습이 다 보인다
+    const low = seaLevel(TARGET.x + offset.x, TARGET.z + offset.z), away = THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target) / base, 1.15, 2.5);
+    offset.setY(THREE.MathUtils.lerp(THREE.MathUtils.clamp(y, low - 0.6, low + 2.5), CORE.y + 1.6 - TARGET.y, away));
     shift.copy(TARGET).add(offset).sub(controls.target);
     controls.target.add(shift);
     camera.position.add(shift);
+    shift.copy(camera.position).sub(CORE);
+    if (shift.length() < RADIUS + 0.7) camera.position.copy(shift.setLength(RADIUS + 0.7)).add(CORE); // 행성 속으로 들어가지 않는다
     camera.updateMatrixWorld(); // 다음 휠 입력이 현재 시점을 기준으로 계산되게 한다
   };
 

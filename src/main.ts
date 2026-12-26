@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { fitCanvas, measure, stage } from './core/stage';
-import { BLOCK } from './config';
 import { DIVE_VIEW, ISLAND_VIEW, createCamera } from './core/camera';
 import { createDaylight } from './core/daylight';
 import { loadFont } from './core/font';
@@ -39,8 +38,7 @@ import { BOAT, DOCK, TRADE, dockToWorld, houseFrame, houseToWorld } from './prop
 import { createLamps } from './props/lamps';
 import { createReef } from './props/reef';
 import { createTrader } from './props/trader';
-import { createBackdrop } from './world/backdrop';
-import { createBlock } from './world/block';
+import { touch, unfold } from './world/planet';
 import { createRocks } from './world/rocks';
 import { createTerrain, terrainHeight } from './world/terrain';
 import { seaUniforms } from './world/underwater';
@@ -52,13 +50,12 @@ const scene = new THREE.Scene();
 const lights = createLights();
 scene.environment = surroundings(renderer, 'sky');
 const water = new Water(renderer, lights.sun);
-const backdrop = createBackdrop(water);
 const boat = createBoat(water.heightAt);
 const fish = createFish();
 const lamps = createLamps();
 const game = loadGame();
 const settings = loadSettings();
-const daylight = createDaylight(scene, lights.sun, lights.sky, water.sunDirection, backdrop.shade, game.time);
+const daylight = createDaylight(scene, lights.sun, lights.sky, water.sunDirection, game.time);
 const sound = new Sound();
 
 /** 수중맵은 처음 나갈 때 만든다 (섬 화면의 시작 시간을 늘리지 않는다) */
@@ -335,16 +332,17 @@ const hud = createHud({
   },
   shop: meetTrader,
 }, codex, kitchen, market, shop, store, panel, guide, settle);
-const block = createBlock(), coral = createReef(), house = createHouse(), foliage = createFoliage();
+const coral = createReef(), house = createHouse(), foliage = createFoliage();
 scene.add(
-  lights.group, backdrop.group, block, createTerrain(), createRocks(), coral,
+  lights.group, createTerrain(), createRocks(), coral.group,
   house, createDock(), foliage, boat.group, fish.group, lamps.group, water.group,
 );
 const trader = createTrader(water.heightAt, (group) => {
   if (!group.parent) { scene.add(group); water.dry.push(...group.children.slice(1)); } // 상인은 물 위에만 있다
   return renderer.compileAsync(group, island.camera, scene); // 나타나는 순간 멈칫하지 않게 미리 준비한다
-}, (x, z) => water.ripples.disturb(x, z));
-water.unreflected.push(backdrop.group, block, coral, fish.group);
+}, (x, z) => water.disturb(hit.set(x, 0, z)));
+water.unreflected.push(coral.group, fish.group);
+water.sunk.push(coral.group, fish.group);
 water.dry.push(house, foliage);
 
 const island = createCamera(renderer.domElement, ISLAND_VIEW);
@@ -426,7 +424,6 @@ window.addEventListener('keydown', (e) => {
 
 const canvas = renderer.domElement;
 const raycaster = new THREE.Raycaster();
-const surface = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const down = new THREE.Vector2();
 let downAt = 0;
 const hit = new THREE.Vector3();
@@ -535,10 +532,10 @@ canvas.addEventListener('pointerup', (e) => {
   if (spot === 'trader') return meetTrader();
   hud.ask(spot);
   if (spot) return;
-  if (!raycaster.ray.intersectPlane(surface, hit)) return;
-  const half = BLOCK.size / 2;
-  if (Math.abs(hit.x) > half || Math.abs(hit.z) > half || terrainHeight(hit.x, hit.z) > 0) return;
-  water.ripples.disturb(hit.x, hit.z);
+  if (!touch(raycaster.ray, hit)) return;
+  const at = unfold(hit, pointer);
+  if (terrainHeight(at.x, at.y) > 0) return;
+  water.disturb(hit);
   sound.drop();
 });
 // PC의 바닷속: 마우스를 움직이기만 해도 둘러본다. 버튼이나 설정판 위에서는 멈춘다
@@ -665,6 +662,7 @@ renderer.setAnimationLoop((now) => {
     trader.update(dt);
     water.guest = trader.foam;
     fish.update(time);
+    coral.update(island.camera);
     lamps.update(time, daylight.night);
     close.update(dt, hud.partner === 'merchant' || shop.open || market.open);
     close.show(() => {

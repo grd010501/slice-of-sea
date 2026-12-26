@@ -25,7 +25,7 @@ const DAY: Sky[] = [
 ];
 
 /** 게임 시간. 아침 → 점심 → 노을 지는 저녁 → 밤이 저절로 이어진다. */
-export function createDaylight(scene: THREE.Scene, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight, sunDirection: THREE.Vector3, shade: (night: number) => void, start = WAKE) {
+export function createDaylight(scene: THREE.Scene, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight, sunDirection: THREE.Vector3, start = WAKE) {
   const { lerp, smoothstep, degToRad } = THREE.MathUtils;
   let now = start; // 첫날 0시부터 흐른 시간
   let night = 0, dusk = 0;
@@ -73,7 +73,6 @@ export function createDaylight(scene: THREE.Scene, sun: THREE.DirectionalLight, 
     lightUniforms.uBounce.value = 1 - night;
     seaUniforms.uNight.value = night;
     seaUniforms.uDusk.value = dusk;
-    shade(night);
   };
   apply();
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { random } from '../world/noise';
+import { settle } from '../world/planet';
 import { terrainHeight } from '../world/terrain';
 import { seaUniforms } from '../world/underwater';
 import { loft } from './kit';
@@ -20,7 +21,7 @@ interface School {
   phase: number;
 }
 
-const SCHOOLS: School[] = [
+const NEAR: School[] = [
   { // 주황 줄무늬
     count: 16, size: 0.25, height: 0.36, fin: 0xff8a1e,
     paint: (s) => (Math.abs(s - 0.72) < 0.055 || Math.abs(s - 0.42) < 0.06 || s < 0.13 ? 0xffffff : 0xff7a14),
@@ -37,6 +38,10 @@ const SCHOOLS: School[] = [
     center: [-3.6, 3.4], reach: [1.4, 1.5], speed: 0.26, phase: 4.4,
   },
 ];
+
+/** 섬에서 먼 바다를 도는 무리: [모양, 자리, 자리] */
+const AWAY: [number, number, number][] = [[2, 6.5, 7.5], [0, -8.5, 4.5], [1, -2.5, 11], [0, 11, 1.5], [1, -13, -3], [2, 3, 17], [1, 9, -11], [0, -7, -13], [2, 16, 8]];
+const SCHOOLS: School[] = [...NEAR, ...AWAY.map(([k, x, z], i): School => ({ ...NEAR[k], count: 10, center: [x, z], reach: [2.2, 1.4], phase: i * 1.7 }))];
 
 function fishGeometry(school: Pick<School, 'height' | 'paint' | 'fin'>): THREE.BufferGeometry {
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -90,13 +95,14 @@ function swimMaterial(): THREE.MeshStandardMaterial {
     });
 }
 
-/** 물고기 떼 세 무리. 앞선 물고기의 길을 조금씩 늦게 따라가 무리가 자연스럽게 늘어진다. */
+/** 물고기 떼. 앞선 물고기의 길을 조금씩 늦게 따라가 무리가 자연스럽게 늘어진다. */
 export function createFish() {
   const group = new THREE.Group();
   const material = vivid(swimMaterial());
   const rnd = random(71);
+  const shapes = NEAR.map(fishGeometry);
   const schools = SCHOOLS.map((s) => {
-    const mesh = new THREE.InstancedMesh(fishGeometry(s), material, s.count);
+    const mesh = new THREE.InstancedMesh(shapes[NEAR.findIndex((o) => o.paint === s.paint)], material, s.count);
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
@@ -130,7 +136,7 @@ export function createFish() {
           dummy.rotation.set(0.12 * Math.cos(time * 0.8 + m.wobble), yaw, 0);
           dummy.scale.setScalar(m.size);
           dummy.updateMatrix();
-          mesh.setMatrixAt(i, dummy.matrix);
+          mesh.setMatrixAt(i, settle(dummy.matrix));
         });
         mesh.instanceMatrix.needsUpdate = true;
       }

@@ -5,7 +5,7 @@ import type { Level, Settings } from './settings';
 import { cross, sheet, shell, tone, write } from './skin';
 
 const W = 312, HEAD = 58, PAD = 26;
-const COLORS: [WaterColor, string, string][] = [['mint', '#5fd0c4', '민트'], ['azure', '#3f7fe0', '애저'], ['olive', '#a9b84a', '올리브']];
+const COLORS: [WaterColor, string, string][] = [['mint', '#5fd0c4', '민트'], ['azure', '#3f7fe0', '애저']];
 const LEVELS: [Level, string][] = [['low', '낮음'], ['medium', '보통'], ['high', '높음']];
 
 type Row = { label: string } & (

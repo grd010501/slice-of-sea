@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { BLOCK } from '../config';
 import { applyUnderwater, seaUniforms } from '../world/underwater';
 import { patch } from './patch';
 
@@ -87,15 +86,13 @@ export const matte = (side: THREE.Side = THREE.FrontSide, roughness = 0.85, ambi
  * 눈까지 오는 동안 잃을 색을 keep 비율만큼 미리 되살린다.
  */
 export function vivid<T extends THREE.MeshStandardMaterial>(material: T, keep = 0.72): T {
-  const half = (BLOCK.size / 2).toFixed(1);
   return applyUnderwater(patch(material, `vivid${keep}`, (shader) => {
     shader.uniforms.uAbsorb = seaUniforms.uAbsorb;
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uAbsorb;')
       .replace('#include <opaque_fragment>', /* glsl */ `
         vec3 toEye = normalize(cameraPosition - vSea);
-        vec3 exits = (vec3(${half}, 0.0, ${half}) * vec3(sign(toEye.x), 1.0, sign(toEye.z)) - vSea) / toEye;
-        float wet = clamp(min(exits.x, toEye.y > 0.0 ? min(exits.y, exits.z) : exits.z), 0.0, 5.0) + max(-vSea.y, 0.0) * 0.6;
+        float wet = min(leaves(vSea, toEye), 5.0) + max(-vSpot.z, 0.0) * 0.6;
         outgoingLight *= min(exp(uAbsorb * wet * ${keep.toFixed(2)}), vec3(9.0));
         #include <opaque_fragment>`);
   }));

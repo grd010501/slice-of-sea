@@ -1,18 +1,22 @@
 import * as THREE from 'three';
-import { BLOCK, SEGMENTS } from '../config';
 import { fbm } from './noise';
+import { TOP, WALK, planetGeometry, ringsOf } from './planet';
 import { applyUnderwater } from './underwater';
 
-/** 섬 중심(뒤쪽 모서리). 가운데는 집이 앉을 평평한 땅이고 앞쪽은 얕은 석호다. */
+/** 섬 중심. 가운데는 집이 앉을 평평한 땅이고 앞쪽은 얕은 석호다. */
 export const ISLAND = { x: -2.1, z: -2.2, shore: 2.8, radius: 4.3 };
 const DEEP = { x: 3.6, z: -1.2, radius: 3.6 };
 
 const smooth = THREE.MathUtils.smoothstep;
 
-/** 모래 바닥 높이. 소품 배치와 물 깊이 계산에도 같은 함수를 쓴다. */
+/** 펼친 좌표에서의 모래 바닥 높이. 소품 배치와 물 깊이 계산에도 같은 함수를 쓴다. */
 export function terrainHeight(x: number, z: number): number {
   let h = -1.2 + (fbm(x * 0.45 + 11, z * 0.45 + 5) - 0.5) * 0.55;
   h -= 0.75 * (1 - smooth(Math.hypot(x - DEEP.x, z - DEEP.z), 0.8, DEEP.radius));
+  // 섬에서 멀어지면 얕은 모래톱과 깊은 바다가 번갈아 나온다
+  const s = Math.hypot(x - TOP.x, z - TOP.z);
+  h -= 0.25 * smooth(s, 4.5, 7); // 비탈에서는 곧장 내려다보게 되므로 조금 더 깊어야 물빛이 옅어지지 않는다
+  if (s > 7) h = THREE.MathUtils.lerp(h + smooth(s, 7, 11) * ((fbm(x * 0.17 + 40, z * 0.17 + 7) - 0.5) * 1.5 - 0.4), -1.6, smooth(s, WALK * 0.7, WALK * 0.9));
   // 완만한 언덕 → 물가의 해변 → 물속 경사로 이어지는 모래섬
   const wobble = (fbm(x * 0.55 + 3, z * 0.55 + 9) - 0.5) * 1.5;
   const d = Math.hypot(x - ISLAND.x, z - ISLAND.z) + wobble;
@@ -21,9 +25,7 @@ export function terrainHeight(x: number, z: number): number {
 }
 
 export function createTerrain(): THREE.Mesh {
-  const seg = SEGMENTS;
-  const geo = new THREE.PlaneGeometry(BLOCK.size, BLOCK.size, seg, seg);
-  geo.rotateX(-Math.PI / 2);
+  const geo = planetGeometry(ringsOf(0.5), 360, terrainHeight), flat = geo.attributes.aFlat;
 
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
@@ -34,9 +36,8 @@ export function createTerrain(): THREE.Mesh {
   const c = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i);
+    const x = flat.getX(i), z = flat.getY(i);
     const h = terrainHeight(x, z);
-    pos.setY(i, h);
     c.lerpColors(deep, shallow, smooth(h, -1.9, -0.7));
     c.lerp(dry, smooth(h, -0.15, 0.2));
     // 풀밭은 집 뒤쪽에만. 앞쪽은 모래 해변으로 남긴다
