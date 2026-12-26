@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { stage } from '../core/stage';
 import { Plate } from './plate';
-import { framed, tone, write } from './skin';
+import { RIM, sheet, tone, write } from './skin';
 
 /** 튜토리얼이 기다리는 행동. food는 지금 만들 수 있는 요리의 재료를 구한 것 */
 export type Deed = 'swim' | 'food' | 'cook' | 'shop' | 'buy';
@@ -85,19 +85,20 @@ export function createGuide(store: { guide: number; meet: number }, moved: () =>
   };
   const local = (x: number, y: number) => [(x - plate.mesh.position.x) / small + W / 2, (y - (stage.h - plate.mesh.position.y)) / small + plate.h / 2];
   const inside = (b: Area | null, x: number, y: number) => { const [u, v] = local(x, y); return !!b && u >= b.x && u <= b.x + b.w && v >= b.y && v <= b.y + b.h; };
-  const paint = (card: Card, dark: boolean, button: string, skip: boolean) => {
-    const t = tone(dark), row = button || skip, H = 66 + card.lines.length * 23 + (row ? 54 : 8);
+  /** 바닷속에서는 뒤가 비치는 짙은 유리판에 흰 글씨로 적는다(사용자 요구) */
+  const paint = (card: Card, dark: boolean, button: string, skip: boolean, sea: boolean) => {
+    const t = sea ? { ...tone(true), ink: '#ffffff', soft: 'rgba(255,255,255,0.8)', accent: '#9be6ef' } : tone(dark), row = button || skip, H = 66 + card.lines.length * 23 + (row ? 54 : 8);
     plate.resize(W, H);
     next = pass = null;
     plate.draw((c) => {
-      framed(c, 1, 1, W - 2, H - 2, 24, t, 8);
+      if (sea) { c.beginPath(); c.roundRect(RIM, RIM, W - RIM * 2, H - RIM * 2, 20); c.fillStyle = 'rgba(8,34,50,0.34)'; c.fill(); c.shadowColor = 'rgba(4,24,38,0.75)'; c.shadowBlur = 5; } else sheet(c, W, H, 20, t);
       write(c, card.title, 28, 43, 20, t.accent);
       write(c, `${store[track()[0]] + 1} / ${track()[1].length}`, W - 28, 41, 14, t.soft, 'right');
       card.lines.forEach((line, i) => write(c, line, 28, 72 + i * 23, 16, t.ink));
       if (skip) { write(c, '튜토리얼 건너뛰기', 28, H - 28, 14, t.soft); pass = { x: 14, y: H - 56, w: 160, h: 48 }; }
       if (button) {
         const w = stage.touch ? 104 : 144, x = W - 24 - w, y = H - 56;
-        c.beginPath(); c.roundRect(x, y, w, 40, 20); c.fillStyle = t.accent; c.fill();
+        c.beginPath(); c.roundRect(x, y, w, 40, 20); c.fillStyle = t.accent; c.save(); c.shadowBlur = 0; c.fill(); c.restore(); c.shadowBlur = 0;
         write(c, button, x + w / 2, y + 26, 16, t.onAccent, 'center');
         next = { x: x - 6, y: y - 6, w: w + 12, h: 52 };
       }
@@ -130,8 +131,8 @@ export function createGuide(store: { guide: number; meet: number }, moved: () =>
       const card = v.indoors ? (hungry ? TO_MAP : TO_MANAGER) : away || hungry ? (v.diving ? TO_ISLE(stage.touch) : TO_SEA) : step.card(stage.touch, met);
       const button = away || hungry || step.until ? '' : `${store.meet === MEET.length - 1 ? '알겠어요' : store.guide === LESSONS.length - 1 ? '시작하기' : '다음'}${stage.touch ? '' : '  Space'}`;
       const skip = !v.diving || stage.touch; // PC의 바닷속에는 커서가 없다
-      const now = [track()[0] + store[track()[0]], card.title, card.lines[0], v.dark, button, skip].join();
-      if (now !== key) { if (key.split(',')[1] !== card.title) show = 0; key = now; paint(card, v.dark, button, skip); }
+      const now = [track()[0] + store[track()[0]], card.title, card.lines[0], v.dark, button, skip, v.diving].join();
+      if (now !== key) { if (key.split(',')[1] !== card.title) show = 0; key = now; paint(card, v.dark, button, skip, v.diving); }
       small = Math.min(v.scale, (stage.w - 24) / W);
       const ease = 1 - (1 - show) ** 3, edge = v.scale < 1 ? 10 : 18, half = (plate.h / 2) * small;
       // 섬에서는 위, 바닷속과 휴대폰에서는 아래에 둔다. 조준점과 집, 그 위에 뜨는 '리조트로 가기' 같은 버튼을 가리지 않는다

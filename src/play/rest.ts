@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Plate } from './plate';
-import { framed, tone, write } from './skin';
+import { sheet, tone, write } from './skin';
 
 const W = 380, H = 196;
 /** 알림이 뜬 뒤 어두워지기 시작하는 때, 다 어두워져 하루를 바꾸는 때, 다시 밝아지는 때, 끝(초) */
@@ -39,7 +39,7 @@ export function createRest() {
     start(dark: boolean, why: string, change: () => void): void {
       const look = tone(dark);
       notice.draw((c) => {
-        framed(c, 1, 1, W - 2, H - 2, 26, look, 9);
+        sheet(c, W, H, 22, look);
         write(c, why, W / 2, 58, 20, look.ink, 'center');
         write(c, '저장하고 잠에 듭니다.', W / 2, 88, 17, look.soft, 'center');
       });

@@ -9,7 +9,7 @@ import { Plate } from './plate';
 import { isBare, isOpen, seasoning, stocked } from './recipes';
 import type { Game } from './save';
 import { type Dish, type Report, createService, minutes, shiftTime } from './service';
-import { bolt, coin, cross, framed, pager, tone, write } from './skin';
+import { bolt, coin, cross, pager, sheet, tone, write } from './skin';
 import type { Sound } from './sound';
 
 const clamp = THREE.MathUtils.clamp;
@@ -123,7 +123,7 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, game:
         c.beginPath(); c.moveTo(x - r * 0.42, y); c.lineTo(x + r * 0.42, y); if (plus) { c.moveTo(x, y - r * 0.42); c.lineTo(x, y + r * 0.42); } c.stroke();
         if (live) zones.unshift({ x: x - r - 5, y: y - r - 5, w: r * 2 + 10, h: r * 2 + 10, act }); // 카드보다 먼저 눌린다
       };
-      framed(c, 1, 1, W - 2, H - 2, 26, look, 9);
+      sheet(c, W, H, 22, look);
       write(c, '오늘의 메뉴', 28, tall ? 47 : 40, tall ? 25 : 21, ink);
       const after = 28 + c.measureText('오늘의 메뉴').width + 16;
       cross(c, W - 40, tall ? 38 : 33, ink);

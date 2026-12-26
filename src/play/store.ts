@@ -6,7 +6,7 @@ import { GOODS, coins } from './economy';
 import type { Album } from './photo';
 import { Plate } from './plate';
 import type { Game } from './save';
-import { cross, framed, pager, tone, write } from './skin';
+import { cross, pager, sheet, tone, write } from './skin';
 
 type Kind = 'fish' | 'goods';
 /** have: 화면에 적는 수량. 비어 있으면 '없음' */
@@ -47,7 +47,7 @@ export function createStore(album: Album, game: Game) {
     plate.draw((c) => {
       const box = (x: number, y: number, w: number, h: number, r: number, fill: string) => { c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = fill; c.fill(); };
       const fit = (t: string, x: number, y: number, size: number, width: number, color: string) => { write(c, '', x, y, size, color, 'center'); write(c, t, x, y, size * Math.min(1, width / c.measureText(t).width), color, 'center'); };
-      framed(c, 1, 1, W - 2, H - 2, 26, look, 9);
+      sheet(c, W, H, 22, look);
       write(c, '재고관리', 28, tall ? 47 : 42, tall ? 24 : 21, ink);
       let tx = 28 + c.measureText('재고관리').width + 20;
       for (const [kind, label] of TABS) {

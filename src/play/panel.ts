@@ -2,7 +2,7 @@ import type { WaterColor } from '../config';
 import { stage } from '../core/stage';
 import { Plate } from './plate';
 import type { Level, Settings } from './settings';
-import { cross, framed, shell, tone, write } from './skin';
+import { cross, sheet, shell, tone, write } from './skin';
 
 const W = 312, HEAD = 58, PAD = 26;
 const COLORS: [WaterColor, string, string][] = [['mint', '#5fd0c4', '민트'], ['azure', '#3f7fe0', '애저'], ['olive', '#a9b84a', '올리브']];
@@ -49,7 +49,7 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
   const draw = () => {
     const t = tone(dark), list = rows();
     plate.draw((c) => {
-      framed(c, 1, 1, W - 2, plate.h - 2, 22, t, 8);
+      sheet(c, W, plate.h, 18, t);
       shell(c, PAD + 9, 34, 10, t.accent);
       write(c, '설정', PAD + 28, 40, 20, t.ink);
       cross(c, W - 34, 33, t.ink);
@@ -67,7 +67,7 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
           c.lineWidth = 6;
           for (const [to, ink] of [[b, t.card.replace(/0\.08/, '0.2')], [x, t.accent]] as const) { c.strokeStyle = ink; c.beginPath(); c.moveTo(a, y); c.lineTo(to, y); c.stroke(); }
           c.beginPath(); c.arc(x, y, 11, 0, 7); c.fillStyle = t.paper; c.fill();
-          c.strokeStyle = t.wood[1]; c.lineWidth = 2; c.stroke();
+          c.strokeStyle = t.accent; c.lineWidth = 2; c.stroke();
           shell(c, x, y, 5.5, t.accent);
         } else if (r.kind === 'switch') {
           const on = r.get(), x = W - PAD - 44;

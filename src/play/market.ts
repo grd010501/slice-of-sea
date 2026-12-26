@@ -7,7 +7,7 @@ import type { Album } from './photo';
 import { Plate } from './plate';
 import { isBare } from './recipes';
 import type { Game } from './save';
-import { coin, cross, framed, pager, tone, write } from './skin';
+import { coin, cross, pager, sheet, tone, write } from './skin';
 
 type Kind = 'dish' | 'fish';
 interface Goods { kind: Kind; i: number; name: string; price: number }
@@ -75,7 +75,7 @@ export function createMarket(album: Album, game: Game, today: () => number, sold
         album.creature(c, g.i, x, y, size, true);
         c.globalAlpha = 1;
       };
-      framed(c, 1, 1, W - 2, H - 2, 26, look, 9);
+      sheet(c, W, H, 22, look);
       write(c, '팔기', 28, 44, 24, ink);
       cross(c, W - 40, 36, ink);
       zones.push({ x: W - 60, y: 8, w: 52, h: 52, act: () => { open = false; } });

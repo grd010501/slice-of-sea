@@ -5,7 +5,7 @@ import { GOODS, VISIT, coins } from './economy';
 import type { Album } from './photo';
 import { Plate } from './plate';
 import type { Game } from './save';
-import { coin, cross, framed, pager, tone, write } from './skin';
+import { coin, cross, pager, sheet, tone, write } from './skin';
 import type { Sound } from './sound';
 
 const TABS: [string, string][] = [
@@ -70,7 +70,7 @@ export function createShop(album: Album, game: Game, sound: Sound, visit: Visit)
         c.beginPath(); c.moveTo(x - r * 0.42, y); c.lineTo(x + r * 0.42, y); if (plus) { c.moveTo(x, y - r * 0.42); c.lineTo(x, y + r * 0.42); } c.stroke();
         if (live) zones.unshift({ x: x - r - 5, y: y - r - 5, w: r * 2 + 10, h: r * 2 + 10, act });
       };
-      framed(c, 1, 1, W - 2, H - 2, 26, look, 9);
+      sheet(c, W, H, 22, look);
 
       // 왼쪽: 상인
       const px = 20, py = 20, ph = end - 20, say = speech(), bh = tall ? 84 : 58, name = tall ? 34 : 26;

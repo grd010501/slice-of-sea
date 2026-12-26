@@ -3,7 +3,7 @@ import portrait from '../assets/manager.webp';
 import { stage } from '../core/stage';
 import { ORDERS, VISIT } from './economy';
 import { Plate } from './plate';
-import { framed, tone, write } from './skin';
+import { RIM, sheet, tone, write } from './skin';
 
 /** 매니저가 건네는 말. 업무 안내만 하고 감상은 넣지 않는다(사용자 요구). when이 있으면 그때만 한다 */
 const LINES: { say: [string, string]; when?: (m: Moment) => boolean }[] = [
@@ -40,15 +40,15 @@ export function createTalk() {
   void face.decode().then(() => { look = ''; }, () => undefined);
   /** 그림: 상인의 가게처럼 머리부터 무릎까지 보인다 */
   const pose = () => {
-    const t = tone(dark), { w, h } = card, iw = w - 18, ih = h - 18;
+    const t = tone(dark), { w, h } = card, iw = w - RIM * 2, ih = h - RIM * 2;
     card.draw((c) => {
-      framed(c, 1, 1, w - 2, h - 2, 26, t, 8);
+      sheet(c, w, h, 22, t);
       c.save();
-      c.beginPath(); c.roundRect(9, 9, iw, ih, 18); c.clip();
-      const g = c.createLinearGradient(0, 9, 0, 9 + ih);
+      c.beginPath(); c.roundRect(RIM, RIM, iw, ih, 22); c.clip();
+      const g = c.createLinearGradient(0, RIM, 0, RIM + ih);
       g.addColorStop(0, dark ? '#a6d2ee' : '#b9e0f7'); g.addColorStop(1, dark ? '#8cc0e2' : '#9fd0ef'); // 베이비블루(사용자 결정)
-      c.fillStyle = g; c.fillRect(9, 9, iw, ih);
-      if (face.complete && face.naturalWidth) { const fw = iw * 0.94, fh = (fw * face.naturalHeight) / face.naturalWidth; c.imageSmoothingQuality = 'high'; c.drawImage(face, 9 + (iw - fw) / 2, 13, fw, fh); }
+      c.fillStyle = g; c.fillRect(RIM, RIM, iw, ih);
+      if (face.complete && face.naturalWidth) { const fw = iw * 0.94, fh = (fw * face.naturalHeight) / face.naturalWidth; c.imageSmoothingQuality = 'high'; c.drawImage(face, RIM + (iw - fw) / 2, 11, fw, fh); }
       c.restore();
       write(c, '', 0, 0, 17, t.ink);
       const nw = c.measureText('매니저').width + 30, y = h - 56;
@@ -60,7 +60,7 @@ export function createTalk() {
     const t = tone(dark);
     let left = Math.floor(typed);
     plate.draw((c) => {
-      framed(c, 1, 1, W - 2, BOX - 2, 26, t, 8);
+      sheet(c, W, BOX, 22, t);
       say.forEach((line, i) => { write(c, line.slice(0, Math.max(0, left)), 34, 58 + i * 32, 20, t.ink); left -= line.length; });
       for (const { id, label, x: bx, w } of CHOICES) {
         const by = BOX + 12, main = id !== 'close';
@@ -99,7 +99,7 @@ export function createTalk() {
     layout(w: number, h: number): void {
       const phone = h < 600, base = phone ? 8 : 22;
       small = Math.min(1, (h * 0.42) / H, (w - 32) / (W + GAP + 200));
-      const tall = Math.round(Math.min(580, (h - base - (phone ? 66 : 92)) / small)), wide = Math.round((tall - 18) * 0.405 + 18); // 위의 날짜 판에 닿지 않는 높이
+      const tall = Math.round(Math.min(580, (h - base - (phone ? 66 : 92)) / small)), wide = Math.round((tall - RIM * 2) * 0.405 + RIM * 2); // 위의 날짜 판에 닿지 않는 높이
       if (tall !== card.h || wide !== card.w) { card.resize(wide, tall); look = ''; }
       card.mesh.position.set(-(W + wide) / 2 - GAP, (tall - H) / 2, 0);
       group.position.set(w / 2 + ((wide + GAP) / 2) * small, base + (H / 2) * small, 0);

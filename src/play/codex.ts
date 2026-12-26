@@ -6,7 +6,7 @@ import type { Album } from './photo';
 import { FONT, GROW, Plate } from './plate';
 import { MENUS, canCook } from './menus';
 import { type Stock, isBare, isOpen, seasoning } from './recipes';
-import { cross, framed, lock, pager, shell, tone, write } from './skin';
+import { cross, lock, pager, sheet, shell, tone, write } from './skin';
 
 export const UNIT = (s: Species) => (s.id === 'wakame' || s.id === 'kelp' ? '묶음' : s.habit === 'bed' ? '개' : '마리');
 
@@ -44,7 +44,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       };
       const box = (x: number, y: number, w: number, h: number, r: number, fill: string) => { c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = fill; c.fill(); };
       const fit = (t: string, x: number, y: number, size: number, width: number, color: string, align: CanvasTextAlign = 'left') => { write(c, '', x, y, size, color, align); write(c, t, x, y, size * Math.min(1, width / c.measureText(t).width), color, align); };
-      framed(c, 1, 1, W - 2, H - 2, 26, look, 9);
+      sheet(c, W, H, 22, look);
       shell(c, 38, 36, 11, accent);
       text('도감', 60, 44, 24);
       ([['fish', '해산물', 78], ['dish', '요리', 62]] as const).forEach(([to, label, w], i) => {

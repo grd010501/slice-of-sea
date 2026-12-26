@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { stage } from '../core/stage';
 import { Plate } from './plate';
-import { cross, framed, tone, write } from './skin';
+import { cross, sheet, tone, write } from './skin';
 
 const W = 380, H = 178;
 const HOME = { x: W / 2 - 90, y: 106, w: 180, h: 50 }, CLOSE = { x: W - 58, y: 10, w: 48, h: 48 };
@@ -19,7 +19,7 @@ export function createLeave() {
   const draw = () => {
     const t = tone(dark);
     plate.draw((c) => {
-      framed(c, 1, 1, W - 2, H - 2, 26, t, 9);
+      sheet(c, W, H, 22, t);
       write(c, '섬으로 돌아가시겠습니까?', W / 2, 60, 21, t.ink, 'center');
       write(c, '잡은 것은 모두 가지고 돌아가요', W / 2, 87, 15, t.soft, 'center');
       if (hot === 'close') { c.beginPath(); c.arc(W - 34, 34, 15, 0, 7); c.fillStyle = t.card.replace(/0\.08/, '0.2'); c.fill(); }

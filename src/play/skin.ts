@@ -1,42 +1,24 @@
 import { FONT, GROW } from './plate';
 
-/** 화면 안 판과 버튼의 모양: 나무 테두리에 조개빛 종이. 밤에는 짙은 나무와 남색 종이 */
-export interface Tone { ink: string; soft: string; paper: string; card: string; accent: string; onAccent: string; wood: [string, string]; grain: string; edge: string }
+/** 화면 안 판과 버튼의 모양: 테두리 없는 조개빛 종이. 밤에는 남색 종이 */
+export interface Tone { ink: string; soft: string; paper: string; card: string; accent: string; onAccent: string; edge: string }
 export const tone = (dark: boolean): Tone => (dark
-  ? { ink: '#eef0ff', soft: 'rgba(222,228,255,0.68)', paper: '#2b3558', card: 'rgba(255,255,255,0.08)', accent: '#7fd0dc', onAccent: '#16203c', wood: ['#7a5c46', '#533c2f'], grain: 'rgba(30,18,12,0.3)', edge: 'rgba(10,8,20,0.45)' }
-  : { ink: '#463c34', soft: 'rgba(70,60,52,0.7)', paper: '#fdf9f1', card: 'rgba(110,90,60,0.08)', accent: '#1f7f8c', onAccent: '#ffffff', wood: ['#d2a877', '#ac7d50'], grain: 'rgba(98,60,28,0.22)', edge: 'rgba(74,48,26,0.35)' });
+  ? { ink: '#eef0ff', soft: 'rgba(222,228,255,0.68)', paper: '#2b3558', card: 'rgba(255,255,255,0.08)', accent: '#7fd0dc', onAccent: '#16203c', edge: 'rgba(10,8,20,0.45)' }
+  : { ink: '#463c34', soft: 'rgba(70,60,52,0.7)', paper: '#fdf9f1', card: 'rgba(110,90,60,0.08)', accent: '#1f7f8c', onAccent: '#ffffff', edge: 'rgba(74,48,26,0.35)' });
 
 type C = CanvasRenderingContext2D;
 const round = (c: C, x: number, y: number, w: number, h: number, r: number) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
 
-/** 나무 테두리를 두른 판. rim은 테두리 두께 */
-export function framed(c: C, x: number, y: number, w: number, h: number, r: number, t: Tone, rim: number, fill = t.paper): void {
+/** 창과 팝업의 판. 테두리 없이 옅은 그림자만 드리운다. 판 가장자리에 RIM만큼 비워 둔다 */
+export const RIM = 6;
+export function sheet(c: C, w: number, h: number, r: number, t: Tone): void {
   c.save();
-  round(c, x, y, w, h, r);
-  const g = c.createLinearGradient(0, y, 0, y + h);
-  g.addColorStop(0, t.wood[0]);
-  g.addColorStop(1, t.wood[1]);
-  c.fillStyle = g;
+  c.shadowColor = 'rgba(30,24,20,0.26)';
+  c.shadowBlur = 11;
+  round(c, RIM, RIM, w - RIM * 2, h - RIM * 2, r);
+  c.fillStyle = t.paper;
   c.fill();
-  c.clip();
-  c.strokeStyle = t.grain;
-  c.lineWidth = 0.9;
-  for (let i = 0; i * 3.4 < h; i++) { // 나뭇결
-    const v = y + i * 3.4;
-    c.beginPath();
-    c.moveTo(x, v);
-    for (let u = 0; u <= w; u += 14) c.lineTo(x + u, v + 1.1 * Math.sin(u * 0.045 + i * 1.7) + 0.6 * Math.sin(u * 0.11 + i));
-    c.stroke();
-  }
   c.restore();
-  round(c, x + 0.5, y + 0.5, w - 1, h - 1, r);
-  c.strokeStyle = t.edge;
-  c.lineWidth = 1;
-  c.stroke();
-  round(c, x + rim, y + rim, w - rim * 2, h - rim * 2, Math.max(2, r - rim));
-  c.fillStyle = fill;
-  c.fill();
-  c.stroke();
 }
 
 /** 테두리 없는 버튼과 표시 판. 옅은 그림자만 드리운다. 판 가장자리에 4만큼 비워 둔다 */
