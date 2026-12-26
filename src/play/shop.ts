@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import portrait from '../assets/merchant.webp';
 import { stage } from '../core/stage';
 import { GOODS, VISIT, coins } from './economy';
 import type { Album } from './photo';
 import { Plate } from './plate';
 import type { Game } from './save';
+import { createSeller } from './seller';
 import { coin, cross, pager, sheet, tone, write } from './skin';
 import type { Sound } from './sound';
 
@@ -18,14 +18,12 @@ interface Visit { today: () => number; dateOf: (day: number) => string; /** 처�
 
 /** 상인의 가게: 왼쪽에 상인, 가운데에 양념과 부재료, 오른쪽에 담은 것과 값. 하나를 사면 한 접시에 쓴다 */
 export function createShop(album: Album, game: Game, sound: Sound, visit: Visit) {
-  const plate = new Plate(100, 100), face = new Image();
+  const plate = new Plate(100, 100), seller = createSeller(() => { stale = true; });
   plate.mesh.visible = false;
   plate.mesh.renderOrder = 5;
   let open = false, dark = false, stale = false, tab = 0, page = 0, pages = 1, thanks = false;
   let zones: { x: number; y: number; w: number; h: number; act: () => void }[] = [];
   const cart = new Map<string, number>();
-  face.src = portrait;
-  void face.decode().then(() => { stale = true; }, () => undefined);
 
   const total = () => [...cart].reduce((sum, [name, n]) => sum + GOODS[name] * n, 0);
   const change = (name: string, d: number) => {
@@ -72,26 +70,7 @@ export function createShop(album: Album, game: Game, sound: Sound, visit: Visit)
       };
       sheet(c, W, H, 22, look);
 
-      // 왼쪽: 상인
-      const px = 20, py = 20, ph = end - 20, say = speech(), bh = tall ? 84 : 58, name = tall ? 34 : 26;
-      c.save();
-      c.beginPath(); c.roundRect(px, py, left, ph, 18); c.clip();
-      const g = c.createLinearGradient(0, py, 0, py + ph);
-      g.addColorStop(0, dark ? '#3a5574' : '#cfe8e6'); g.addColorStop(1, dark ? '#2a3a5c' : '#f3e6cf');
-      c.fillStyle = g; c.fillRect(px, py, left, ph);
-      if (face.complete && face.naturalWidth) {
-        const w = left * (tall ? 1.06 : 1.2), h = (w * face.naturalHeight) / face.naturalWidth;
-        c.imageSmoothingQuality = 'high';
-        c.drawImage(face, px + (left - w) / 2, py + (tall ? 10 : 6), w, h);
-      }
-      c.restore();
-      const by = py + ph - bh - 9;
-      box(px + 9, by, left - 18, bh, 15, dark ? 'rgba(34,43,74,0.95)' : 'rgba(255,252,245,0.95)');
-      write(c, '', 0, 0, tall ? 17 : 13.5, ink);
-      const nw = c.measureText('상인').width + 26;
-      box(px + 9 + 10, by - name / 2, nw, name - 4, (name - 4) / 2, accent);
-      write(c, '상인', px + 19 + nw / 2, by + (tall ? 3.5 : 2.5), tall ? 17 : 13.5, look.onAccent, 'center');
-      say.forEach((line, i) => fit(line, px + 22, by + (tall ? 41 : 28) + i * (tall ? 24 : 18), tall ? 15.5 : 12.5, left - 44, ink));
+      seller(c, look, dark, tall, [20, 20, left, end - 40], speech());
 
       // 가운데: 재료
       write(c, '상인의 가게', gx + 2, tall ? 50 : 40, tall ? 24 : 19, ink);

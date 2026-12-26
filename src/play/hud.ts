@@ -16,7 +16,7 @@ import { createLeave } from './leave';
 import type { createPanel } from './panel';
 import { FONT, GROW, Plate } from './plate';
 import { LIVES } from './save';
-import { type Choice, type Moment, createTalk } from './talk';
+import { type Choice, type Moment, type Who, createTalk } from './talk';
 import { createVeil } from './veil';
 import { bolt, coin, plain, tone, write } from './skin';
 
@@ -470,9 +470,10 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     get resting() { return rest.busy; },
     /** 섬으로 돌아갈지 묻는 알림창 */
     get leaving() { return leave.open; },
-    /** 매니저와 이야기하는 중 */
+    /** 매니저나 상인과 이야기하는 중 */
     get talking() { return talk.open; },
-    talk(m: Moment): void { hintTime = 0; talk.start(m); },
+    get partner(): Who | null { return talk.who; },
+    talk(who: Who, m: Moment): void { hintTime = 0; talk.start(who, m); },
     endTalk(): void { talk.close(); },
     askLeave(on: boolean): void { leave.toggle(on, lastDark); },
     sleep(dark: boolean, why: string, change: () => void): void { panel.toggle(false); talk.close(); leave.toggle(false); asked = null; rest.start(dark, why, () => { power = 0; change(); }); },
@@ -558,12 +559,12 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       out.mesh.visible = s.diving && stage.touch && !panel.open && !clean;
       gear.mesh.visible = !panel.open && !clean;
       map.mesh.visible = s.indoors && !clean && !talk.open; // 로비에는 맵으로 돌아가는 버튼만 둔다
-      book.mesh.visible = (!clean && !s.indoors) || (browsing() && !hidden);
+      book.mesh.visible = (!clean && !s.indoors && !talk.open) || (browsing() && !hidden);
       shop.mesh.visible = browsing();
       clock.mesh.visible = !clean;
-      skip.mesh.visible = !s.indoors && !clean;
+      skip.mesh.visible = !s.indoors && !clean && !talk.open;
       purse.mesh.visible = !s.diving && !clean;
-      sell.mesh.visible = purse.mesh.visible && !s.indoors;
+      sell.mesh.visible = purse.mesh.visible && !s.indoors && !talk.open;
       if (panel.open) purse.mesh.visible = false;
       wheel.mesh.visible = !clean;
       // 에너지는 스르르 줄고, 쓸 때마다 살짝 튄다. 얼마 남지 않으면 두근거린다
@@ -663,7 +664,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         alert.mesh.scale.setScalar(1 + 0.16 * Math.sin(clockTime * 16));
       }
 
-      sign.mesh.visible = s.guest && !s.diving && !s.indoors && !clean && !busy();
+      sign.mesh.visible = s.guest && !s.diving && !s.indoors && !clean && !busy() && !talk.open;
       if (sign.mesh.visible) {
         project(s.spots.trader);
         sign.mesh.position.set(clamp(p.x, 56, w - 56), clamp(p.y + 22 * k + 3 * Math.sin(clockTime * 2.2), 60, h - 40), 0);

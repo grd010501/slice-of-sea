@@ -13,22 +13,15 @@ const half = (t: number) => BOAT.beam * (t < 0.42 ? lerp(0.8, 1, Math.sin((t / 0
 const deck = (t: number) => 0.155 + 0.055 * t * t;
 const along = (t: number) => (t - 0.5) * BOAT.length;
 
-/** 모서리가 셋인 돛. 가운데가 바람을 받아 옆으로 부푼다. */
-function sail(tack: THREE.Vector3, head: THREE.Vector3, clew: THREE.Vector3, belly: number, roach: number): THREE.BufferGeometry {
+/** 모서리가 셋인 돛. 가운데가 바람을 받아 옆으로 부푼다. at은 천 위의 자리(u 앞에서 뒤, v 아래에서 위) */
+function sail(tack: THREE.Vector3, head: THREE.Vector3, clew: THREE.Vector3, belly: number, roach: number) {
   const rows = 26, cols = 12;
-  const rings: THREE.Vector3[][] = [];
-  for (let i = 0; i <= rows; i++) {
-    const v = i / rows;
-    const luff = tack.clone().lerp(head, v);
-    const leech = clew.clone().lerp(head, v).add(V(0, 0, roach * Math.sin(v * Math.PI)));
-    rings.push(Array.from({ length: cols + 1 }, (_, j) => {
-      const u = j / cols;
-      const p = luff.clone().lerp(leech, u);
-      p.x += belly * Math.sin(u ** 0.8 * Math.PI) * (1 - v) ** 0.6 * Math.min(1, v * 6 + 0.4);
-      return p;
-    }));
-  }
-  return loft(rings, false);
+  const at = (u: number, v: number): THREE.Vector3 => {
+    const leech = clew.clone().lerp(head, v).add(V(0, 0, roach * Math.sin(v * Math.PI))), p = tack.clone().lerp(head, v).lerp(leech, u);
+    p.x += belly * Math.sin(u ** 0.8 * Math.PI) * (1 - v) ** 0.6 * Math.min(1, v * 6 + 0.4);
+    return p;
+  };
+  return { at, cloth: loft(Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: cols + 1 }, (_, j) => at(j / cols, i / rows))), false) };
 }
 
 /** 참고 이미지의 하얀 돛단배. 물결을 따라 흔들린다. */
@@ -81,13 +74,14 @@ export function createBoat(heightAt: (x: number, z: number) => number) {
   const boomEnd = along(0.1);
   kit.rod([0, boomY, mastZ], [0.02, boomY + 0.015, boomEnd], 0.017, 0.015, DARK);
   const cloth = new Kit(52);
-  cloth.add(sail(V(0, boomY + 0.03, mastZ - 0.012), V(0, mastTop - 0.05, mastZ - 0.012), V(0.02, boomY + 0.045, boomEnd + 0.02), 0.075, -0.05), 0xffffff);
+  const main = sail(V(0, boomY + 0.03, mastZ - 0.012), V(0, mastTop - 0.05, mastZ - 0.012), V(0.02, boomY + 0.045, boomEnd + 0.02), 0.075, -0.05);
+  cloth.add(main.cloth, 0xffffff);
   const bow = V(0, deck(1) + 0.03, along(1) + 0.03);
-  cloth.add(sail(bow, V(0, mastTop - 0.12, mastZ + 0.02), V(0.05, 0.34, mastZ - 0.06), 0.1, 0.0), 0xffffff);
-  // 돛의 활살
-  for (const v of [0.22, 0.47, 0.71]) {
-    const z = lerp(boomEnd, mastZ, v), y = lerp(boomY, mastTop, v);
-    for (const x of [0.012, -0.012]) kit.beam([x + 0.03 * (1 - v), y - 0.01, z + 0.02], [x + 0.055 * (1 - v), y + 0.012, z + 0.2 * (1 - v * 0.6)], 0.004, 0.005, 0x8a8683);
+  cloth.add(sail(bow, V(0, mastTop - 0.12, mastZ + 0.02), V(0.05, 0.34, mastZ - 0.06), 0.1, 0.0).cloth, 0xffffff);
+  // 돛의 활살: 천이 부푼 모양을 따라 양쪽에 붙는다
+  for (const v of [0.22, 0.47, 0.71]) for (const x of [0.004, -0.004]) for (let i = 0; i < 6; i++) {
+    const [a, b] = [i, i + 1].map((k) => main.at(lerp(0.5, 0.99, k / 6), v));
+    kit.beam([a.x + x, a.y, a.z], [b.x + x, b.y, b.z], 0.004, 0.005, 0x8a8683);
   }
   // 당김줄
   const wire = (a: THREE.Vector3, b: THREE.Vector3, r = 0.0032) => kit.rod([a.x, a.y, a.z], [b.x, b.y, b.z], r, r, 0x9a9794, 0, 5);
