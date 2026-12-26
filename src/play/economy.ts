@@ -1,17 +1,21 @@
 import type { Species } from '../dive/species';
 import type { Menu } from './menus';
-import { seasoning } from './recipes';
+import { PANTRY, seasoning } from './recipes';
 
 /** 하루에 쓸 수 있는 에너지. 다 쓰면 저장하고 잠든다 */
 export const ENERGY = 100;
 /** 가만히 있어도 1초마다 줄어드는 양. 섬에서는 1분에 6, 바닷속에서는 두 배인 12 */
 export const DRAIN = { isle: 0.1, sea: 0.2 } as const;
-/** 작살 한 번, 손으로 줍기, 요리 한 번 */
-export const EFFORT = { shot: 1, pick: 0.5, cook: 3 } as const;
-/** 하루에 받을 수 있는 주문 */
-export const ORDERS = 8;
+/** 작살 한 번, 손으로 줍기, 요리 한 접시 */
+export const EFFORT = { shot: 1, pick: 0.5, cook: 2 } as const;
+/** 하루에 받을 수 있는 주문. 접시 하나가 주문 하나다 */
+export const ORDERS = 12;
 /** 모든 과정을 잘했을 때와 기다리는 시간의 절반 안에 냈을 때의 팁. 요리 값에 곱한다 */
 export const TIP = { skill: 0.3, quick: 0.1 } as const;
+/** 불을 못 맞췄을 때 받는 값의 비율: 조금 벗어났을 때, 많이 벗어났을 때. 여러 번이면 곱하고 least보다는 내려가지 않는다 */
+export const BURNT = { near: 0.7, far: 0.4, least: 0.25 } as const;
+/** 상인은 이만큼의 날마다 온다. 7일째가 처음이다 */
+export const VISIT = 7;
 /** 처음 가진 돈 */
 export const START = 500;
 
@@ -30,12 +34,15 @@ export const GOODS: Record<string, number> = {
   마늘: 4, 양파: 4, 생강: 4, 대파: 3, 고추: 4, 무: 4, 감자: 4, 토마토: 6, 레몬: 5, 버섯: 7, 허브: 6, 채소: 5, 김치: 6, 김: 4, 달걀: 5, 쌀: 5, 파스타면: 6, 국수: 5, 빵: 6, 또띠아: 5,
 };
 
+/** 상인에게 한 묶음을 사면 쓸 수 있는 횟수. 가루와 액체는 오래 쓴다 */
+export const packOf = (name: string): number => (PANTRY[name].fall === 'chunk' ? 5 : 10);
+export const packPrice = (name: string): number => GOODS[name] * packOf(name);
 export const fishPrice = (s: Species): number => CATCH[s.id];
 export const goodsCost = (m: Menu): number => seasoning(m).reduce((sum, name) => sum + GOODS[name], 0);
 /** 요리 한 접시의 값. 재료를 그냥 파는 것보다 늘 이득이고, 어려운 재료일수록 솜씨 값이 붙는다. plain은 양념 없이 만든 값 */
 export const dishPrice = (m: Menu, plain = false): number => {
-  const fish = m.needs.reduce((sum, { s, n }) => sum + fishPrice(s) * n, 0), top = Math.max(...m.needs.map(({ s }) => s.level));
-  return 5 * Math.round(((1.5 * (fish + (plain ? 0 : goodsCost(m)))) / m.makes + 18) * (1 + 0.08 * (top - 1)) / 5);
+  const fish = m.needs.reduce((sum, { s, n }) => sum + fishPrice(s) * n, 0) / m.makes, top = Math.max(...m.needs.map(({ s }) => s.level));
+  return 5 * Math.round((1.5 * (fish + (plain ? 0 : goodsCost(m))) + 18) * (1 + 0.08 * (top - 1)) / 5);
 };
 
 /** 같은 것을 하루에 많이 팔수록 값이 조금씩 내린다. 다음 날이면 돌아온다 */

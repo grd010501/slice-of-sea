@@ -5,13 +5,13 @@ import { coins, fishPrice } from './economy';
 import type { Album } from './photo';
 import { FONT, GROW, Plate } from './plate';
 import { MENUS } from './menus';
-import { isOpen } from './recipes';
+import { type Stock, isOpen } from './recipes';
 import { cross, framed, lock, pager, shell, tone } from './skin';
 
 const UNIT = (s: Species) => (s.id === 'wakame' || s.id === 'kelp' ? '묶음' : s.habit === 'bed' ? '개' : '마리');
 
-/** 도감: 얻은 해산물의 이름, 만들 수 있는 메뉴, 보유 개수. trader는 상인이 왔는지 */
-export function createCodex(album: Album, owned: Record<string, number>, seen: Set<string>, dishes: Record<string, number>, trader: () => boolean) {
+/** 도감: 얻은 해산물의 이름, 만들 수 있는 메뉴, 보유 개수. goods는 가진 부재료, cuts는 잘라 쓰고 남은 것 */
+export function createCodex(album: Album, owned: Record<string, number>, seen: Set<string>, dishes: Record<string, number>, goods: Stock, cuts: Record<string, number>) {
   const plate = new Plate(100, 100);
   plate.mesh.visible = false;
   plate.mesh.renderOrder = 5;
@@ -68,12 +68,12 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       let y = tall ? dy + art + 36 : dy + 38;
       text(known ? s.name : '???', tx, y, 23, ink, align);
       text(`난이도 ${'★'.repeat(s.level)}${'☆'.repeat(5 - s.level)}`, tx, (y += 26), tall ? 14 : 13, soft, align);
-      text(known ? `보유 ${owned[s.id] ?? 0}${UNIT(s)}   한 ${UNIT(s)} ${coins(fishPrice(s))}코인` : '아직 잡지 못했어요', tx, (y += 26), 16, known ? accent : soft, align);
+      text(known ? `보유 ${owned[s.id] ?? 0}${UNIT(s)}${cuts[s.id] ? '와 남은 조각' : ''}   한 ${UNIT(s)} ${coins(fishPrice(s))}코인` : '아직 잡지 못했어요', tx, (y += 26), 16, known ? accent : soft, align);
       if (known) {
         y = tall ? y + 42 : dy + art + 26;
         text('만들 수 있는 메뉴', dx + 20, y, 14, soft);
-        s.menus.forEach((m, i) => { // 만들어 둔 요리는 접시 수와 함께. 상인이 와야 만들 수 있는 것은 자물쇠와 함께
-          const x = dx + 20 + (wide ? 0 : (i % 2) * (side / 2 - 8)), v = y + 28 + (wide ? i * (tall ? 27 : 24) : Math.floor(i / 2) * 25), shut = !isOpen(MENUS.find((o) => o.name === m)!, trader());
+        s.menus.forEach((m, i) => { // 만들어 둔 요리는 접시 수와 함께. 부재료가 없어 만들 수 없는 것은 자물쇠와 함께
+          const x = dx + 20 + (wide ? 0 : (i % 2) * (side / 2 - 8)), v = y + 28 + (wide ? i * (tall ? 27 : 24) : Math.floor(i / 2) * 25), shut = !isOpen(MENUS.find((o) => o.name === m)!, goods);
           if (shut) lock(c, x + 7, v - 5, 7, soft);
           text(dishes[m] ? `${m}  ${dishes[m]}접시` : m, x + (shut ? 21 : 0), v, tall ? 17 : 15, dishes[m] ? accent : shut ? soft : ink);
         });

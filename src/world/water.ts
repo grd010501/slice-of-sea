@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BLOCK, SEGMENTS as SEG, WATER_COLORS, type WaterColor } from '../config';
-import { waterlineDistance } from '../props/layout';
+import { TRADE, hullDistance, waterlineDistance } from '../props/layout';
 import { Ripples } from './ripples';
 import { terrainHeight } from './terrain';
 import { seaUniforms } from './underwater';
@@ -34,6 +34,7 @@ const fragmentShader = /* glsl */ `
   uniform mat4 uInvViewProj, uMirrorMatrix, projectionMatrix;
   uniform vec2 uResolution;
   uniform vec3 uAbsorb, uDeep, uSun;
+  uniform float uGuest;
   uniform float uTime, uNight, uDusk;
   uniform sampler2D uRipple;
   varying vec3 vWorld, vFace;
@@ -153,7 +154,8 @@ const fragmentShader = /* glsl */ `
       float foam = 0.8 * smoothstep(swash + 0.03, swash - 0.03, depth); // 물가를 덮는 얇은 거품
       float ring = (depth - swash - 0.12 - 0.05 * sin(uTime * 0.7 + drift * 4.0)) / 0.03;
       foam += 0.22 * exp(-ring * ring) * smoothstep(0.35, 0.75, drift); // 물러나며 남긴 옅은 띠
-      float hull = texture2D(uHeight, muv).g - 0.02 * sin(uTime * 1.6 + drift * 9.0); // 기둥과 선체 둘레
+      vec4 near = texture2D(uHeight, muv);
+      float hull = min(near.g, near.b + (1.0 - uGuest) * 0.3) - 0.02 * sin(uTime * 1.6 + drift * 9.0); // 기둥과 선체 둘레
       foam += (0.25 + 0.4 * drift) * smoothstep(0.075, 0.0, hull);
       color = mix(color, vec3(0.93, 0.95, 0.93) * mix(vec3(1.0), vec3(0.16, 0.22, 0.4), uNight) * mix(vec3(1.0), vec3(1.05, 0.8, 0.7), uDusk), clamp(foam, 0.0, 0.9));
     }
@@ -194,7 +196,7 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-/** 바닥 높이(r)와 물에 잠긴 물체까지의 거리(g)를 텍스처로 굽는다. 해안선, 파동, 거품에 쓴다. */
+/** 바닥 높이(r)와 물에 잠긴 물체까지의 거리(g, 상인의 배는 b)를 텍스처로 굽는다. 해안선, 파동, 거품에 쓴다. */
 function bakeHeightMap(): THREE.DataTexture {
   const n = 384;
   const data = new Uint16Array(n * n * 4);
@@ -203,6 +205,7 @@ function bakeHeightMap(): THREE.DataTexture {
       const x = ((i + 0.5) / n - 0.5) * BLOCK.size, z = ((j + 0.5) / n - 0.5) * BLOCK.size;
       data[(j * n + i) * 4] = THREE.DataUtils.toHalfFloat(terrainHeight(x, z));
       data[(j * n + i) * 4 + 1] = THREE.DataUtils.toHalfFloat(Math.min(waterlineDistance(x, z), 9));
+      data[(j * n + i) * 4 + 2] = THREE.DataUtils.toHalfFloat(Math.min(hullDistance({ ...TRADE, length: 1.7, beam: 0.36 }, x, z, 3), 9)); // 상인의 배
     }
   }
   const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -283,6 +286,7 @@ export class Water {
       uMirrorMatrix: { value: new THREE.Matrix4() },
       uInvViewProj: { value: new THREE.Matrix4() },
       uResolution: { value: new THREE.Vector2() },
+      uGuest: { value: 0 },
       uDeep: { value: this.deep },
       uSun: { value: this.sunDirection },
     };
@@ -293,6 +297,9 @@ export class Water {
       this.group.add(mesh);
     }
   }
+
+  /** 상인의 배 둘레의 거품 0~1 */
+  set guest(v: number) { this.uniforms.uGuest.value = v; }
 
   setQuality(q: { field: number; mirror: number; samples: number }): void {
     this.field.setSize(q.field);

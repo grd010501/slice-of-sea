@@ -4,6 +4,7 @@ import type { Unit } from '../dive/life';
 import { type createCodex } from './codex';
 import type { createKitchen } from './kitchen';
 import type { createMarket } from './market';
+import type { createShop } from './shop';
 import { ENERGY, coins } from './economy';
 import { createRest, ring as drawRing } from './rest';
 import { FACTS } from './facts';
@@ -151,12 +152,12 @@ function createLoader() {
   };
 }
 
-export type Spot = 'dock' | 'house';
-interface Actions { nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void; cook: () => void; sell: () => void }
+export type Spot = 'dock' | 'house' | 'trader';
+interface Actions { shop: () => void; nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void; cook: () => void; sell: () => void }
 export interface HudState {
   night: number; date: string; hour: string; fps: string; diving: boolean; fresh: boolean; lives: number; energy: number; money: number; food: () => boolean;
   /** 물어보는 버튼이 뜰 자리 */
-  spots: Record<Spot, THREE.Vector3>; view: THREE.PerspectiveCamera; aimed: boolean; far: boolean; wounded: Unit[]; attacker: Unit | null;
+  spots: Record<Spot, THREE.Vector3>; /** 상인의 배가 와 있는지 */ guest: boolean; view: THREE.PerspectiveCamera; aimed: boolean; far: boolean; wounded: Unit[]; attacker: Unit | null;
 }
 
 /**
@@ -164,14 +165,14 @@ export interface HudState {
  * 왼쪽 위 날짜와 에너지(바닷속에서는 옆에 목숨), 오른쪽 위 돈과 설정, 왼쪽 아래 도감과 팔기, 오른쪽 아래 다음 날.
  * PC의 바닷속에는 커서가 없으므로 버튼마다 누를 키를 함께 보여 준다
  */
-export function createHud(actions: Actions, codex: ReturnType<typeof createCodex>, kitchen: ReturnType<typeof createKitchen>, market: ReturnType<typeof createMarket>, panel: ReturnType<typeof createPanel>, guide: Guide, settle: ReturnType<typeof createSettle>) {
+export function createHud(actions: Actions, codex: ReturnType<typeof createCodex>, kitchen: ReturnType<typeof createKitchen>, market: ReturnType<typeof createMarket>, shop: ReturnType<typeof createShop>, panel: ReturnType<typeof createPanel>, guide: Guide, settle: ReturnType<typeof createSettle>) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
   const skip = new Plate(132, 52), gear = new Plate(BUTTON, BUTTON), clock = new Plate(208, 60);
   const hearts = new Plate(108, 52), eyes = createEyes();
   const wheel = new Plate(76, 76), purse = new Plate(156, 52), sell = new Plate(120, 52), rest = createRest();
   const meter = new Plate(96, 24), hint = new Plate(620, 30);
-  const sail = new Plate(172, 52), cook = new Plate(132, 52), out = new Plate(BUTTON, BUTTON), book = new Plate(120, 52), alert = new Plate(40, 40);
+  const sail = new Plate(172, 52), cook = new Plate(132, 52), out = new Plate(BUTTON, BUTTON), book = new Plate(120, 52), alert = new Plate(40, 40), sign = new Plate(92, 46);
   const leave = createLeave(), tooFar = new Plate(170, 30);
   tooFar.draw((c) => {
     c.beginPath(); c.roundRect(21, 0, 128, 30, 15); c.fillStyle = 'rgba(12,38,54,0.5)'; c.fill();
@@ -205,14 +206,14 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     return { plate, cap };
   });
   let farAlpha = 0;
-  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, sell.mesh, skip.mesh, gear.mesh, sail.mesh, cook.mesh, out.mesh, book.mesh, alert.mesh, pad.mesh, tooFar.mesh, ...keys.map((o) => o.cap.mesh), guide.group, leave.group, panel.mesh, codex.mesh, market.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
+  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, sell.mesh, skip.mesh, gear.mesh, sail.mesh, cook.mesh, out.mesh, book.mesh, alert.mesh, sign.mesh, pad.mesh, tooFar.mesh, ...keys.map((o) => o.cap.mesh), guide.group, leave.group, panel.mesh, codex.mesh, market.mesh, shop.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
   const asks: { spot: Spot; plate: Plate; grow: number }[] = [{ spot: 'dock', plate: sail, grow: 0 }, { spot: 'house', plate: cook, grow: 0 }];
-  const reading = () => codex.open || kitchen.open || market.open; // 도감, 주방, 팔기를 펼쳤다
-  sail.mesh.visible = cook.mesh.visible = out.mesh.visible = alert.mesh.visible = false;
+  const reading = () => codex.open || kitchen.open || market.open || shop.open; // 도감, 주방, 팔기, 상인의 가게를 펼쳤다
+  sail.mesh.visible = cook.mesh.visible = out.mesh.visible = alert.mesh.visible = sign.mesh.visible = false;
   const buttons = [
     { plate: skip, act: actions.nextDay }, { plate: gear, act: actions.settings },
     { plate: sail, act: actions.sail }, { plate: cook, act: actions.cook }, { plate: out, act: () => leave.toggle(true, lastDark) }, { plate: book, act: actions.codex },
-    { plate: sell, act: actions.sell }, { plate: purse, act: actions.sell },
+    { plate: sell, act: actions.sell }, { plate: purse, act: actions.sell }, { plate: sign, act: actions.shop },
   ];
   // 맞힌 생물의 남은 기운
   const bars = Array.from({ length: 6 }, () => {
@@ -273,6 +274,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     loader.layout(w, h);
     rest.layout(w, h);
     market.layout();
+    shop.layout();
     codex.layout();
     kitchen.layout();
   };
@@ -292,6 +294,12 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     });
     pill(sail, '바다로 나가기', undefined, dark ? '#2f7f95' : '#1f7f8c', '#ffffff');
     pill(cook, '요리하기', undefined, dark ? '#2f7f95' : '#1f7f8c', '#ffffff');
+    sign.draw((c) => { // 상인의 배 위에 뜨는 이름표
+      c.beginPath(); c.moveTo(39, 36); c.lineTo(53, 36); c.lineTo(46, 45); c.closePath(); c.fillStyle = dark ? '#2f7f95' : '#1f7f8c'; c.fill();
+      c.beginPath(); c.roundRect(5, 3, 82, 34, 17); c.fill();
+      coin(c, 24, 20, 9.5);
+      write(c, '상인', 58, 26, 16, '#ffffff', 'center');
+    });
     out.draw((c) => { // 터치 화면에서 섬으로 돌아가는 버튼: 작은 집
       plain(c, BUTTON, BUTTON, BUTTON / 2 - 4, t.paper);
       c.translate(BUTTON / 2, BUTTON / 2);
@@ -470,7 +478,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     press(x: number, y: number): boolean {
       if (settle.busy) settle.press();
       if (busy()) return true;
-      if (reading()) { (codex.open ? codex : market.open ? market : kitchen).press(x, y); return true; }
+      if (reading()) { (codex.open ? codex : market.open ? market : shop.open ? shop : kitchen).press(x, y); return true; }
       if (leave.open) {
         const on = leave.press(x, y);
         if (on) leave.toggle(false);
@@ -514,6 +522,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       rest.update(dt);
       settle.update(dt);
       market.update();
+      shop.update();
       curtain.update(dt, s.night);
       loader.update(dt, curtain.waiting);
       panel.update(dt, dark, s.diving);
@@ -545,9 +554,9 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       farAlpha += ((s.far && s.diving && !clean && !panel.open && !leave.open && !busy() ? 1 : 0) - farAlpha) * (1 - Math.exp(-dt * 12));
       tooFar.mesh.visible = farAlpha > 0.03;
       tooFar.mesh.material.opacity = farAlpha;
-      guide.update(dt, { dark, diving: s.diving, hidden: clean || busy() || leave.open, scale: k, food: s.food, where: (mark) => {
-        if (mark === 'dock' || mark === 'house') { const o = project(s.spots[mark]); return { x: p.x, y: o.y + (asked === mark ? 74 * k : 0), below: false }; }
-        const { mesh, h } = { wheel, hearts, sell, book, skip }[mark as Exclude<Mark, 'dock' | 'house'>], below = mark === 'wheel' || mark === 'hearts';
+      guide.update(dt, { dark, diving: s.diving, hidden: clean || busy() || leave.open, scale: k, guest: s.guest, food: s.food, where: (mark) => {
+        if (mark === 'dock' || mark === 'house' || mark === 'trader') { const o = project(s.spots[mark]); return { x: p.x, y: o.y + (mark === 'trader' ? 46 * k : asked === mark ? 74 * k : 0), below: false }; }
+        const { mesh, h } = { wheel, hearts, sell, book, skip }[mark as Exclude<Mark, Spot>], below = mark === 'wheel' || mark === 'hearts';
         return { x: mesh.position.x, y: mesh.position.y + ((below ? -h : h) / 2) * k, below };
       } });
       pad.mesh.visible = s.diving && stage.touch && !clean;
@@ -617,6 +626,12 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         const front = project(s.attacker.pos).z < 1;
         alert.mesh.position.set(front ? clamp(p.x, 30, w - 30) : w - clamp(p.x, 30, w - 30), front ? clamp(p.y + 46, 110, h - 90) : 120, 0);
         alert.mesh.scale.setScalar(1 + 0.16 * Math.sin(clockTime * 16));
+      }
+
+      sign.mesh.visible = s.guest && !s.diving && !clean && !busy();
+      if (sign.mesh.visible) {
+        project(s.spots.trader);
+        sign.mesh.position.set(clamp(p.x, 56, w - 56), clamp(p.y + 22 * k + 3 * Math.sin(clockTime * 2.2), 60, h - 40), 0);
       }
 
       for (const ask of asks) {

@@ -1,6 +1,6 @@
 import type { Menu } from './menus';
 
-/** 주방 선반의 양념과 부재료. 늘 갖춰져 있다. look은 그릇이나 채소의 모양, fall은 넣을 때 떨어지는 모습 */
+/** 주방 선반의 양념과 부재료. 상인에게 사야 생기고 요리할 때마다 하나씩 준다. look은 그릇이나 채소의 모양, fall은 넣을 때 떨어지는 모습 */
 export type Look = 'shaker' | 'bottle' | 'jar' | 'tub' | 'jug' | 'can' | 'block' | 'bulb' | 'stalk' | 'pod' | 'round' | 'slab' | 'mushroom' | 'leaf' | 'eggs' | 'noodle' | 'bread' | 'flat';
 export type Fall = 'powder' | 'liquid' | 'chunk';
 export interface Item { look: Look; color: number; fall: Fall }
@@ -61,10 +61,15 @@ const BOOK: Record<string, string> = {
 };
 export const seasoning = (m: Menu): string[] => (BOOK[m.name] ?? '소금 후추').split(' ');
 
-/** 양념과 부재료 없이 해산물만으로 만들 수 있는 요리. 상인이 오기 전에는 이것만 만든다 */
+/** 양념과 부재료 없이 해산물만으로 만들 수 있는 요리. 부재료가 없어도 만든다 */
 const PLAIN = new Set('정어리 구이,송어 회,송어 스테이크,연어 스테이크,방어 회,방어 머리구이,붉은퉁돔 찜,돌돔 회,돌돔 맑은탕,능성어 찜,능성어 스테이크,삼치 구이,마히마히 스테이크,갈치 구이,복어 맑은탕,광어 회,꼬치고기 직화구이,참치 스테이크,황새치 스테이크,청새치 스테이크,대게 찜,갑각류 육수,문어 숙회,생굴 플래터,홍합탕,소라 숙회,소라 구이,성게 미역국,미역국,다시마 육수,불가사리 꼬치,만타 스테이크,상어 스테이크,귀상어 스테이크,범고래 스테이크,고래상어 찜,고래 수육'.split(','));
-/** trader: 상인이 와서 양념을 구할 수 있는지 */
-export const isOpen = (m: Menu, trader: boolean): boolean => trader || PLAIN.has(m.name);
+/** 부재료마다 남은 횟수 */
+export type Stock = Record<string, number>;
+export const isBare = (m: Menu): boolean => PLAIN.has(m.name);
+/** 드는 부재료를 모두 가지고 있는지 */
+export const stocked = (m: Menu, goods: Stock): boolean => seasoning(m).every((name) => goods[name] > 0);
+/** 해산물만 있으면 만들 수 있는지 */
+export const isOpen = (m: Menu, goods: Stock): boolean => isBare(m) || stocked(m, goods);
 
 export type Vessel = 'board' | 'bowl' | 'pan' | 'pot' | 'grill' | 'steamer' | 'tray' | 'fryer';
 /**

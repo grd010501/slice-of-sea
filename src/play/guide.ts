@@ -4,9 +4,9 @@ import { Plate } from './plate';
 import { framed, tone, write } from './skin';
 
 /** 튜토리얼이 기다리는 행동. food는 지금 만들 수 있는 요리의 재료를 구한 것 */
-export type Deed = 'swim' | 'food' | 'cook';
+export type Deed = 'swim' | 'food' | 'cook' | 'shop' | 'buy';
 /** 화살표로 가리키는 것 */
-export type Mark = 'dock' | 'house' | 'wheel' | 'hearts' | 'sell' | 'book' | 'skip';
+export type Mark = 'dock' | 'house' | 'trader' | 'wheel' | 'hearts' | 'sell' | 'book' | 'skip';
 interface Card { title: string; lines: string[]; mark?: Mark }
 /** at: 이 과정을 하는 곳, until: 이 행동을 하면 넘어간다. 없으면 '다음'을 누른다 */
 interface Lesson { at: 'isle' | 'sea' | 'any'; until?: Deed; card: (touch: boolean, met: Met | null) => Card }
@@ -28,6 +28,12 @@ const LESSONS: Lesson[] = [
   { at: 'isle', card: () => ({ title: '도감', mark: 'book', lines: ['잡은 해산물과 만들 수 있는 메뉴가 모여 있어요.', '새로운 생물을 찾아 도감을 채워 보세요.'] }) },
   { at: 'isle', card: () => ({ title: '준비 끝!', mark: 'skip', lines: ["하루를 일찍 마치고 싶으면 '다음 날'을 누르세요.", '이제 마음껏 바다를 즐겨 보세요.'] }) },
 ];
+/** 상인이 처음 온 날. 배가 와 있는 동안에만 나온다. 사는 법은 가게에서 상인이 직접 알려 준다 */
+const MEET: Lesson[] = [
+  { at: 'isle', until: 'shop', card: () => ({ title: '상인이 왔어요!', mark: 'trader', lines: ['상인의 배가 선착장에 들어왔어요.', '배를 누르면 양념과 부재료를 살 수 있어요.'] }) },
+  { at: 'isle', until: 'buy', card: () => ({ title: '부재료 사기', mark: 'trader', lines: ['상인의 배를 누르고, 필요한 재료를 담아', "'사기'를 눌러 보세요."] }) },
+  { at: 'isle', card: () => ({ title: '이제 더 많은 요리를!', mark: 'house', lines: ['산 재료는 주방의 찬장과 냉장고에 들어 있어요.', '한 접시를 만들 때마다 하나씩 줄어요.', '상인은 일주일마다 와요. 떨어지기 전에 사 두세요.'] }) },
+];
 /** 과정을 하는 곳에 있지 않을 때의 안내 */
 const TO_SEA: Card = { title: '바다로 나가기', mark: 'dock', lines: ["선착장을 누르고 '바다로 나가기'를 눌러 보세요."] };
 const TO_ISLE = (touch: boolean): Card => ({ title: '섬으로 돌아가기', lines: [touch ? '오른쪽 위의 집 그림을 누르고 섬으로 돌아가세요.' : 'Esc 키를 누르고 섬으로 돌아가세요.'] });
@@ -36,14 +42,16 @@ const W = 460;
 interface Area { x: number; y: number; w: number; h: number }
 export interface GuideView {
   dark: boolean; diving: boolean; hidden: boolean; scale: number;
+  /** 상인의 배가 와 있는지 */
+  guest: boolean;
   /** 요리할 재료를 가지고 있는지 */
   food: () => boolean;
   /** 가리킬 것의 화면 자리. below면 화살표가 아래에서 위를 가리킨다 */
   where: (mark: Mark) => { x: number; y: number; below: boolean };
 }
 
-/** 처음 시작한 사람에게 직접 해 보며 알려 주는 튜토리얼. store.guide가 지금 과정이고, 끝나면 -1 */
-export function createGuide(store: { guide: number }, moved: () => void) {
+/** 처음 시작한 사람에게 직접 해 보며 알려 주는 튜토리얼. store.guide가 지금 과정이고, 끝나면 -1. store.meet은 상인을 처음 만났을 때의 과정이고, 배가 와 있으면 먼저 보여 준다 */
+export function createGuide(store: { guide: number; meet: number }, moved: () => void) {
   const plate = new Plate(W, 150), arrow = new Plate(48, 48), group = new THREE.Group();
   plate.mesh.renderOrder = 3;
   arrow.mesh.renderOrder = 4;
@@ -59,10 +67,15 @@ export function createGuide(store: { guide: number }, moved: () => void) {
   group.visible = false;
   const past = new Set<Deed>();
   let key = '', show = 0, time = 0, met: Met | null = null, small = 1, next: Area | null = null, pass: Area | null = null;
+  let guest = false;
   if (store.guide >= LESSONS.length) store.guide = -1;
-  const lesson = () => LESSONS[store.guide] as Lesson | undefined;
+  if (store.meet >= MEET.length) store.meet = -1;
+  /** 지금 보여 줄 튜토리얼 */
+  const track = (): ['meet' | 'guide', Lesson[]] => (store.meet === MEET.length - 1 || (guest && store.meet >= 0) ? ['meet', MEET] : ['guide', LESSONS]);
+  const lesson = () => { const [name, list] = track(); return list[store[name]] as Lesson | undefined; };
   const go = (to: number) => {
-    store.guide = to >= LESSONS.length ? -1 : to;
+    const [name, list] = track();
+    store[name] = to >= list.length ? -1 : to;
     met = null;
     moved();
   };
@@ -75,7 +88,7 @@ export function createGuide(store: { guide: number }, moved: () => void) {
     plate.draw((c) => {
       framed(c, 1, 1, W - 2, H - 2, 24, t, 8);
       write(c, card.title, 28, 43, 20, t.accent);
-      write(c, `${store.guide + 1} / ${LESSONS.length}`, W - 28, 41, 14, t.soft, 'right');
+      write(c, `${store[track()[0]] + 1} / ${track()[1].length}`, W - 28, 41, 14, t.soft, 'right');
       card.lines.forEach((line, i) => write(c, line, 28, 72 + i * 23, 16, t.ink));
       if (skip) { write(c, '튜토리얼 건너뛰기', 28, H - 28, 14, t.soft); pass = { x: 14, y: H - 56, w: 160, h: 48 }; }
       if (button) {
@@ -90,19 +103,20 @@ export function createGuide(store: { guide: number }, moved: () => void) {
     group,
     get active() { return store.guide >= 0; },
     did(deed: Deed): void {
-      if (store.guide < 0) return;
+      if (store.guide < 0 && store.meet < 0) return;
       past.add(deed);
     },
     met(name: string, more: boolean): void { met = { name, more }; },
-    restart(): void { past.clear(); go(0); },
+    restart(): void { past.clear(); store.meet = 0; store.guide = 0; met = null; moved(); },
     contains: (x: number, y: number): boolean => { const [u, v] = local(x, y); return group.visible && show > 0.5 && u >= 0 && v >= 0 && u <= W && v <= plate.h; },
     over: (x: number, y: number): boolean => inside(next, x, y) || inside(pass, x, y),
-    press(x: number, y: number): void { if (inside(next, x, y)) go(store.guide + 1); else if (inside(pass, x, y)) go(LESSONS.length); },
+    press(x: number, y: number): void { if (inside(next, x, y)) go(store[track()[0]] + 1); else if (inside(pass, x, y)) go(99); },
     /** 스페이스나 엔터로 넘긴다. 넘겼으면 true */
-    key(): boolean { if (!group.visible || !next) return false; go(store.guide + 1); return true; },
+    key(): boolean { if (!group.visible || !next) return false; go(store[track()[0]] + 1); return true; },
     update(dt: number, v: GuideView): void {
+      guest = v.guest;
       let step = lesson();
-      if (step?.until && past.has(step.until)) { go(store.guide + 1); step = lesson(); }
+      if (step?.until && past.has(step.until)) { go(store[track()[0]] + 1); step = lesson(); }
       const on = !!step && !v.hidden;
       time += dt;
       show = on ? Math.min(1, show + dt * 5) : 0;
@@ -110,9 +124,9 @@ export function createGuide(store: { guide: number }, moved: () => void) {
       if (!step || !on) { key = ''; return; }
       const place = v.diving ? 'sea' : 'isle', away = step.at !== 'any' && step.at !== place, hungry = step.until === 'cook' && !v.diving && !v.food();
       const card = away || hungry ? (v.diving ? TO_ISLE(stage.touch) : TO_SEA) : step.card(stage.touch, met);
-      const button = away || hungry || step.until ? '' : `${store.guide === LESSONS.length - 1 ? '시작하기' : '다음'}${stage.touch ? '' : '  Space'}`;
+      const button = away || hungry || step.until ? '' : `${store.meet === MEET.length - 1 ? '알겠어요' : store.guide === LESSONS.length - 1 ? '시작하기' : '다음'}${stage.touch ? '' : '  Space'}`;
       const skip = !v.diving || stage.touch; // PC의 바닷속에는 커서가 없다
-      const now = [store.guide, card.title, card.lines[0], v.dark, button, skip].join();
+      const now = [track()[0] + store[track()[0]], card.title, card.lines[0], v.dark, button, skip].join();
       if (now !== key) { if (key.split(',')[1] !== card.title) show = 0; key = now; paint(card, v.dark, button, skip); }
       small = Math.min(v.scale, (stage.w - 24) / W);
       const ease = 1 - (1 - show) ** 3, edge = v.scale < 1 ? 10 : 18, half = (plate.h / 2) * small;
@@ -125,7 +139,9 @@ export function createGuide(store: { guide: number }, moved: () => void) {
       arrow.mesh.visible = !!mark;
       if (!mark) return;
       const { x, y, below } = v.where(mark), bob = 7 * Math.abs(Math.sin(time * 4));
-      arrow.mesh.position.set(x, y + (below ? -30 - bob : 30 + bob) * v.scale, 0);
+      let ay = y + (below ? -30 - bob : 30 + bob) * v.scale;
+      if (!under && Math.abs(x - stage.w / 2) < (W / 2) * small + 24) ay = Math.min(ay, plate.mesh.position.y - half - 26 - bob); // 안내판에 겹치지 않게
+      arrow.mesh.position.set(x, ay, 0);
       arrow.mesh.rotation.z = below ? Math.PI : 0;
       arrow.mesh.scale.setScalar(v.scale);
       arrow.mesh.material.opacity = ease;

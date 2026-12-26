@@ -26,7 +26,7 @@ export function createSettle(album: Album, sound: Sound) {
 
   const paint = (seen: number, part: number) => plate.draw((c) => {
     const fit = (text: string, x: number, y: number, size: number, width: number, color: string) => { write(c, '', 0, 0, size, color); write(c, text, x, y, size * Math.min(1, width / c.measureText(text).width), color); };
-    const money = (n: number, y: number, size: number, color: string, plus = '') => { const text = plus + coins(n); write(c, text, W - 28, y, size, color, 'right'); coin(c, W - 28 - c.measureText(text).width - size * 0.75, y - size * 0.35, size * 0.5); };
+    const money = (n: number, y: number, size: number, color: string, plus = '') => { const text = plus + coins(Math.abs(n)); write(c, text, W - 28, y, size, color, 'right'); coin(c, W - 28 - c.measureText(text).width - size * 0.75, y - size * 0.35, size * 0.5); };
     write(c, bill.date, W / 2, 34, 17, SOFT, 'center');
     write(c, '오늘의 정산', W / 2, 70, 28, INK, 'center');
     let y = 92, i = 0;
@@ -41,16 +41,16 @@ export function createSettle(album: Album, sound: Sound) {
     }
     if (!bill.rows.length) { if (i++ >= seen) return; write(c, '오늘은 낸 요리가 없어요', W / 2, y + 26, 17, SOFT, 'center'); y += 38; }
     y += 6;
-    const extra: [string, number | string][] = [...(bill.tips ? [['손님이 준 팁', bill.tips] as [string, number]] : []), ...(bill.sales ? [['팔기에서 번 돈', bill.sales] as [string, number]] : []), ...(bill.missed ? [['놓친 주문', `${bill.missed}개`] as [string, string]] : [])];
+    const extra: [string, number | string][] = [...(bill.cut ? [['덜 익거나 너무 익혀서 깎인 돈', -bill.cut] as [string, number]] : []), ...(bill.tips ? [['손님이 준 팁', bill.tips] as [string, number]] : []), ...(bill.sales ? [['팔기에서 번 돈', bill.sales] as [string, number]] : []), ...(bill.missed ? [['놓친 주문', `${bill.missed}개`] as [string, string]] : [])];
     for (const [name, value] of extra) {
       if (i++ >= seen) return;
       write(c, name, 28, y + 20, 16, SOFT);
-      if (typeof value === 'number') money(value, y + 20, 16, INK); else write(c, value, W - 28, y + 20, 16, '#ff9d86', 'right');
+      if (typeof value === 'number') money(value, y + 20, 16, value < 0 ? '#ff9d86' : INK, value < 0 ? '-' : ''); else write(c, value, W - 28, y + 20, 16, '#ff9d86', 'right');
       y += 28;
     }
     if (i >= seen) return;
     c.fillStyle = 'rgba(247,239,224,0.25)'; c.fillRect(28, y + 6, W - 56, 1.5);
-    const sum = bill.rows.reduce((n, r) => n + r.pay, 0) + bill.tips + bill.sales;
+    const sum = bill.rows.reduce((n, r) => n + r.pay, 0) - bill.cut + bill.tips + bill.sales;
     write(c, '오늘 번 돈', 28, y + 44, 21, INK);
     money(Math.round(sum * part), y + 45, 27, GOLD, sum ? '+' : '');
     write(c, '가진 돈', 28, y + 74, 15.5, SOFT);
@@ -63,7 +63,7 @@ export function createSettle(album: Album, sound: Sound) {
     start(b: Bill, change: () => void): void {
       bill = b;
       [t, leave, swap, shown, key] = [0, -1, change, 0, ''];
-      const extra = +!!b.tips + +!!b.sales + +!!b.missed, rows = Math.max(1, b.rows.length);
+      const extra = +!!b.cut + +!!b.tips + +!!b.sales + +!!b.missed, rows = Math.max(1, b.rows.length);
       lines = rows + extra;
       plate.resize(W, 92 + rows * 38 + 6 + extra * 28 + 92);
     },

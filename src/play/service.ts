@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { stage } from '../core/stage';
-import { TIP, coins, dishPrice, quote } from './economy';
+import { BURNT, TIP, coins, dishPrice, quote } from './economy';
 import type { Menu } from './menus';
 import type { Album } from './photo';
 import { Plate } from './plate';
 import { type Step, stepsOf } from './recipes';
 import { coin, tone, write } from './skin';
 import type { Sound } from './sound';
+
+/** 만들기로 한 한 접시. plain은 양념 없이 */
+export interface Dish { menu: Menu; plain: boolean }
 
 /** 과정 하나를 하는 데 보통 걸리는 시간(초): [기본, 꺼낼 것 하나마다]. 재료를 찾아 꺼내고 붓는 시간까지 넣었다 */
 const PACE: Record<Step['kind'], [number, number]> = { tools: [5, 1.8], season: [5, 3.7], wash: [3, 0], score: [3.2, 0], slice: [3.4, 0], even: [8, 0], heat: [3.6, 0], stir: [5, 0], shape: [3, 0] };
@@ -17,28 +20,29 @@ export const cookTime = (m: Menu, plain: boolean): number => {
   return PLATING + PACE.tools[0] + PACE.tools[1] * tools + steps.reduce((sum, s) => sum + PACE[s.kind][0] + PACE[s.kind][1] * s.items.length, 0);
 };
 /** 영업 전체의 제한 시간(초). 보통 속도보다 절반쯤 넉넉하다 */
-export const shiftTime = (plan: Menu[], plain: boolean): number => 10 * Math.ceil((25 + plan.reduce((sum, m) => sum + cookTime(m, plain) * 1.5 + 3, 0)) / 10);
+export const shiftTime = (plan: Dish[]): number => 10 * Math.ceil((25 + plan.reduce((sum, { menu, plain }) => sum + cookTime(menu, plain) * 1.5 + 3, 0)) / 10);
 export const minutes = (seconds: number): string => `${Math.floor(Math.ceil(seconds) / 60)}:${String(Math.ceil(seconds) % 60).padStart(2, '0')}`;
 
 const QUEUE = 3; // 한꺼번에 걸리는 주문서
 
-export interface Order {
-  menu: Menu; plates: number; price: number;
+export interface Order extends Dish {
+  price: number;
   time: number; // 만드는 데 보통 걸리는 시간
   limit: number; left: number; // 손님이 기다려 주는 시간과 남은 시간
   state: 'wait' | 'cook' | 'done' | 'gone';
   t: number; // 이 상태가 된 뒤 흐른 시간
 }
-export interface Pay { pay: number; tip: number }
-export interface Report { rows: { name: string; plates: number; pay: number }[]; tips: number; missed: number }
+/** cut은 덜 익거나 너무 익혀서 깎인 돈 */
+export interface Pay { pay: number; tip: number; cut: number }
+export interface Report { rows: { name: string; plates: number; pay: number }[]; tips: number; cut: number; missed: number }
 
-/** 영업: 고른 메뉴의 주문이 사이를 두고 하나씩 들어와 왼쪽에 걸린다. 주문마다, 그리고 영업 전체에 제한 시간이 있다 */
+/** 영업: 고른 접시마다 주문서 하나가 사이를 두고 하나씩 들어와 왼쪽에 걸린다. 주문마다, 그리고 영업 전체에 제한 시간이 있다 */
 export function createService(album: Album, sound: Sound) {
   const group = new THREE.Group(), watch = new Plate(176, 50);
   watch.mesh.renderOrder = 2;
   group.add(watch.mesh);
   const spare: Plate[] = [], slips = new Map<Order, { plate: Plate; key: string; y: number }>();
-  let on = false, dark = false, coming: Order[] = [], hung: Order[] = [], total = 0, left = 0, gap = 0, count = 0, time = 0, key = '', last: Pay = { pay: 0, tip: 0 }, report: Report = { rows: [], tips: 0, missed: 0 };
+  let on = false, dark = false, coming: Order[] = [], hung: Order[] = [], total = 0, left = 0, gap = 0, count = 0, time = 0, key = '', last: Pay = { pay: 0, tip: 0, cut: 0 }, report: Report = { rows: [], tips: 0, cut: 0, missed: 0 };
   const low = () => stage.h < 520, wide = () => (low() ? 122 : 176), tall = () => (low() ? 84 : 116), head = () => (low() ? 42 : 50);
   const waiting = () => hung.filter((o) => o.state === 'wait' || o.state === 'cook');
   const turn = (o: Order, state: Order['state']) => { o.state = state; o.t = 0; };
@@ -72,7 +76,7 @@ export function createService(album: Album, sound: Sound) {
     const words = o.menu.name.split(' '), half = Math.ceil(words.length / 2), lines = words.length > 1 && o.menu.name.length > 5 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : [o.menu.name], size = s ? 12.5 : 16.5;
     lines.forEach((line, k) => fit(line, tx, y + (s ? 13 : 18) + k * (s ? 14 : 19), size, room, ink));
     const py = y + (s ? 13 : 18) + lines.length * (s ? 14 : 20);
-    if (o.plates > 1) fit(`${o.plates}접시`, tx, py, s ? 11 : 13.5, room, soft);
+    if (o.plain) fit('양념 없이', tx, py, s ? 11 : 13.5, room, soft);
     c.globalAlpha = 1;
     if (o.state === 'done' || o.state === 'gone') return fit(o.state === 'done' ? '맛있게 드셨어요' : '손님이 떠났어요', w / 2, h - (s ? 16 : 23), s ? 12.5 : 15.5, w - 24, o.state === 'done' ? '#2c8a57' : '#b34a34', 'center');
     const by = h - (s ? 25 : 36), bw = w - x * 2, color = hurry ? '#e2543c' : part < 0.5 ? '#eba52c' : '#4faa62';
@@ -107,19 +111,19 @@ export function createService(album: Album, sound: Sound) {
     get last() { return last; },
     get late() { return left <= 0; },
     /** plan: 오늘 낼 요리를 개수만큼, sold: 오늘 이미 판 개수 */
-    start(plan: Menu[], plain: boolean, night: boolean, sold: (name: string) => number): void {
+    start(plan: Dish[], night: boolean, sold: (name: string) => number): void {
       const order = [...plan], many = new Map<string, number>();
       for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
       this.stop();
       [on, dark, count, time, key] = [true, night, plan.length, 0, ''];
-      total = left = shiftTime(plan, plain);
-      coming = order.map((menu) => {
+      total = left = shiftTime(plan);
+      coming = order.map(({ menu, plain }) => {
         const before = many.get(menu.name) ?? sold(menu.name);
-        many.set(menu.name, before + menu.makes);
-        return { menu, plates: menu.makes, price: quote(dishPrice(menu, plain), before, menu.makes), time: cookTime(menu, plain), limit: 1, left: 1, state: 'wait', t: 0 };
+        many.set(menu.name, before + 1);
+        return { menu, plain, price: quote(dishPrice(menu, plain), before), time: cookTime(menu, plain), limit: 1, left: 1, state: 'wait', t: 0 };
       });
       for (const { menu } of coming) album.photo(menu.name);
-      report = { rows: [], tips: 0, missed: 0 };
+      report = { rows: [], tips: 0, cut: 0, missed: 0 };
       gap = 1.8;
       group.visible = true;
     },
@@ -137,16 +141,17 @@ export function createService(album: Album, sound: Sound) {
     cook(o: Order): void { turn(o, 'cook'); },
     /** 만들던 요리를 그만두면 주문서는 다시 기다린다 */
     drop(): void { const o = this.cooking; if (o) turn(o, 'wait'); },
-    /** 요리를 낸다. 솜씨가 좋거나 빨리 내면 팁을 받는다 */
-    serve(perfect: boolean): Pay {
+    /** 요리를 낸다. 솜씨가 좋거나 빨리 내면 팁을 받고, 덜 익거나 너무 익으면 값이 rate만큼 깎인다 */
+    serve(perfect: boolean, rate: number): Pay {
       const o = this.cooking;
-      if (!o) return (last = { pay: 0, tip: 0 });
-      const quick = o.left > o.limit * 0.5, tip = Math.round(o.price * ((perfect ? TIP.skill : 0) + (quick ? TIP.quick : 0)));
+      if (!o) return (last = { pay: 0, tip: 0, cut: 0 });
+      const quick = o.left > o.limit * 0.5, pay = Math.round(o.price * Math.max(BURNT.least, rate)), cut = o.price - pay, tip = Math.round(pay * ((perfect ? TIP.skill : 0) + (quick ? TIP.quick : 0)));
       turn(o, 'done');
       const row = report.rows.find((r) => r.name === o.menu.name);
-      if (row) { row.plates += o.plates; row.pay += o.price; } else report.rows.push({ name: o.menu.name, plates: o.plates, pay: o.price });
+      if (row) { row.plates++; row.pay += o.price; } else report.rows.push({ name: o.menu.name, plates: 1, pay: o.price });
       report.tips += tip;
-      return (last = { pay: o.price, tip });
+      report.cut += cut;
+      return (last = { pay, tip, cut });
     },
     /** 영업을 끝낸다. 남은 주문은 놓친 것으로 센다 */
     close(): Report {

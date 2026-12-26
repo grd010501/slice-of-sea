@@ -239,6 +239,8 @@ export function buildSound(ctx: BaseAudioContext) {
     },
     /** 새 주문이 들어왔을 때의 종소리 */
     order(): void { const now = ctx.currentTime; bell(note(11), now, 0.13); bell(note(9), now + 0.16, 0.13); },
+    /** 상인의 배가 들어왔을 때의 뱃종 소리 */
+    berth(): void { const now = ctx.currentTime; [0, 0.24, 0.95, 1.19].forEach((at) => { bell(note(7), now + at, 0.1); bell(note(14), now + at, 0.03); }); },
     /** 동전 소리 */
     coins(): void { const now = ctx.currentTime; [10, 13, 12, 15].forEach((n, i) => bell(note(n), now + i * 0.065, 0.075)); },
     /** 잠들 때의 자장가 */
@@ -315,6 +317,7 @@ export class Sound {
   take(): void { this.graph?.take(); }
   dish(first: boolean): void { this.graph?.dish(first); }
   order(): void { this.graph?.order(); }
+  berth(): void { this.graph?.berth(); }
   coins(): void { this.graph?.coins(); }
   lull(): void { this.graph?.lull(); }
   chop(): void { this.graph?.chop(); }

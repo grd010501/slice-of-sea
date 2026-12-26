@@ -79,6 +79,8 @@ export function createDaylight(scene: THREE.Scene, sun: THREE.DirectionalLight, 
   apply();
 
   const day = () => Math.floor((now - DAWN) / 24) + 1;
+  /** n일째의 날짜. '4월 1일' */
+  const dateOf = (n: number) => { const d = new Date(2001, FIRST[0], FIRST[1] + n - 1); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
   return {
     get night() { return night; },
     get dusk() { return dusk; },
@@ -86,7 +88,8 @@ export function createDaylight(scene: THREE.Scene, sun: THREE.DirectionalLight, 
     set now(v: number) { now = v; apply(); },
     get day() { return day(); },
     /** 오늘 날짜. '4월 1일' */
-    get date() { const d = new Date(2001, FIRST[0], FIRST[1] + day() - 1); return `${d.getMonth() + 1}월 ${d.getDate()}일`; },
+    get date() { return dateOf(day()); },
+    dateOf,
     /** 잠들 시각이 지났는지 */
     get late() { const h = now % 24; return h >= BED && h < DAWN; },
     get skipping() { return skipping > 0; },

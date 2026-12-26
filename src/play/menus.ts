@@ -38,4 +38,19 @@ for (const s of SPECIES) for (const name of s.menus) {
   });
 }
 
-export const canCook = (m: Menu, owned: Record<string, number>): boolean => m.needs.every(({ s, n }) => (owned[s.id] ?? 0) >= n);
+/** 가진 해산물. cuts는 한 마리를 잘라 쓰고 남은 만큼(0~1)으로, 다음 접시에 이어 쓴다 */
+export interface Catch { owned: Record<string, number>; cuts: Record<string, number> }
+const have = (c: Catch, id: string) => (c.owned[id] ?? 0) + (c.cuts[id] ?? 0);
+/** 접시 하나에 드는 만큼. 큰 생물은 한 마리의 일부다 */
+export const share = (m: Menu, n: number): number => n / m.makes;
+/** 다른 요리에 쓰기로 한 것(used)을 빼고 만들 수 있는 접시 수 */
+export const portions = (m: Menu, c: Catch, used: (id: string) => number = () => 0): number => Math.min(...m.needs.map(({ s, n }) => Math.floor((have(c, s.id) - used(s.id)) / share(m, n) + 1e-6)));
+export const canCook = (m: Menu, c: Catch): boolean => portions(m, c) > 0;
+/** 한 접시를 만든다. 쓰던 것부터 쓰고 모자라면 새로 한 마리를 자른다 */
+export const consume = (m: Menu, c: Catch): void => {
+  for (const { s, n } of m.needs) {
+    let left = (c.cuts[s.id] ?? 0) - share(m, n);
+    while (left < -1e-6 && c.owned[s.id] > 0) { c.owned[s.id]--; left++; }
+    if (left > 1e-6) c.cuts[s.id] = left; else delete c.cuts[s.id];
+  }
+};

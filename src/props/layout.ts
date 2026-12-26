@@ -45,16 +45,22 @@ export const PILE_RADIUS = 0.032;
 /** 돛단배가 떠 있는 자리. 선착장 안쪽에 나란히 댄다 */
 export const BOAT = { ...(({ x, z }) => ({ x, z }))(dockToWorld(0.68, 0, 2.55)), yaw: DOCK.yaw, length: 1.75, beam: 0.25 };
 
+/** 상인의 배가 대는 자리. 선착장의 카메라 쪽에 뱃머리를 섬으로 두고 선다 */
+export const TRADE = { ...(({ x, z }) => ({ x, z }))(dockToWorld(-0.76, 0, 2.6)), yaw: DOCK.yaw + Math.PI, length: 1.89, beam: 0.41 };
+
 const wet = PILES.map(([x, z]) => dockToWorld(x, 0, z)).filter((p) => terrainHeight(p.x, p.z) < 0.02);
 
 /** 물에 잠긴 기둥과 선체에서 떨어진 거리. 그 둘레에 옅은 거품을 두른다 */
 export function waterlineDistance(x: number, z: number): number {
   let d = Infinity;
   for (const p of wet) d = Math.min(d, Math.hypot(x - p.x, z - p.z) - PILE_RADIUS);
-  // 선체는 앞이 뾰족한 타원으로 본다
-  const c = Math.cos(BOAT.yaw), s = Math.sin(BOAT.yaw), dx = x - BOAT.x, dz = z - BOAT.z;
-  const along = (dx * s + dz * c) / (BOAT.length / 2), side = dx * c - dz * s;
-  const half = BOAT.beam * 0.92 * Math.sqrt(Math.max(1 - along * along, 0));
-  const hull = Math.abs(along) < 1 ? Math.abs(side) - half : Math.hypot(side, (Math.abs(along) - 1) * BOAT.length * 0.5);
-  return Math.min(d, hull);
+  return Math.min(d, hullDistance(BOAT, x, z));
+}
+
+/** 선체에서 떨어진 거리. 앞이 뾰족한 타원으로 본다. blunt가 크면 뭉툭한 배 */
+export function hullDistance(boat: { x: number; z: number; yaw: number; length: number; beam: number }, x: number, z: number, blunt = 2): number {
+  const c = Math.cos(boat.yaw), s = Math.sin(boat.yaw), dx = x - boat.x, dz = z - boat.z;
+  const along = (dx * s + dz * c) / (boat.length / 2), side = dx * c - dz * s;
+  const half = boat.beam * 0.92 * Math.max(1 - Math.abs(along) ** blunt, 0) ** (1 / blunt);
+  return Math.abs(along) < 1 ? Math.abs(side) - half : Math.hypot(side, (Math.abs(along) - 1) * boat.length * 0.5);
 }

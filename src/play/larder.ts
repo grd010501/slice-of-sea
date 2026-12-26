@@ -56,6 +56,7 @@ function createAura(scene: THREE.Scene) {
 /** 찬장, 냉장고, 트레이, 아랫장에 든 물건들. 가리키고, 집어 오고, 돌려놓는다 */
 export function createLarder(scene: THREE.Scene, room: Room) {
   const goods = new Map<string, Goods>(), aura = createAura(scene), ray = new THREE.Raycaster(), hit = V();
+  let has = (_name: string) => true;
   let hot: Target | null = null, glow = 0, time = 0, shown: THREE.Object3D[] = [], shake: Goods | null = null, shaking = 0;
   const put = (name: string, body: THREE.Object3D, place: Place, home: THREE.Vector3, manner: Manner, turn = 0, tilt = 0): Goods => {
     const holder = new THREE.Group();
@@ -96,6 +97,8 @@ export function createLarder(scene: THREE.Scene, room: Room) {
   return {
     goods, aura,
     get hot() { return hot; },
+    /** 가지고 있는 것만 찬장에 보인다 */
+    set has(f: (name: string) => boolean) { has = f; },
     /** 아랫장에 오늘 쓸 도구를 넣어 둔다 */
     stock(slot: 'board' | 'pot' | 'pan', name: string, body: THREE.Object3D, tilt: number, turn = 0): void {
       for (const [k, g] of goods) if (g.place.id === 'low' && g.home === room.places.low.slots[slot]) { scene.remove(g.body); goods.delete(k); }
@@ -108,7 +111,7 @@ export function createLarder(scene: THREE.Scene, room: Room) {
       ray.setFromCamera(point, camera);
       let best: Target | null = null, near = Infinity;
       if (open) {
-        for (const g of goods.values()) if (g.place.id === open && g.mode === 'home' && ray.ray.intersectBox(g.box, hit)) { const d = hit.distanceTo(ray.ray.origin); if (d < near) { near = d; best = { item: g }; } }
+        for (const g of goods.values()) if (g.place.id === open && (open === 'low' || has(g.name)) && g.mode === 'home' && ray.ray.intersectBox(g.box, hit)) { const d = hit.distanceTo(ray.ray.origin); if (d < near) { near = d; best = { item: g }; } }
         return best;
       }
       for (const place of Object.values(room.places)) if (ray.ray.intersectBox(place.hit, hit)) { const d = hit.distanceTo(ray.ray.origin); if (d < near) { near = d; best = { place }; } }
@@ -143,7 +146,7 @@ export function createLarder(scene: THREE.Scene, room: Room) {
       const item = hot && 'item' in hot ? hot.item : null, spot = hot && 'place' in hot ? hot.place : null;
       let i = 0;
       for (const g of goods.values()) {
-        g.body.visible = g.mode === 'home' ? g.place.inside.visible : g.mode !== 'gone';
+        g.body.visible = g.mode === 'home' ? g.place.inside.visible && (g.place.id === 'low' || has(g.name)) : g.mode !== 'gone';
         const near = g.mode !== 'home' || g.place.id === open;
         if (near !== g.near) detail(g.body, (g.near = near));
         if (g.mode === 'home') {

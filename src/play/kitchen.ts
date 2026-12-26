@@ -3,12 +3,12 @@ import { stage } from '../core/stage';
 import { SPECIES } from '../dive/species';
 import { createCooking } from './cooking';
 import { EFFORT, ORDERS, coins, dishPrice, quote } from './economy';
-import { type Menu, MENUS, canCook } from './menus';
+import { type Menu, MENUS, canCook, consume, portions, share } from './menus';
 import type { Album } from './photo';
 import { Plate } from './plate';
-import { isOpen } from './recipes';
+import { isBare, isOpen, seasoning, stocked } from './recipes';
 import type { Game } from './save';
-import { type Report, createService, minutes, shiftTime } from './service';
+import { type Dish, type Report, createService, minutes, shiftTime } from './service';
 import { bolt, coin, cross, framed, pager, tone, write } from './skin';
 import type { Sound } from './sound';
 
@@ -33,38 +33,60 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, game:
   const picked = () => [...plan.values()].reduce((sum, n) => sum + n, 0);
   /** 받을 수 있는 주문. 에너지가 모자라면 그만큼만 */
   const most = () => Math.min(ORDERS, Math.ceil(day.energy() / EFFORT.cook));
-  /** 다른 메뉴에 쓰기로 한 것을 뺀 재료로 더 만들 수 있는 개수 */
-  const spare = (i: number) => Math.min(...MENUS[i].needs.map(({ s, n }) => {
-    let have = game.owned[s.id] ?? 0;
-    for (const [j, k] of plan) for (const o of MENUS[j].needs) if (o.s === s) have -= o.n * k;
-    return Math.floor(have / n);
-  }));
+  /** 고른 접시마다 부재료를 나눈다. 부재료가 꼭 있어야 하는 요리에 먼저 주고, 모자라면 양념 없이 만든다. left는 남는 부재료 */
+  const deal = () => {
+    const left = { ...game.goods }, dishes = new Map<number, Dish[]>();
+    for (const bare of [false, true]) for (const [i, n] of plan) {
+      const menu = MENUS[i];
+      if (isBare(menu) !== bare) continue;
+      dishes.set(i, Array.from({ length: n }, () => {
+        const plain = bare && !stocked(menu, left);
+        if (!plain) for (const name of seasoning(menu)) left[name]--;
+        return { menu, plain };
+      }));
+    }
+    return { left, dishes };
+  };
+  let split = deal();
+  const used = (id: string) => [...plan].reduce((sum, [j, k]) => sum + MENUS[j].needs.reduce((a, o) => a + (o.s.id === id ? share(MENUS[j], o.n) * k : 0), 0), 0);
+  /** 다른 메뉴에 쓰기로 한 것을 뺀 재료로 더 만들 수 있는 접시 수 */
+  const spare = (i: number) => {
+    const m = MENUS[i], fish = portions(m, game, used);
+    if (isBare(m)) return fish;
+    const mine = { ...game.goods }; // 양념 없이도 되는 요리는 부재료를 양보한다
+    for (const [j, n] of plan) if (!isBare(MENUS[j])) for (const name of seasoning(MENUS[j])) mine[name] -= n;
+    return Math.min(fish, ...seasoning(m).map((name) => mine[name] ?? 0));
+  };
   const room = (i: number) => Math.max(0, Math.min(spare(i), most() - picked()));
   const change = (i: number, d: number) => {
     if (d > 0 && !room(i)) return;
     const n = (plan.get(i) ?? 0) + d;
     if (n > 0) plan.set(i, n); else plan.delete(i);
+    split = deal();
     sound.tick();
   };
   const sold = (name: string) => (game.soldDay === day.today() ? game.sold[name] ?? 0 : 0);
-  const pay = (m: Menu, n: number) => quote(dishPrice(m, !game.trader), sold(m.name), m.makes * n);
-  const orders = () => [...plan].flatMap(([i, n]) => Array<Menu>(n).fill(MENUS[i]));
+  const pay = (dishes: Dish[]) => dishes.reduce((sum, { menu, plain }, k) => sum + quote(dishPrice(menu, plain), sold(menu.name) + k), 0);
+  /** 하나 더 고르면 양념 없이 만들게 되는지 */
+  const plainNext = (m: Menu) => isBare(m) && !stocked(m, split.left);
+  const orders = () => [...split.dishes.values()].flat();
 
   const service = createService(album, sound);
   // 재료는 다 만들었을 때 줄어든다. 도중에 그만두면 그대로 남는다
-  const session = createCooking(renderer, album, sound, service, (m) => {
+  const session = createCooking(renderer, album, sound, service, game.goods, ({ menu: m, plain }) => {
     const bill = service.last;
-    for (const { s, n } of m.needs) game.owned[s.id] -= n;
+    consume(m, game);
+    if (!plain) for (const name of seasoning(m)) game.goods[name] = Math.max(0, (game.goods[name] ?? 0) - 1);
     if (game.soldDay !== day.today()) [game.soldDay, game.sold] = [day.today(), {}];
-    game.sold[m.name] = sold(m.name) + m.makes;
+    game.sold[m.name] = sold(m.name) + 1;
     game.money += bill.pay + bill.tip;
     day.cooked();
   }, () => finish());
   const start = () => {
     const menus = orders();
     if (!menus.length) return;
-    service.start(menus, !game.trader, dark, sold);
-    session.open(menus[0], dark, !game.trader);
+    service.start(menus, dark, sold);
+    session.open(menus[0], dark);
     ending = 0;
     day.opened();
     sound.door(true);
@@ -118,10 +140,11 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, game:
         album.dish(c, i, x + (w - size) / 2, y + 4, size, n || more ? 1 : 0.4);
         const icon = tall ? 28 : 21;
         m.needs.forEach(({ s }, j) => album.creature(c, SPECIES.indexOf(s), x + 5, y + 5 + j * (icon - 3), icon, true)); // 드는 재료
-        if (m.makes > 1) { const t = `${m.makes}접시`; write(c, '', 0, 0, 12, ink); const bw = c.measureText(t).width + 14; box(x + w - bw - 6, y + 6, bw, 21, 10.5, pale); write(c, t, x + w - 6 - bw / 2, y + 20.5, 12, accent, 'center'); }
+        const bare = n ? split.dishes.get(i)!.some((d) => d.plain) : plainNext(m); // 부재료가 모자라 양념 없이 만드는 것
+        if (bare && game.trader) { const t = n && !split.dishes.get(i)!.every((d) => d.plain) ? '일부 양념 없이' : '양념 없이'; write(c, '', 0, 0, 12, ink); const bw = c.measureText(t).width + 14; box(x + w - bw - 6, y + 6, bw, 21, 10.5, look.paper); write(c, t, x + w - 6 - bw / 2, y + 20.5, 12, accent, 'center'); }
         const name = y + h - foot + (tall ? 19 : 14), size2 = tall ? 14.5 : 12;
         fit(m.name, x + 9, name, tall ? 16 : 13, w - 22 - size2 * 3.6, n || more ? ink : soft);
-        money(pay(m, 1), x + w - 9, name, size2, gold);
+        money(quote(dishPrice(m, bare), sold(m.name)), x + w - 9, name, size2, gold);
         const r = tall ? 18 : 14, by = y + h - r - (tall ? 10 : 7);
         knob(x + 9 + r, by, r, false, n > 0, () => change(i, -1));
         knob(x + w - 9 - r, by, r, true, more > 0, () => change(i, 1));
@@ -146,13 +169,13 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, game:
       rows.forEach(([i, n], k) => {
         const y = dy + 8 + k * step, size = Math.min(step - 1, 40), mid = y + step / 2 + 5, type = Math.min(tall ? 16 : 14, step * 0.62);
         album.dish(c, i, dx + 12, y + (step - size) / 2, size);
-        const wide = money(pay(MENUS[i], n), dx + side - 16, mid, type * 0.92, gold);
+        const wide = money(pay(split.dishes.get(i)!), dx + side - 16, mid, type * 0.92, gold);
         write(c, `${n}개`, dx + side - 24 - wide, mid, type, accent, 'right');
         fit(MENUS[i].name, dx + 18 + size, mid, type, side - size - wide - 66 - type, ink);
       });
       c.fillStyle = dim; c.fillRect(dx + 16, sums, side - 32, 1.5);
-      const total = rows.reduce((sum, [i, n]) => sum + pay(MENUS[i], n), 0), type = tall ? 16 : 13.5;
-      ([['주문', `${count} / ${most()}`], ['영업 시간', count ? minutes(shiftTime(orders(), !game.trader)) : '0:00'], ['예상 수입', total]] as const).forEach(([name, value], k) => {
+      const total = rows.reduce((sum, [i]) => sum + pay(split.dishes.get(i)!), 0), type = tall ? 16 : 13.5;
+      ([['주문', `${count} / ${most()}`], ['영업 시간', count ? minutes(shiftTime(orders())) : '0:00'], ['예상 수입', total]] as const).forEach(([name, value], k) => {
         const y = sums + line * (k + 1) - (tall ? 3 : 4);
         write(c, name, dx + 18, y, type, soft);
         if (typeof value === 'number') money(value, dx + side - 18, y, type, gold); else write(c, value, dx + side - 18, y, type, ink, 'right');
@@ -175,8 +198,10 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, game:
       plate.mesh.visible = open;
       if (!open) return;
       plan.clear();
+      split = deal();
       page = 0;
-      list = MENUS.map((_, i) => i).filter((i) => isOpen(MENUS[i], game.trader) && canCook(MENUS[i], game.owned)).sort((a, b) => pay(MENUS[b], 1) - pay(MENUS[a], 1));
+      const worth = (i: number) => dishPrice(MENUS[i], plainNext(MENUS[i]));
+      list = MENUS.map((_, i) => i).filter((i) => isOpen(MENUS[i], game.goods) && canCook(MENUS[i], game)).sort((a, b) => worth(b) - worth(a));
       this.layout();
     },
     /** 화면이 어두워진 사이에 주방을 치운다 */

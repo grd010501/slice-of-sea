@@ -5,16 +5,18 @@ import type { Target } from './larder';
 import type { Menu } from './menus';
 import type { Album } from './photo';
 import { Plate } from './plate';
-import { coins } from './economy';
-import { PANTRY, type Step, stepsOf } from './recipes';
+import { BURNT, coins } from './economy';
+import { PANTRY, type Step, type Stock, stepsOf } from './recipes';
 import type { PlaceId } from './room';
 import { cross, tone, write } from './skin';
-import type { Order, Service } from './service';
+import type { Dish, Order, Service } from './service';
 import type { Sound } from './sound';
 
 const { clamp, lerp } = THREE.MathUtils;
 /** 불 조절 막대에서 알맞은 구간 */
 const RIPE = [0.66, 0.84] as const;
+/** 이 바깥이면 많이 덜 익거나 탄 것이다 */
+const EDGE = [0.54, 0.92] as const;
 /** 고르게 썰기에서 노란 자리의 절반 폭 */
 const EVEN = 0.15;
 const TAPS: Partial<Record<Step['kind'], number>> = { wash: 3, score: 4, slice: 5, even: 4 };
@@ -24,8 +26,8 @@ type C = CanvasRenderingContext2D;
 /** 화면에 놓인 판과 그 위의 누를 자리 */
 interface Zone { x: number; y: number; w: number; h: number; act: () => void }
 
-/** 직접 요리하기: 주방에서 도구와 재료를 꺼내고 손질하고 익힌다. 틀려도 실패하지 않고, 잘하면 팁을 받는다. 주문(desk)을 기다리는 동안에도 주방을 비춘다. done은 요리를 마쳤을 때, shut은 영업을 일찍 마칠 때 */
-export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound: Sound, desk: Service, done: (m: Menu) => void, shut: () => void) {
+/** 직접 요리하기: 주방에서 도구와 재료를 꺼내고 손질하고 익힌다. 틀려도 실패하지 않고, 잘하면 팁을 받는다. 주문(desk)을 기다리는 동안에도 주방을 비춘다. goods는 가진 부재료, done은 요리를 마쳤을 때, shut은 영업을 일찍 마칠 때 */
+export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound: Sound, desk: Service, goods: Stock, done: (dish: Dish) => void, shut: () => void) {
   const scene = new THREE.Scene(), bar = new Plate(100, 56), note = new Plate(180, 100), gauge = new Plate(360, 88), knob = new Plate(132, 132), back = new Plate(150, 52), tag = new Plate(220, 48), card = new Plate(380, 150), words = new Plate(300, 64);
   scene.add(bar.mesh, note.mesh, gauge.mesh, knob.mesh, back.mesh, card.mesh, tag.mesh, words.mesh, desk.group);
   let top: ReturnType<typeof createCooktop> | null = null; // 처음 요리할 때 만든다
@@ -34,7 +36,9 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
   let turned = 0, last: number | null = null, held = false, spinning = false, hiss = 0, scrape = 0, talk = 0, stun = 0, dirty = false;
   // 꺼내는 과정: 다 모으면 wait초 뒤에 next를 한다. queue는 넣을 차례를 기다리는 것
   let queue: string[] = [], wait = 0, next: (() => void) | null = null, pressed = false, idle = 0, named = '', landed = 0, mouse: { x: number; y: number } | null = null;
-  let bare = false, bill = { pay: 0, tip: 0 }, after = 0, sure = 0, ready = false; // sure: 일찍 마칠지 되묻는 동안 남은 시간
+  /** 불을 못 맞출 때마다 값에 곱하는 비율과 까닭 */
+  let rate = 1, raw = false, burnt = false;
+  let bare = false, bill = { pay: 0, tip: 0, cut: 0 }, after = 0, sure = 0, ready = false; // sure: 일찍 마칠지 되묻는 동안 남은 시간
   let zones: Zone[] = [];
   const step = () => steps[at], picking = () => !served && !rest && !next && /tools|season/.test(step().kind) && added.size < need;
   const later = (seconds: number, act: () => void) => { wait = seconds; next = act; };
@@ -42,14 +46,17 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     talk = 1.1;
     words.draw((c) => {
       write(c, '', 0, 0, 24, '#fff');
-      const w = Math.min(290, c.measureText(text).width + 48);
+      const size = 24 * Math.min(1, 250 / c.measureText(text).width);
+      write(c, '', 0, 0, size, '#fff');
+      const w = c.measureText(text).width + 44;
       c.beginPath(); c.roundRect(150 - w / 2, 8, w, 48, 24);
       c.fillStyle = good ? '#1f7f8c' : '#8a7460';
       c.fill();
-      write(c, text, 150, 41, 24, '#ffffff', 'center');
+      write(c, text, 150, 32 + size * 0.38, size, '#ffffff', 'center');
     });
   };
 
+  const prepare = () => { if (!top) { top = createCooktop(renderer); top.larder.has = (name) => goods[name] > 0; } };
   const enter = (i: number) => {
     at = i;
     count = t = stun = wrong = turned = rest = wait = idle = landed = 0;
@@ -79,9 +86,9 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     top!.serve(album.photo(menu!.name));
     sound.poof();
     sound.dish(perfect);
-    bill = desk.serve(perfect);
+    bill = desk.serve(perfect, rate);
     after = 0;
-    done(menu!);
+    done({ menu: menu!, plain: bare });
     dirty = true;
   };
   const sweep = () => 0.5 + 0.5 * Math.sin(t * 2.5 - 1.3); // 고르게 썰기의 움직이는 표시
@@ -101,8 +108,10 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
       else finish(Math.max(0, 1 - wrong / need), wrong <= 1 ? '고르게 썰었어요' : '다 썰었어요');
     }
     if (s.kind === 'heat') {
-      const good = t >= RIPE[0] && t <= RIPE[1];
-      finish(good ? 1 : Math.abs(t - 0.75) < 0.2 ? 0.6 : 0.3, good ? '딱 알맞아요' : t < RIPE[0] ? '조금 덜 익었어요' : '조금 더 익었어요');
+      const good = t >= RIPE[0] && t <= RIPE[1], far = t < EDGE[0] || t > EDGE[1], less = t < RIPE[0], part = good ? 1 : far ? BURNT.far : BURNT.near;
+      rate *= part;
+      if (!good) { if (less) raw = true; else burnt = true; }
+      finish(good ? 1 : far ? 0.3 : 0.6, good ? '딱 알맞아요' : `${far ? (less ? '덜 익었어요' : '타 버렸어요') : less ? '조금 덜 익었어요' : '조금 더 익었어요'}. 값이 ${Math.round((1 - part) * 100)}% 깎여요`);
     }
     if (s.kind === 'shape') { top!.shape(count++); sound.chop(); if (count >= need) finish(1, '예쁘게 됐어요'); }
     dirty = true;
@@ -164,6 +173,8 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
   };
   const begin = (m: Menu, smooth: boolean) => {
     menu = m;
+    rate = 1;
+    raw = burnt = false;
     steps = stepsOf(m, bare);
     steps.unshift({ kind: 'tools', tab: '도구', say: '아랫장에서 쓸 도구를 꺼내요', on: 'board', items: toolsOf(steps) });
     marks = [];
@@ -179,6 +190,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     if (menu) { if (o.state === 'wait' && !served) say('지금 요리를 마치고 시작해요', false); return; }
     desk.cook(o);
     sound.take();
+    bare = o.plain;
     begin(o.menu, true);
   };
   const layout = () => {
@@ -226,7 +238,9 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
         fit(c, m.name, 104, 42, 18, 250, soft);
         write(c, `${coins(bill.pay)}코인을 받았어요`, 24, 70, 16, accent);
         const from = 36 + c.measureText(`${coins(bill.pay)}코인을 받았어요`).width;
-        if (bill.tip) fit(c, `${perfect ? '솜씨가 좋아서' : '빨리 나와서'} 팁 ${coins(bill.tip)}코인`, from, 70, 14.5, 356 - from, soft);
+        const why = raw && burnt ? '제대로 익지 않아서' : raw ? '덜 익어서' : '너무 익어서', tip = bill.tip ? `${perfect ? '솜씨가 좋아서' : '빨리 나와서'} 팁 ${coins(bill.tip)}코인` : '';
+        if (bill.cut) fit(c, `${why} ${coins(bill.cut)}코인 깎였어요`, from, 70, 14.5, 356 - from, dark ? '#ff9d86' : '#cf4129');
+        else if (tip) fit(c, tip, from, 70, 14.5, 356 - from, soft);
         pad(c, 20, 88, 340, 46, 23, accent);
         write(c, '확인', 190, 118, 20, look.onAccent, 'center');
       });
@@ -281,7 +295,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
   };
   /** 가리킨 물건이나 문의 이름 */
   const label = () => {
-    const hot = top!.larder.hot, text = !hot ? '' : 'item' in hot ? hot.item.name : `${hot.place.label} ${hot.place.doors.length ? '열기' : '보기'}`;
+    const hot = top!.larder.hot, text = !hot ? '' : 'item' in hot ? `${hot.item.name}${goods[hot.item.name] && hot.item.place.id !== 'low' ? `  ${goods[hot.item.name]}번` : ''}` : `${hot.place.label} ${hot.place.doors.length ? '열기' : '보기'}`;
     tag.mesh.visible = !!text && !served;
     if (!hot || !text) { named = ''; return; }
     if (text !== named) {
@@ -298,16 +312,16 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     /** 완성한 요리를 보여 주는 중이거나 요리하는 중 */
     get making() { return !!menu; },
     /** 영업을 시작한다. first는 주방을 차려 둘 아무 메뉴 */
-    open(first: Menu, night: boolean, plain: boolean): void {
-      top ??= createCooktop(renderer);
-      [dark, bare, menu, sure, talk] = [night, plain, null, 0, 0];
-      idleRoom(first, false);
+    open(first: Dish, night: boolean): void {
+      prepare();
+      [dark, bare, menu, sure, talk] = [night, first.plain, null, 0, 0];
+      idleRoom(first.menu, false);
     },
     /** 손님이 떠났거나 영업 시간이 끝나 하던 요리를 멈춘다 */
     stop(why: string): void { if (menu && !served) quit(); say(why, false); },
     close(): void { menu = null; top?.look('room'); top?.clear(); },
     begin(m: Menu, night: boolean, plain: boolean): void {
-      top ??= createCooktop(renderer);
+      prepare();
       [dark, bare] = [night, plain];
       begin(m, false);
     },
