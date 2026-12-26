@@ -10,7 +10,7 @@ export type Mark = 'dock' | 'house' | 'trader' | 'wheel' | 'hearts' | 'sell' | '
 interface Card { title: string; lines: string[]; mark?: Mark }
 /** at: 이 과정을 하는 곳, until: 이 행동을 하면 넘어간다. 없으면 '다음'을 누른다 */
 interface Lesson { at: 'isle' | 'sea' | 'any'; until?: Deed; card: (touch: boolean, met: Met | null) => Card }
-/** 잡았지만 아직 요리할 수 없는 것. more면 양념 없이도 되지만 수가 모자란다 */
+/** 잡았지만 아직 요리할 수 없는 것. more면 부재료 없이도 되지만 수가 모자란다 */
 interface Met { name: string; more: boolean }
 
 const LESSONS: Lesson[] = [
@@ -20,7 +20,7 @@ const LESSONS: Lesson[] = [
   { at: 'sea', card: (touch) => ({ title: '섬으로 돌아가는 방법', lines: touch ? ['오른쪽 위의 집 그림을 누르면', '언제든 섬으로 돌아갈 수 있어요.'] : ['Esc 키를 누르면', '언제든 섬으로 돌아갈 수 있어요.'] }) },
   { at: 'sea', until: 'swim', card: (touch) => ({ title: '헤엄치기', lines: touch ? ['화면을 끌면 고개가 돌아가요.', '왼쪽 방향키로 바라보는 쪽으로 나아가 보세요.'] : ['마우스를 움직이면 고개가 돌아가요.', '방향키나 WASD로 바라보는 쪽으로 나아가 보세요.'] }) },
   { at: 'sea', until: 'food', card: (touch, met) => (met
-    ? { title: `${met.name} 획득!`, lines: met.more ? ['잘했어요! 재료가 조금 더 있으면 요리할 수 있어요.', '하나 더 잡아 보세요.'] : ['이 재료는 양념이 있어야 요리할 수 있어요.', '정어리나 광어, 바닥의 소라를 찾아보세요.'] }
+    ? { title: `${met.name} 획득!`, lines: met.more ? ['잘했어요! 재료가 조금 더 있으면 요리할 수 있어요.', '하나 더 잡아 보세요.'] : ['이 재료는 부재료가 있어야 요리할 수 있어요.', '바닥의 광어를 찾아보세요. 회는 바로 만들 수 있어요.'] }
     : { title: '작살로 잡기', lines: [`생물을 화면 가운데에 맞추고 ${touch ? '화면을 누르세요' : '클릭하세요'}.`, '작살은 멀리 가지 못해요. 조준점이 노래질 때까지', '다가가세요. 바닥의 조개와 해초는 손으로 주워요.'] }) },
   { at: 'any', card: () => ({ title: '덤벼드는 생물 조심', mark: 'hearts', lines: ['하루에 세 번 공격당하면 쓰러져서 다음 날 깨어나요.', '달려들 때 작살을 맞히면 물러나요.'] }) },
   { at: 'isle', until: 'cook', card: () => ({ title: '요리하기', mark: 'house', lines: ["집을 누르고 '리조트로 가기'를 눌러 보세요.", '로비에서 매니저가 기다리고 있어요.'] }) },

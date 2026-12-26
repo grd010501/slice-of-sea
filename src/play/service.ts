@@ -16,7 +16,7 @@ const PLATING = 3.5; // 완성된 모습을 보는 시간
 /** 요리 하나를 만드는 데 보통 걸리는 시간(초) */
 export const cookTime = (m: Menu, plain: boolean): number => {
   const steps = stepsOf(m, plain), tools = new Set(steps.map((s) => s.on)).size;
-  return PLATING + CRAFT.tools.pace[0] + CRAFT.tools.pace[1] * tools + steps.reduce((sum, { kind, items }) => sum + CRAFT[kind].pace[0] + CRAFT[kind].pace[1] * items.length, 0);
+  return PLATING + CRAFT.tools.pace[0] + CRAFT.tools.pace[1] * (tools + steps.reduce((n, s) => n + s.items.length, 0)) + steps.reduce((sum, { kind, items }) => sum + CRAFT[kind].pace[0] + CRAFT[kind].pace[1] * items.length, 0);
 };
 /** 영업 전체의 제한 시간(초). 보통 속도보다 절반쯤 넉넉하다 */
 export const shiftTime = (plan: Dish[]): number => 10 * Math.ceil((25 + plan.reduce((sum, { menu, plain }) => sum + cookTime(menu, plain) * 1.5 + 3, 0)) / 10);

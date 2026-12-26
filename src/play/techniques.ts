@@ -11,8 +11,8 @@ const c = (play: Play, tab: string, say: string, verb: string, need: number, bas
 
 /** 조리 과정 27가지. 새 과정은 여기에 한 줄, 모습은 cooktop.ts, 어느 요리에 쓰는지는 recipes.ts에 더한다 */
 export const CRAFT: Record<Kind, Craft> = {
-  tools: c('fetch', '도구', '아랫장에서 쓸 도구를 꺼내요', '', 1, 5, 1.8),
-  season: c('fetch', '양념', '레시피대로 넣어요', '', 1, 5, 3.7),
+  tools: c('fetch', '준비', '도구와 재료를 모두 꺼내요', '', 1, 4, 2.2),
+  season: c('tap', '양념', '눌러서 하나씩 넣어요', '넣기', 1, 1.5, 1.4),
   wash: c('tap', '씻기', '눌러서 깨끗이 씻어요', '씻기', 3, 2.8),
   score: c('tap', '칼집', '눌러서 칼집을 내요', '칼집 내기', 4, 3),
   slice: c('tap', '썰기', '눌러서 토막 내요', '썰기', 5, 3.2),

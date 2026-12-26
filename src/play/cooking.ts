@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { stage } from '../core/stage';
-import { createCooktop, toolsOf } from './cooktop';
-import type { Target } from './larder';
+import { createCooktop, isTool, toolsOf } from './cooktop';
+import { type Target, isRack } from './larder';
 import type { Menu } from './menus';
 import type { Album } from './photo';
 import { Plate } from './plate';
@@ -34,13 +34,13 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
   let menu: Menu | null = null, steps: Step[] = [], at = 0, dark = false, served = false, perfect = false;
   let count = 0, need = 1, t = 0, rest = 0, wrong = 0, marks: number[] = [], added = new Set<string>();
   let turned = 0, last: number | null = null, held = false, spinning = false, hiss = 0, scrape = 0, talk = 0, stun = 0, dirty = false;
-  // 꺼내는 과정: 다 모으면 wait초 뒤에 next를 한다. queue는 넣을 차례를 기다리는 것
-  let queue: string[] = [], wait = 0, next: (() => void) | null = null, pressed = false, idle = 0, named = '', landed = 0, mouse: { x: number; y: number } | null = null;
+  // 꺼내는 과정: wait초 뒤에 next를 한다. asked는 양념을 넣을 때 눌러 둔 횟수
+  let wait = 0, next: (() => void) | null = null, asked = 0, pressed = false, idle = 0, named = '', landed = 0, mouse: { x: number; y: number } | null = null;
   /** 불을 못 맞출 때마다 값에 곱하는 비율과 까닭 */
   let rate = 1, raw = false, burnt = false;
   let bare = false, bill = { pay: 0, tip: 0, cut: 0 }, after = 0, sure = 0, ready = false; // sure: 일찍 마칠지 되묻는 동안 남은 시간
   let zones: Zone[] = [];
-  const step = () => steps[at], picking = () => !served && !rest && !next && /tools|season/.test(step().kind) && added.size < need;
+  const step = () => steps[at], picking = () => !served && !rest && !next && step().kind === 'tools' && added.size < need;
   const later = (seconds: number, act: () => void) => { wait = seconds; next = act; };
   const say = (text: string, good = true) => {
     talk = 1.1;
@@ -61,16 +61,15 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
   const prepare = () => { if (!top) { top = createCooktop(renderer); top.larder.has = (name) => goods[name] > 0; } };
   const enter = (i: number) => {
     at = i;
-    count = t = stun = wrong = turned = rest = wait = idle = landed = 0;
+    count = asked = t = stun = wrong = turned = rest = wait = idle = landed = 0;
     last = next = null;
     held = spinning = pressed = false;
     added = new Set();
-    queue = [];
     const s = step();
-    need = /tools|season/.test(s.kind) ? s.items.length : s.kind === 'shape' && menu!.style === 'balls' ? 6 : CRAFT[s.kind].need;
+    need = s.kind === 'tools' || s.kind === 'season' ? s.items.length : s.kind === 'shape' && menu!.style === 'balls' ? 6 : CRAFT[s.kind].need;
     top!.step(s);
     if (skill.begin(s)) need = skill.settle();
-    top!.look(/tools|season/.test(s.kind) ? 'room' : 'work');
+    top!.look(s.kind === 'tools' ? 'room' : 'work');
     dirty = true;
   };
   /** 과정 하나를 마친다. score는 0~1 */
@@ -103,6 +102,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     if (rest || served) return;
     if (skill.on) return skill.press(0, 0, true);
     const s = step();
+    if (s.kind === 'season') asked = Math.min(asked + 1, need - count);
     if (s.kind === 'wash') { top!.rinse(); sound.rinse(); if (++count >= need) finish(1, '깨끗해요'); }
     if (s.kind === 'score' || s.kind === 'slice') { top!.cut(++count); sound.chop(); if (count >= need) finish(1, '좋아요'); }
     if (s.kind === 'even') {
@@ -128,22 +128,19 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
   /** 재료나 도구를 집는다 */
   const add = (name: string) => {
     if (!picking() || added.has(name)) return;
-    const s = step(), tools = s.kind === 'tools';
+    const s = step(), tool = isTool(name);
     idle = 0;
     dirty = true;
-    if (!s.items.includes(name)) { wrong++; top!.larder.refuse(name); say(tools ? '이번에는 안 써요' : '이건 안 들어가요', false); return; }
+    if (!s.items.includes(name)) { if (!isRack(top!.larder.goods.get(name)!.place.id)) wrong++; top!.larder.refuse(name); say(isRack(top!.larder.goods.get(name)!.place.id) ? '이번에는 안 써요' : '이건 안 들어가요', false); return; }
     point(null);
     sound.take();
     const arrive = () => { landed++; sound.bump(); };
-    if (tools) top!.fetch(name, arrive); else top!.bring(name, s.items.indexOf(name), need, arrive);
+    const foods = s.items.filter((x) => !isTool(x));
+    if (tool) top!.fetch(name, arrive); else top!.bring(name, foods.indexOf(name), foods.length, arrive);
     added.add(name);
     const left = s.items.filter((x) => !added.has(x)), here = top!.gaze;
-    if (!left.length) later(0.62, () => { // 다 모았다. 조리하는 자리로 가서 차례로 넣는다
-      top!.look(tools ? 'room' : 'work');
-      dirty = true;
-      later(tools ? 0.5 : 0.55, () => { if (tools) { count = need; finish(1, '준비됐어요'); } else queue = [...s.items]; });
-    });
-    else if (here !== 'room' && here !== 'work' && !left.some((x) => top!.larder.goods.get(x)?.place.id === here)) later(0.5, () => go('room'));
+    if (!left.length) { top!.look('work'); dirty = true; } // 다 모았다. 조리하는 자리로 가고, 마지막 것이 놓이면 바로 요리를 시작한다
+    else if (here !== 'room' && here !== 'work' && !left.some((x) => top!.larder.goods.get(x)?.place.id === here)) later(0.35, () => go('room'));
   };
   const choose = (target: Target | null) => {
     if (!target) { if (top!.gaze !== 'room') go('room'); } else if ('place' in target) go(target.place.id); else add(target.item.name);
@@ -183,7 +180,8 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     rate = 1;
     raw = burnt = false;
     steps = stepsOf(m, bare);
-    steps.unshift({ kind: 'tools', tab: '도구', say: '아랫장에서 쓸 도구를 꺼내요', on: 'board', items: toolsOf(steps) });
+    const where = Object.keys(top!.places), order = (x: string) => where.indexOf(top!.larder.goods.get(x)!.place.id), use = [...toolsOf(steps), ...steps.flatMap((s) => s.items)].sort((a, b) => +isTool(b) - +isTool(a) || order(b) - order(a));
+    steps.unshift({ kind: 'tools', tab: CRAFT.tools.tab, say: CRAFT.tools.say, on: 'board', items: use }); // 도구와 재료를 한 번에 꺼내고 나면 끝까지 요리만 한다
     marks = [];
     served = perfect = false;
     talk = sure = 0;
@@ -220,7 +218,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
       top!.frame(side, b.y + high + 4, W - side, H - b.y - high - 4);
       return;
     }
-    const s = step(), m = menu, gather = !served && /tools|season/.test(s.kind), working = !served && !gather;
+    const s = step(), m = menu, gather = !served && s.kind === 'tools', working = !served && !gather;
     for (const p of [note, gauge, knob, back, card]) p.mesh.visible = false;
     // 요리 이름과 과정 순서
     bar.draw((c) => {
@@ -238,7 +236,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     });
     const b = put(bar, 8 + side, 8);
     press({ x: b.x + b.w - 54, y: b.y - 4, w: 56, h: high + 8 }, quit);
-    words.mesh.position.set(Math.round(mid), Math.round(H - b.y - high - 44), 0);
+    words.mesh.position.set(Math.round(gather ? mid : W / 2), Math.round(H - b.y - high - 44), 0);
     let right = 12, bottom = 12;
     if (served) {
       card.draw((c) => {
@@ -254,25 +252,25 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
         write(c, '확인', 190, 118, 20, look.onAccent, 'center');
       });
       card.mesh.scale.setScalar(low ? 0.8 : 1);
-      const k = low ? 0.8 : 1, r = { x: mid - 190 * k, y: H - 150 * k - 10, w: 380 * k, h: 150 * k };
-      card.mesh.position.set(mid, H - r.y - r.h / 2, 0);
+      const k = low ? 0.8 : 1, r = { x: Math.max(side + 4, W / 2 - 190 * k), y: H - 150 * k - 10, w: 380 * k, h: 150 * k };
+      card.mesh.position.set(r.x + r.w / 2, H - r.y - r.h / 2, 0);
       card.mesh.visible = true;
       press(r, quit);
       bottom = r.h + 16;
     } else if (gather) {
       // 레시피 쪽지: 꺼낼 것과 있는 곳
-      const row = Math.min(46, (H - high - (low ? 60 : 150)) / Math.max(s.items.length, 4)), nw = low ? 158 : 190, tools = s.kind === 'tools';
+      const row = Math.min(46, (H - high - (low ? 78 : 150)) / Math.max(s.items.length, 4)), nw = low ? 158 : 190;
       note.resize(nw, Math.round(row * s.items.length + 50));
       note.draw((c) => {
         pad(c, 0, 0, nw, note.h, 18, paper);
-        fit(c, tools ? '꺼낼 도구' : s.tab, 16, 29, 17, nw - 70, ink);
+        fit(c, '꺼낼 것', 16, 29, 17, nw - 70, ink);
         write(c, `${added.size} / ${need}`, nw - 16, 29, 15, accent, 'right');
         s.items.forEach((item, i) => {
-          const y = 40 + i * row, got = added.has(item), size = Math.min(row - 4, 38), x = 12;
+          const y = 40 + i * row, got = added.has(item), size = Math.min(row - 4, 38), x = 12, tools = isTool(item);
           c.globalAlpha = got ? 0.45 : 1;
           if (tools) { c.beginPath(); c.arc(x + 14, y + row / 2, 9, 0, 7); c.strokeStyle = soft; c.lineWidth = 2; c.stroke(); } else album.item(c, item, x, y + (row - size) / 2, size);
           const tx = x + (tools ? 32 : size + 8), place = top!.larder.goods.get(item)?.place.label ?? '';
-          fit(c, item, tx, y + row / 2 + (row > 34 ? 0 : 5), 16, nw - tx - 30, ink);
+          fit(c, item, tx, y + row / 2 + (row > 34 ? 0 : 5), Math.min(16, row * 0.62), nw - tx - 30, ink);
           if (row > 34) fit(c, place, tx, y + row / 2 + 15, 11.5, nw - tx - 38, soft);
           c.globalAlpha = 1;
           if (got) { const cx = tools ? x + 14 : nw - 24, cy = y + row / 2; c.beginPath(); c.moveTo(cx - 7, cy); c.lineTo(cx - 2, cy + 5); c.lineTo(cx + 8, cy - 7); c.strokeStyle = accent; c.lineWidth = 4; c.lineCap = c.lineJoin = 'round'; c.stroke(); }
@@ -297,14 +295,15 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
         if (!stage.touch) write(c, '스페이스 키', r, r + 24, 12, look.onAccent, 'center');
       });
       press(put(knob, W - kw - 14, H - kw - 14), act);
-      put(gauge, Math.max(side + 4, Math.min(mid - 180, W - kw - 14 - 366)), H - 88 - 12);
+      put(gauge, Math.max(side + 4, Math.min(W / 2 - 180, W - kw - 14 - 366)), H - 88 - 12);
       bottom = low ? 88 : 104;
     }
-    top!.frame(side + (gather ? 8 : 0), b.y + high + 4, W - side - right - (gather ? 8 : 0), H - b.y - high - 4 - bottom);
+    if (gather && top!.gaze !== 'work') top!.frame(side + 8, b.y + high + 4, W - side - right - 8, H - b.y - high - 4 - bottom);
+    else { const wide = Math.max(W - 2 * side, W * 0.7); top!.frame((W - wide) / 2, b.y + high + 4, wide, H - b.y - high - 4 - bottom); } // 요리하는 모습은 화면 한가운데에
   };
   /** 가리킨 물건이나 문의 이름 */
   const label = () => {
-    const hot = top!.larder.hot, text = !hot ? '' : 'item' in hot ? `${hot.item.name}${goods[hot.item.name] && hot.item.place.id !== 'low' ? `  ${goods[hot.item.name]}개` : ''}` : `${hot.place.label} ${hot.place.doors.length ? '열기' : '보기'}`;
+    const hot = top!.larder.hot, text = !hot ? '' : 'item' in hot ? `${hot.item.name}${goods[hot.item.name] && !isRack(hot.item.place.id) ? `  ${goods[hot.item.name]}개` : ''}` : `${hot.place.label} ${hot.place.doors.length ? '열기' : '보기'}`;
     tag.mesh.visible = !!text && !served;
     if (!hot || !text) { named = ''; return; }
     if (text !== named) {
@@ -356,7 +355,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
       }
       if (skill.on) return skill.press(x, y, !!z);
       if (step().kind === 'stir') { spinning = !!z; return; } // 단추를 누르고 있으면 저절로 젓는다
-      if (!/tools|season/.test(step().kind)) act();
+      if (step().kind !== 'tools') act();
     },
     drag(x: number, y: number): void {
       if (!menu || served) return;
@@ -380,7 +379,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     },
     key(code: string, down: boolean): boolean {
       if (code !== 'Space' && code !== 'Enter') return false;
-      if (!menu) { if (down && desk.first) take(desk.first); } else if (served) { if (down) quit(); } else if (skill.on) { if (down) skill.press(0, 0, true); else skill.release(); } else if (step().kind === 'stir') spinning = down; else if (down) act();
+      if (!menu) { if (down && desk.first) take(desk.first); } else if (served) { if (down) quit(); } else if (skill.on) { if (down) skill.press(0, 0, true); else skill.release(); } else if (step().kind === 'stir') spinning = down; else { if (step().kind === 'season') spinning = down; if (down) act(); }
       return true;
     },
     update(dt: number): void {
@@ -403,9 +402,10 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
           t += dt * (0.32 + 0.16 * t); // 끝까지 약 2.5초
           if (t >= 1) { t = 1; act(); }
         } else t += dt;
-        if (!served && s.kind === 'season' && !rest && added.size >= need && !next && landed >= need && !top!.pouring) { // 가져다 둔 것을 차례로 넣는다
-          const name = queue.shift();
-          if (name) { top!.pour(name); count++; sound.pour(PANTRY[name].fall); } else if (count >= need) finish(Math.max(0, 1 - wrong * 0.2), wrong ? '다 넣었어요' : '레시피대로예요');
+        if (s.kind === 'tools' && !rest && added.size >= need && landed >= need) { count = need; finish(wrong ? Math.max(0, 1 - wrong * 0.2) : 1, '준비됐어요'); rest = 0.3; }
+        if (s.kind === 'season' && !rest && !top!.pouring) { // 누를 때마다, 또는 누르고 있으면 차례로 넣는다
+          if (count >= need) finish(1, '레시피대로예요');
+          else if (asked || spinning || held) { const name = s.items[count++]; asked = Math.max(0, asked - 1); top!.pour(name); sound.pour(PANTRY[name].fall); dirty = true; }
         }
         if (picking()) { // 오래 헤매면 꺼낼 것이 든 문이 달그락거린다
           idle += dt;

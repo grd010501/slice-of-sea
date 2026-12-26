@@ -1,6 +1,6 @@
-import type { Species } from '../dive/species';
+import { RANKS, type Species } from '../dive/species';
 import type { Menu } from './menus';
-import { seasoning } from './recipes';
+import { seasoning, stepsOf } from './recipes';
 
 /** 하루에 쓸 수 있는 에너지. 다 쓰면 저장하고 잠든다 */
 export const ENERGY = 100;
@@ -19,7 +19,7 @@ export const VISIT = 7;
 /** 처음 가진 돈 */
 export const START = 500;
 
-/** 해산물 한 마리의 값. 잡는 데 드는 에너지에 견주어, 어렵고 위험할수록 조금씩 더 이득이 되게 정했다 */
+/** 해산물 한 마리의 바탕 값. 여기에 급의 값(`RANKS`)을 곱한다. 잡는 데 드는 에너지에 견주어, 어렵고 위험할수록 조금씩 더 이득이 되게 정했다 */
 const CATCH: Record<string, number> = {
   sardine: 12, jack: 14, mackerel: 16, clown: 13, yellowTang: 14, blueTang: 14, butterfly: 13, trout: 34, salmon: 42, yellowtail: 44,
   seabream: 45, snapper: 40, rockbream: 72, seabass: 40, rockfish: 16, cod: 38, grouper: 95, wahoo: 80, mahi: 84, hairtail: 36, eel: 46, puffer: 48, flounder: 18, barracuda: 88, tuna: 180, swordfish: 185, marlin: 195,
@@ -34,12 +34,21 @@ export const GOODS: Record<string, number> = {
   마늘: 4, 양파: 4, 생강: 4, 대파: 3, 고추: 4, 무: 4, 감자: 4, 토마토: 6, 레몬: 5, 버섯: 7, 허브: 6, 채소: 5, 김치: 6, 김: 4, 달걀: 5, 쌀: 5, 파스타면: 6, 국수: 5, 빵: 6, 또띠아: 5,
 };
 
-export const fishPrice = (s: Species): number => CATCH[s.id];
+export const fishPrice = (s: Species): number => Math.round(CATCH[s.id] * RANKS[s.rank].worth);
 export const goodsCost = (m: Menu): number => seasoning(m).reduce((sum, name) => sum + GOODS[name], 0);
-/** 요리 한 접시의 값. 재료를 그냥 파는 것보다 늘 이득이고, 어려운 재료일수록 솜씨 값이 붙는다. plain은 양념 없이 만든 값 */
+/** 품이 드는 만큼 붙는 값: 과정 하나, 부재료 하나마다 이만큼씩 더 비싸다 */
+const WORK = { step: 0.07, item: 0.04 } as const;
+/** 조리 과정과 부재료의 수 */
+export const effortOf = (m: Menu, plain = false): { steps: number; items: number } => ({ steps: stepsOf(m, plain).length, items: plain ? 0 : seasoning(m).length });
+const made = new Map<string, number>();
+/** 요리 한 접시의 값. 재료를 그냥 파는 것보다 늘 이득이고, 과정이 많고 부재료가 많이 들고 급이 높은 해산물을 쓸수록 비싸다. plain은 양념 없이 만든 값 */
 export const dishPrice = (m: Menu, plain = false): number => {
-  const fish = m.needs.reduce((sum, { s, n }) => sum + fishPrice(s) * n, 0) / m.makes, top = Math.max(...m.needs.map(({ s }) => s.level));
-  return 5 * Math.round((1.5 * (fish + (plain ? 0 : goodsCost(m))) + 18) * (1 + 0.08 * (top - 1)) / 5);
+  const key = `${m.name}${plain}`, known = made.get(key);
+  if (known) return known;
+  const fish = m.needs.reduce((sum, { s, n }) => sum + fishPrice(s) * n, 0) / m.makes, top = Math.max(...m.needs.map(({ s }) => s.rank)) as Species['rank'], { steps, items } = effortOf(m, plain);
+  const price = 5 * Math.round((1.3 * (fish + (plain ? 0 : goodsCost(m))) + 9) * (1 + WORK.step * steps + WORK.item * items) * RANKS[top].dish / 5);
+  made.set(key, price);
+  return price;
 };
 
 /** 같은 것을 하루에 많이 팔수록 값이 조금씩 내린다. 다음 날이면 돌아온다 */

@@ -154,7 +154,7 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, game:
       });
       if (!list.length) {
         fit('아직 만들 수 있는 요리가 없어요', gx + gw / 2, gy + gh / 2 - 6, 18, gw, ink, 'center');
-        fit(game.trader ? '바다에서 재료를 잡아 오세요' : '상인이 오기 전에는 해산물만으로 만드는 요리만 할 수 있어요', gx + gw / 2, gy + gh / 2 + 22, 15, gw, soft, 'center');
+        fit(game.trader ? '해산물과 부재료를 모두 갖춰야 만들 수 있어요' : '부재료가 없으면 회와 스테이크만 만들 수 있어요', gx + gw / 2, gy + gh / 2 + 22, 15, gw, soft, 'center');
       }
       if (pages > 1) for (const { d, ...zone } of pager(c, gx + gw / 2, H - 27, page, pages, look)) zones.push({ ...zone, act: () => { page = clamp(page + d, 0, pages - 1); } });
 

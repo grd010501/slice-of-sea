@@ -7,7 +7,7 @@ import { createHarpoon } from './harpoon';
 import { ROCKS, SURFACE, seabedHeight, zoneAt } from './land';
 import { seabedLight } from './seabed';
 import { creatureMaterial } from './shape';
-import { SPECIES, type Species, shapesOf } from './species';
+import { RANKS, SPECIES, type Species, shapesOf } from './species';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -60,8 +60,12 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     return out;
   };
   const floats = (s: Species) => s.habit !== 'bed' && s.habit !== 'crawl';
-  /** 무리를 통째로 새 자리에 놓는다 */
-  const settle = (g: Shoal, time: number, eye: THREE.Vector3, near: number, far: number, heading?: number) => {
+  /** 급이 높을수록 드물게 나타난다. 나타나지 않은 무리는 자리만 옮겨 다니다가, 옮길 때마다 다시 정한다 */
+  const absent = (s: Species) => rnd() > RANKS[s.rank].chance;
+  const hide = (u: Unit) => { u.state = 'gone'; u.t = -Infinity; };
+  /** 무리를 통째로 새 자리에 놓는다. sure면 반드시 나타난다 */
+  const settle = (g: Shoal, time: number, eye: THREE.Vector3, near: number, far: number, heading?: number, sure = false) => {
+    const none = !sure && absent(g.s);
     spot(g.s, g.home, eye, near, far, heading);
     g.center.copy(g.home);
     for (const u of g.mates) {
@@ -74,6 +78,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
       u.alarm = -1;
       u.grow = 1;
       u.panic = u.roll = u.pitch = 0;
+      if (none) hide(u);
     }
   };
 
@@ -294,11 +299,11 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     get reeling() { return harpoon.busy; },
     /** 다음에 들어올 때는 조용히 시작한다 */
     rest(): void { attack = null; calm = 25; stun = 0; },
-    /** 튜토리얼: 바라보는 쪽 가까이에 정어리 떼와 바닥의 소라를 놓는다 */
+    /** 튜토리얼: 바라보는 쪽 가까이에 정어리 떼와, 양념 없이 회를 뜰 수 있는 광어를 놓는다 */
     greet(eye: THREE.Vector3, target: THREE.Vector3): void {
       const ahead = Math.atan2(target.x - eye.x, target.z - eye.z), dir = [Math.sin(ahead), Math.cos(ahead)];
       a.set(eye.x + dir[0] * 13, 0, eye.z + dir[1] * 13);
-      for (const [id, n, reach] of [['sardine', 1, 2], ['conch', 2, 5]] as const) for (const g of shoals.filter((o) => o.s.id === id).slice(0, n)) settle(g, 0, b.copy(a), 0, reach);
+      for (const [id, n, reach] of [['sardine', 1, 2], ['flounder', 3, 5]] as const) for (const g of shoals.filter((o) => o.s.id === id).slice(0, n)) settle(g, 0, b.copy(a), 0, reach, undefined, true);
     },
     /** 새 바다에 생물을 새로 흩어 놓는다 */
     async renew(eye: THREE.Vector3): Promise<void> {
@@ -386,7 +391,9 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
         if (u.state === 'gone') {
           if (u.t > REGROW) {
             spot(s, tmp, target, 17, AROUND - 4);
-            if (u.mates.length > 1 && u.mates.some((o) => o.state === 'live')) tmp.copy(u.shoal.center).add(u.slot); // 무리로 돌아온다
+            const joined = u.mates.length > 1 && u.mates.some((o) => o.state === 'live');
+            if (!joined && absent(s)) { hide(u); continue; }
+            if (joined) tmp.copy(u.shoal.center).add(u.slot); // 무리로 돌아온다
             else { u.shoal.home.copy(tmp); u.shoal.center.copy(tmp); }
             u.pos.copy(tmp).y = seabedHeight(tmp.x, tmp.z) + (s.habit === 'bed' || s.habit === 'crawl' ? 0 : level(s, u.shoal, time));
             u.state = 'live';

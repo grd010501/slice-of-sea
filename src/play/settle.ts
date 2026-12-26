@@ -8,7 +8,9 @@ import { coin, write } from './skin';
 import type { Sound } from './sound';
 
 /** 화면이 다 어두워지는 데 걸리는 시간, 한 줄씩 나오는 간격, 다 보여 준 뒤 기다리는 시간, 다시 밝아지는 시간(초) */
-const DARK = 1, BEAT = 0.28, COUNT = 0.8, HOLD = 3, DAWN = 1;
+const SLOW = { DARK: 1, BEAT: 0.28, COUNT: 0.8, HOLD: 3, DAWN: 1 };
+/** '다음 날'을 눌렀을 때는 바로 어두워지고 모두 4초쯤에 끝난다 */
+const BRISK = { DARK: 0.25, BEAT: 0.2, COUNT: 0.5, HOLD: 1.3, DAWN: 0.7 };
 const W = 520, INK = '#f7efe0', SOFT = 'rgba(247,239,224,0.62)', GOLD = '#ffd873';
 
 export interface Bill extends Report { date: string; sales: number; money: number }
@@ -20,6 +22,7 @@ export function createSettle(album: Album, sound: Sound) {
   plate.mesh.renderOrder = 1;
   scene.add(shade, plate.mesh);
   const { clamp, smoothstep } = THREE.MathUtils;
+  let { DARK, BEAT, COUNT, HOLD, DAWN } = SLOW;
   let t = -1, leave = -1, bill: Bill, swap: (() => void) | null = null, lines = 0, shown = 0, key = '';
   /** 마지막 합계까지 다 보이는 때 */
   const full = () => DARK + 0.3 + (lines + 1) * BEAT + COUNT;
@@ -59,8 +62,9 @@ export function createSettle(album: Album, sound: Sound) {
 
   return {
     get busy() { return t >= 0; },
-    /** change: 화면이 다 어두워졌을 때 한 번 부른다 */
-    start(b: Bill, change: () => void): void {
+    /** change: 화면이 다 어두워졌을 때 한 번 부른다. brisk면 짧게 지나간다 */
+    start(b: Bill, change: () => void, brisk = false): void {
+      ({ DARK, BEAT, COUNT, HOLD, DAWN } = brisk ? BRISK : SLOW);
       bill = b;
       [t, leave, swap, shown, key] = [0, -1, change, 0, ''];
       const extra = +!!b.cut + +!!b.tips + +!!b.sales + +!!b.missed, rows = Math.max(1, b.rows.length);

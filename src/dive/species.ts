@@ -11,6 +11,22 @@ export type Habit = 'school' | 'swim' | 'drift' | 'giant' | 'crawl' | 'bed';
 /** fight 맞으면 덤빈다, hunt 가까이 가면 먼저 덤빈다 */
 export type Temper = 'calm' | 'fight' | 'hunt';
 
+/** 해산물의 급. chance는 바다에 나타날 확률, worth는 잡은 값에, dish는 요리 값에 곱한다 */
+export type Rank = 1 | 2 | 3 | 4;
+export const RANKS: Record<Rank, { name: string; chance: number; worth: number; dish: number; color: [string, string] }> = {
+  1: { name: '일반', chance: 1, worth: 1, dish: 1, color: ['#8a7a66', '#b9b3a8'] },
+  2: { name: '고급', chance: 0.7, worth: 1.15, dish: 1.08, color: ['#2f7fb5', '#7fbdf0'] },
+  3: { name: '희귀', chance: 0.4, worth: 1.45, dish: 1.2, color: ['#7b52b8', '#c3a2f2'] },
+  4: { name: '전설', chance: 0.18, worth: 1.9, dish: 1.5, color: ['#b87410', '#ffcf5e'] },
+};
+/** 여기에 없는 것은 모두 일반이다 */
+const RANKED: [Rank, string][] = [
+  [2, 'trout salmon yellowtail seabream snapper seabass cod hairtail eel puffer squid snowCrab abalone seahorse stingray'],
+  [3, 'rockbream grouper wahoo mahi barracuda lobster octopus bigJelly turtle dolphin tuna manta blacktip'],
+  [4, 'swordfish marlin hammerhead orca whaleShark whale'],
+];
+const rankOf = (id: string): Rank => RANKED.find(([, ids]) => ids.split(' ').includes(id))?.[0] ?? 1;
+
 export interface Species {
   id: string;
   name: string;
@@ -20,6 +36,7 @@ export interface Species {
   groups: number; // 무리(또는 마리) 수
   each: number; // 한 무리의 마릿수
   level: 1 | 2 | 3 | 4 | 5; // 난이도
+  rank: Rank; // 급. 높을수록 드물고 비싸다
   hp: number; // 작살을 맞아야 하는 횟수
   speed: number;
   dodge: number; // 작살을 피할 확률
@@ -34,7 +51,7 @@ type Extra = Partial<Pick<Species, 'hp' | 'speed' | 'dodge' | 'temper' | 'height
 const LEVEL = { 1: [1, 0], 2: [2, 0.05], 3: [3, 0.12], 4: [4, 0.14], 5: [6, 0.16] } as const;
 const add = (id: string, name: string, make: Species['make'], habit: Habit, size: number, [groups, each]: [number, number], zones: Zone[], level: Species['level'], menus: string, extra: Extra = {}): Species => ({
   // 넓은 바다에 드문드문: 자리는 두 배로 넓지만 마릿수는 조금만 늘린다
-  id, name, make, habit, size, groups: habit === 'giant' ? groups : Math.round(groups * (each > 1 ? 1.35 : 1.2)), each: each > 4 ? Math.round(each * 0.85) : each, zones, level, menus: menus.split(', '),
+  id, name, make, habit, size, groups: habit === 'giant' ? groups : Math.round(groups * (each > 1 ? 1.35 : 1.2)), each: each > 4 ? Math.round(each * 0.85) : each, zones, level, rank: rankOf(id), menus: menus.split(', '),
   hp: LEVEL[level][0], dodge: LEVEL[level][1], speed: { school: 0.9, swim: 0.75, drift: 0.14, giant: 1.1, crawl: 0.16, bed: 0 }[habit], temper: 'calm', height: habit === 'giant' ? 4.5 : 1.8, ...extra,
 });
 const fish = (id: FishName) => () => [makeFish(id)];

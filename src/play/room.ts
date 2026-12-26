@@ -7,7 +7,7 @@ import { Kit, place as at } from '../props/kit';
  * 주방 한 칸. 1 = 약 13cm이고 상판이 y=0, 벽이 z=-2.6이다.
  * 왼쪽부터 냉장고, 양념 트레이, 도마 자리, 볼 자리, 인덕션이 있고 위에 찬장 셋, 아래에 도구장이 있다.
  */
-export type PlaceId = 'veg' | 'herb' | 'grain' | 'fridge' | 'tray' | 'low';
+export type PlaceId = 'veg' | 'herb' | 'grain' | 'fridge' | 'tray' | 'low' | 'side';
 export interface View { at: THREE.Vector3; dir: THREE.Vector3; w: number; h: number }
 interface Door { pivot: THREE.Group; turn: number }
 export interface Place {
@@ -61,12 +61,10 @@ export function createRoom(scene: THREE.Scene) {
     }
     slab('quartz', 15.12, 0.34, 4.95, [1.42, -0.17, -0.12], 0xece7dd, 0.05);
     slab('quartz', 15.1, 0.02, 0.06, [1.42, 0.01, WALL + 0.03], 0xdcd6ca, 0);
-    // 닫힌 아랫장: 왼쪽 서랍 셋과 오븐, 걸레받이
+    // 오븐과 걸레받이
     slab('dull', 15.1, 0.62, 3.9, [1.42, FLOOR + 0.31, -0.5], 0x33403f, 0);
     slab('satin', 0.09, 5, 4.6, [8.93, -2.9, -0.3], SEA, 0.02);
     slab('satin', 0.09, 5, 4.6, [-6.09, -2.9, -0.3], SEA, 0.02);
-    slab('dull', 3.4, 5, 0.1, [-4.32, -2.9, FRONT - 0.2], 0x2c3a3c, 0);
-    for (const [y, h] of [[-1.02, 1.16], [-2.42, 1.52], [-4.28, 2.08]] as const) front(slab, kit, -4.32, y, FRONT, 3.42, h, SEA, 'middle');
     // 붙박이 오븐
     slab('black', 4.3, 4.2, 0.16, [6.7, -3.2, FRONT - 0.02], 0x17191b, 0.05);
     slab('steel', 4.3, 0.62, 0.17, [6.7, -0.78, FRONT - 0.01], STEEL, 0.04);
@@ -245,16 +243,19 @@ export function createRoom(scene: THREE.Scene) {
     fridge.doors.push({ pivot, turn: -1.92 });
   }
 
-  // 아랫장: 위 칸에 냄비와 후라이팬, 아래 칸에 도마와 칼
-  const LX = 0.95, LW = 6.95;
-  const low = add('low', '아랫장', new THREE.Box3(V(LX - LW / 2, -5.4, -2), V(LX + LW / 2, -0.36, FRONT + 0.3)), { at: V(LX, -2.72, 0.9), dir: V(0, 0.2, 1), w: 7.6, h: 5.9 }, { pot: V(-1.05, -2.78, 0.1), pan: V(1.8, -1.74, -0.95), board: V(0.5, -5.2, 0.55) });
-  build(scene, ({ slab }) => { for (const s of [-1, 1]) slab('satin', 0.08, 5, 4, [LX + s * (LW / 2 - 0.03), -2.9, 0], SEA, 0.01); });
-  build(low.inside, ({ slab, kit }) => {
-    slab('wood', LW - 0.12, 4.95, 0.06, [LX, -2.9, -1.75], OAK, 0); for (const s of [-1, 1]) kit('wood').add(new THREE.BoxGeometry(4.95, 0.02, 3.8), OAK, at([LX + s * (LW / 2 - 0.08), -2.9, 0.1], [0, 0, Math.PI / 2]));
-    slab('wood', LW - 0.14, 0.1, 3.75, [LX, -5.25, 0.1], 0xe0bd8c, 0.02); slab('wood', LW - 0.14, 0.1, 3.35, [LX, -2.85, -0.08], 0xe0bd8c, 0.02);
-  });
-  for (const y of [-0.44, -2.93]) { const bar = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.03, 0.06), warm); bar.position.set(LX, y, 1.4); low.inside.add(bar); }
-  for (const s of [-1, 1] as const) leaf(low, s, LX + s * LW / 2, -2.9, FRONT - 0.03, LW / 2, 5, SEA, 1.95, true);
+  // 아랫장 둘. 가운데는 위 칸에 냄비와 후라이팬, 아래 칸에 찜기와 도마와 칼. 왼쪽에는 나머지 도구
+  const cabinet = (id: 'low' | 'side', label: string, x: number, w: number, shelf: number, view: number, slots: Record<string, THREE.Vector3>) => {
+    const p = add(id, label, new THREE.Box3(V(x - w / 2, -5.4, -2), V(x + w / 2, -0.36, FRONT + 0.3)), { at: V(x, -2.72, 0.9), dir: V(0, 0.2, 1), w: view, h: 5.9 }, slots);
+    build(scene, ({ slab }) => { for (const s of [-1, 1]) slab('satin', 0.08, 5, 4, [x + s * (w / 2 - 0.03), -2.9, 0], SEA, 0.01); });
+    build(p.inside, ({ slab, kit }) => {
+      slab('wood', w - 0.12, 4.95, 0.06, [x, -2.9, -1.75], OAK, 0); for (const s of [-1, 1]) kit('wood').add(new THREE.BoxGeometry(4.95, 0.02, 3.8), OAK, at([x + s * (w / 2 - 0.08), -2.9, 0.1], [0, 0, Math.PI / 2]));
+      slab('wood', w - 0.14, 0.1, 3.75, [x, -5.25, 0.1], 0xe0bd8c, 0.02); slab('wood', w - 0.14, 0.1, 3.35, [x, shelf - 0.07, -0.08], 0xe0bd8c, 0.02);
+    });
+    for (const y of [-0.44, shelf - 0.15]) { const bar = new THREE.Mesh(new THREE.BoxGeometry(w - 0.65, 0.03, 0.06), warm); bar.position.set(x, y, 1.4); p.inside.add(bar); }
+    for (const s of [-1, 1] as const) leaf(p, s, x + s * w / 2, -2.9, FRONT - 0.03, w / 2, 5, SEA, 1.95, true);
+  };
+  cabinet('low', '가운데 아랫장', 0.95, 6.95, -2.78, 7.6, { pot: V(-0.95, -2.78, 0.1), pan: V(1.8, -1.74, -0.95), steamer: V(-0.95, -5.2, 0.35), board: V(2, -5.2, 0.55) });
+  cabinet('side', '왼쪽 아랫장', -4.32, 3.42, -2.78, 5.9, { fryer: V(-4.55, -2.78, 0.1), tray: V(-4.35, -5.2, 0.7), grill: V(-4.6, -4.1, -1.1) });
 
   // 양념 트레이: 계단처럼 놓여 뒤쪽 병도 다 보인다
   const TX = -3.5;

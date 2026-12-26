@@ -62,11 +62,11 @@ const BOOK: Record<string, string> = {
 };
 export const seasoning = (m: Menu): string[] => (BOOK[m.name] ?? '소금 후추').split(' ');
 
-/** 양념과 부재료 없이 해산물만으로 만들 수 있는 요리. 부재료가 없어도 만든다 */
-const PLAIN = new Set('정어리 구이,송어 회,송어 스테이크,연어 스테이크,방어 회,방어 머리구이,붉은퉁돔 찜,돌돔 회,돌돔 맑은탕,능성어 찜,능성어 스테이크,삼치 구이,마히마히 스테이크,갈치 구이,복어 맑은탕,광어 회,꼬치고기 직화구이,참치 스테이크,황새치 스테이크,청새치 스테이크,대게 찜,갑각류 육수,문어 숙회,생굴 플래터,홍합탕,소라 숙회,소라 구이,성게 미역국,미역국,다시마 육수,불가사리 꼬치,만타 스테이크,상어 스테이크,귀상어 스테이크,범고래 스테이크,고래상어 찜,고래 수육'.split(','));
+/** 부재료가 없어도 만들 수 있는 요리: 회와 스테이크뿐이다. 나머지는 부재료를 모두 갖춰야 한다 */
+const PLAIN = / (회|스테이크)$/;
 /** 부재료마다 남은 개수. 한 접시에 하나씩 쓴다 */
 export type Stock = Record<string, number>;
-export const isBare = (m: Menu): boolean => PLAIN.has(m.name);
+export const isBare = (m: Menu): boolean => PLAIN.test(m.name);
 /** 드는 부재료를 모두 가지고 있는지 */
 export const stocked = (m: Menu, goods: Stock): boolean => seasoning(m).every((name) => goods[name] > 0);
 /** 해산물만 있으면 만들 수 있는지 */
@@ -172,7 +172,7 @@ export function stepsOf(m: Menu, plain = false): Step[] {
   if (m.style === 'bun' && first.on === 'pan') { // 굽는 데 쓰는 것과 끼워 넣는 것
     const [fry, fill] = [first.items.filter((x) => /소금|후추|기름|식용유|올리브유|버터|마늘|밀가루|달걀|빵가루/.test(x)), first.items.filter((x) => !/소금|후추|기름|식용유|올리브유|버터|마늘|밀가루|달걀|빵가루/.test(x))];
     first.items = fry;
-    steps.splice(steps.length - 1, 0, { kind: 'season', tab: '속 재료', say: '끼워 넣을 것을 꺼내요', on: 'board', items: fill });
+    steps.splice(steps.length - 1, 0, { kind: 'season', tab: '속 재료', say: '끼워 넣을 것을 하나씩 올려요', on: 'board', items: fill });
   }
   if (oil.length) steps.splice(steps.findIndex((s) => s.on === 'fryer'), 0, { kind: 'season', tab: '기름', say: '튀김 솥에 기름을 부어요', on: 'fryer', items: oil });
   if (top.length) steps.push({ kind: 'season', tab: '마무리', say: '마지막으로 올려요', on: last.on, items: top });

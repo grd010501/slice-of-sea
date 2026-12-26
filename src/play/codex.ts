@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { stage } from '../core/stage';
-import { SPECIES, type Species, TOTAL } from '../dive/species';
-import { coins, dishPrice, fishPrice } from './economy';
+import { RANKS, SPECIES, type Species, TOTAL } from '../dive/species';
+import { coins, dishPrice, effortOf, fishPrice } from './economy';
 import type { Album } from './photo';
 import { FONT, GROW, Plate } from './plate';
 import { MENUS, canCook } from './menus';
@@ -64,7 +64,8 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
         let y = dy + (tall ? art + 32 : 34);
         fit(m.name, tx, y, tall ? 21 : 18, tall ? side - 30 : side - art - 32, ink, align);
         y += tall ? 25 : 24;
-        write(c, `한 접시 ${coins(dishPrice(m))}코인`, tx, y, tall ? 15 : 13.5, soft, align);
+        const { steps, items } = effortOf(m);
+        fit(`한 접시 ${coins(dishPrice(m))}코인   과정 ${steps}  부재료 ${items}`, tx, y, tall ? 15 : 13.5, tall ? side - 24 : side - art - 32, soft, align);
         y = dy + (tall ? art + 68 : art + 16);
         const part = (title: string, note: string, list: { name: string; icon: (x: number, y: number, size: number) => void; have: string; ok: boolean }[]) => {
           y += tall ? 14 : 12;
@@ -122,7 +123,13 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       album.creature(c, chosen, tall ? dx + (side - art) / 2 : dx + 10, dy + (tall ? 8 : 6), art, known);
       let y = tall ? dy + art + 36 : dy + 38;
       text(known ? s.name : '???', tx, y, 23, ink, align);
-      text(`난이도 ${'★'.repeat(s.level)}${'☆'.repeat(5 - s.level)}`, tx, (y += 26), tall ? 14 : 13, soft, align);
+      const rank = RANKS[s.rank], tag = rank.name, stars = `난이도 ${'★'.repeat(s.level)}${'☆'.repeat(5 - s.level)}`, size = tall ? 14 : 13; // 급은 색 이름표로
+      write(c, '', 0, 0, size, ink);
+      const tw = c.measureText(tag).width + 16, from = align === 'center' ? tx - (tw + 10 + c.measureText(stars).width) / 2 : tx;
+      y += 26;
+      box(from, y - size - 2, tw, size + 8, (size + 8) / 2, rank.color[+dark]);
+      write(c, tag, from + tw / 2, y, size, dark ? '#16203c' : '#ffffff', 'center');
+      write(c, stars, from + tw + 10, y, size, soft);
       fit(known ? `보유 ${owned[s.id] ?? 0}${UNIT(s)}${cuts[s.id] ? '와 남은 조각' : ''}   한 ${UNIT(s)} ${coins(fishPrice(s))}코인` : '아직 잡지 못했어요', tx, (y += 26), 16, tall ? side - 24 : side - art - 36, known ? accent : soft, align);
       if (known) {
         y = tall ? y + 42 : dy + art + 26;

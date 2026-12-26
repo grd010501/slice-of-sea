@@ -28,8 +28,7 @@ const DAY: Sky[] = [
 export function createDaylight(scene: THREE.Scene, sun: THREE.DirectionalLight, sky: THREE.HemisphereLight, sunDirection: THREE.Vector3, shade: (night: number) => void, start = WAKE) {
   const { lerp, smoothstep, degToRad } = THREE.MathUtils;
   let now = start; // 첫날 0시부터 흐른 시간
-  let skipping = 0; // 넘어갈 시각. 0이면 평소대로 흐른다
-  let from = 0, t = 0, night = 0, dusk = 0;
+  let night = 0, dusk = 0;
 
   const canvas = document.createElement('canvas');
   canvas.width = 4;
@@ -92,30 +91,17 @@ export function createDaylight(scene: THREE.Scene, sun: THREE.DirectionalLight, 
     dateOf,
     /** 잠들 시각이 지났는지 */
     get late() { const h = now % 24; return h >= BED && h < DAWN; },
-    get skipping() { return skipping > 0; },
     get label() {
       const h = now % 24;
       return h >= DAWN && h < 10.5 ? '아침' : h >= 10.5 && h < 16 ? '점심' : h >= 16 && h < 19.6 ? '저녁' : '밤';
     },
-    /** 해가 지고 다시 뜨는 모습을 빠르게 보여 주며 다음 날 아침으로 간다 */
-    nextDay(): void {
-      if (skipping) return;
-      from = now;
-      t = 0;
-      skipping = DAWN + 24 * day() + (WAKE - DAWN);
-    },
-    /** 과정을 보여 주지 않고 곧바로 다음 날 아침이 된다 (화면이 검을 때) */
+    /** 곧바로 다음 날 아침이 된다 (화면이 검을 때) */
     wake(): void {
-      now = skipping || DAWN + 24 * day() + (WAKE - DAWN);
-      skipping = 0;
+      now = DAWN + 24 * day() + (WAKE - DAWN);
       apply();
     },
     update(dt: number): void {
-      if (skipping) {
-        t = Math.min(1, t + dt / 4.5);
-        now = lerp(from, skipping, t * t * (3 - 2 * t));
-        if (t >= 1) skipping = 0;
-      } else now += dt / HOUR;
+      now += dt / HOUR;
       apply();
     },
   };

@@ -34,7 +34,9 @@ const HOT = /pan|pot|fryer|steamer|tray|grill/;
 const PREP = /^(wash|scale|scrub|fillet|shuck|pound|knead|bones)$/;
 /** 조리하는 자리와, 아랫장에서 꺼내는 도구. 볼은 늘 상판에 있다 */
 const spotOf = (v: Vessel) => (v === 'board' || v === 'bowl' ? SPOT[v] : SPOT.hob);
-const TOOL: Record<Exclude<Vessel, 'bowl'>, ['board' | 'pot' | 'pan', string]> = { board: ['board', '도마와 칼'], pan: ['pan', '후라이팬'], grill: ['pan', '그릴팬'], tray: ['pan', '그라탱 그릇'], pot: ['pot', '냄비'], fryer: ['pot', '튀김 냄비'], steamer: ['pot', '찜기'] };
+const TOOL: Record<Exclude<Vessel, 'bowl'>, ['low' | 'side', string]> = { board: ['low', '도마와 칼'], pan: ['low', '후라이팬'], pot: ['low', '냄비'], steamer: ['low', '찜기'], grill: ['side', '그릴팬'], tray: ['side', '그라탱 그릇'], fryer: ['side', '튀김 냄비'] };
+const VESSEL = new Map(Object.entries(TOOL).map(([v, [, name]]) => [name, v as Exclude<Vessel, 'bowl'>]));
+export const isTool = (name: string): boolean => VESSEL.has(name);
 /** 이 과정들에 필요한 도구의 이름 */
 export const toolsOf = (steps: Step[]): string[] => [...new Set(steps.filter((s) => s.on !== 'bowl').map((s) => TOOL[s.on as 'pan'][1]))];
 /** 보는 곳: 주방 전체, 열어 본 곳, 조리하는 자리 */
@@ -290,22 +292,24 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
     return k;
   };
 
-  // ── 아랫장의 도구. 오늘 요리에 맞는 냄비와 팬이 들어 있다
-  const carried: Partial<Record<string, Exclude<Vessel, 'bowl'>>> = {};
-  const stock = (steps: Step[]) => {
-    const used = new Map(steps.filter((s) => s.on !== 'bowl').map((s) => [TOOL[s.on as 'pan'][0], s.on as Exclude<Vessel, 'bowl'>]));
-    for (const slot of ['board', 'pot', 'pan'] as const) {
-      const v = used.get(slot) ?? slot, body = new THREE.Group(), copy = vessels[v].clone();
-      copy.visible = true;
-      copy.traverse((o) => { o.visible = true; });
-      body.add(copy);
-      if (slot === 'board') { // 세워 둔 도마에 칼을 기대어 놓는다
-        copy.position.set(0, 0.9, 0); copy.rotation.x = Math.PI / 2 - 0.16;
-        const blade = new THREE.Mesh(knife.geometry, steel); blade.castShadow = true; blade.position.set(-0.25, 0.62, 0.32); blade.rotation.set(-0.16, Math.PI / 2, 0, 'YXZ'); body.add(blade);
-      } else copy.position.set(0, -0.46, 0);
-      carried[TOOL[v][1]] = v;
-      larder.stock(slot, TOOL[v][1], body, slot === 'pan' ? 1.12 : slot === 'pot' ? 0.24 : 0, v === 'fryer' ? -1.1 : 0);
-    }
+  // ── 아랫장의 도구. 늘 모두 들어 있다
+  for (const [v, [cabinet, name]] of Object.entries(TOOL) as [Exclude<Vessel, 'bowl'>, ['low' | 'side', string]][]) {
+    const body = new THREE.Group(), copy = vessels[v].clone();
+    copy.traverse((o) => { o.visible = true; });
+    body.add(copy);
+    if (v === 'board') { // 세워 둔 도마에 칼을 기대어 놓는다
+      copy.position.set(0, 0.9, 0); copy.rotation.x = Math.PI / 2 - 0.16;
+      const blade = new THREE.Mesh(knife.geometry, steel); blade.castShadow = true; blade.position.set(-0.25, 0.62, 0.32); blade.rotation.set(-0.16, Math.PI / 2, 0, 'YXZ'); body.add(blade);
+    } else copy.position.set(0, -0.46, 0);
+    larder.stock(cabinet, v, name, body, v === 'pan' || v === 'grill' ? 1.12 : v === 'board' ? 0 : 0.24, v === 'fryer' ? -1.1 : 0);
+  }
+  /** 꺼내 두었지만 아직 넣지 않은 재료 */
+  const waiting = new Set<string>();
+  /** 이번에 넣을 것은 조리하는 자리 뒤로, 나중에 쓸 것은 도마 왼쪽 뒤로 옮긴다 */
+  const lineup = (items: string[]) => {
+    const gap = Math.min(0.95, 4.5 / items.length), rest = [...waiting].filter((x) => !items.includes(x)), near = on === 'board';
+    items.forEach((name, i) => larder.slide(name, V(Math.max(work.position.x, 1.35) + (i - (items.length - 1) / 2) * gap + (near ? 0.3 * rest.length : 0), 0, -2.02), gap * 1.25));
+    rest.forEach((name, i) => larder.slide(name, V(-0.55 + i * 0.62, 0, -2.02), 0.75));
   };
 
   // ── 카메라
@@ -337,7 +341,7 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
   const hopOne = (o: Part, high: number) => { o.from = { p: o.to.p.clone(), q: o.to.q.clone(), s: o.to.s }; o.t = 0; o.hop = high; o.pace = 1.9 + 0.8 * Math.random(); };
 
   return {
-    scene, camera, larder,
+    scene, camera, larder, places: kitchen.places,
     get gaze() { return gaze; },
     /** 보는 곳을 바꾼다. 찬장이나 냉장고면 문이 열린다 */
     look(to: Gaze): void { gaze = to; kitchen.open(to === 'room' || to === 'work' || to === 'tray' ? null : to); },
@@ -356,7 +360,7 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
     },
     /** 아랫장의 도구를 제자리에 놓는다 */
     fetch(name: string, landed: () => void): void {
-      const v = carried[name]!;
+      const v = VESSEL.get(name)!;
       larder.take(name, V(0, v === 'board' ? 0 : 0.46, 0).add(spotOf(v)), 9, () => { vessels[v].visible = true; larder.goods.get(name)!.mode = 'gone'; landed(); });
     },
     /** 새 요리를 시작한다. 주문을 기다리는 동안의 빈 주방도 이것으로 차린다 */
@@ -369,10 +373,11 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       resting.visible = false;
       fresh = true;
       snap = !smooth; // 주방을 보던 중이면 화면이 튀지 않게 이어서 움직인다
-      stock(steps);
       larder.reset();
       menu = m;
       names = plain ? [] : seasoning(m);
+      waiting.clear();
+      for (const name of names) waiting.add(name);
       coat = oil = oily = creamy = heat = cooked = cookAt = brown = turn = spin = flip = shake = cuts = soak = 0;
       chop = blow = 9;
       grown = rubbing = squash = pressing = lift = sheen = burning = 0;
@@ -407,11 +412,12 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       spins.clear();
       if (s.kind === 'tools') { knife.visible = ladle.visible = false; heat = 0; return; }
       on = s.on;
-      larder.putAway();
+      larder.putAway(waiting);
       const moved = V().subVectors(spotOf(from), spotOf(on));
       work.position.copy(spotOf(on));
       if (spotOf(on) === SPOT.hob) for (const v of ['pan', 'pot', 'grill', 'steamer', 'tray', 'fryer'] as const) vessels[v].visible = v === on;
       vessels[on].visible = true;
+      if (s.kind === 'season') lineup(s.items);
       if (fresh && on === 'board') toWhole('board'); // 재료를 도마에 올린다
       const begun = fresh;
       fresh = false;
@@ -539,6 +545,7 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
     /** 가져다 둔 것을 넣는다. 병은 기울여 붓고 채소는 조각이 되어 떨어진다 */
     pour(name: string): void {
       const it = larder.goods.get(name)!;
+      waiting.delete(name);
       it.mode = 'pour';
       pouring.push({ it, name, t: 0, from: it.body.position.clone().sub(work.position) });
       if (/우유|생크림|코코넛밀크|콩물/.test(name)) creamy = Math.min(1, creamy + 0.5);

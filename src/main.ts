@@ -25,6 +25,7 @@ import { createAlbum } from './play/photo';
 import { isBare, isOpen } from './play/recipes';
 import { LIVES, energyOf, loadGame, saveGame } from './play/save';
 import { type Level, QUALITY, loadSettings, pixelRatio, saveSettings } from './play/settings';
+import type { Report } from './play/service';
 import { createSettle } from './play/settle';
 import { Sound } from './play/sound';
 import { createBoat } from './props/boat';
@@ -99,7 +100,7 @@ const spend = (n: number) => {
 };
 let drowsy = 0;
 const restWhenTired = (dt: number) => {
-  drowsy = (energy() && !daylight.late) || hud.busy || daylight.skipping || kitchen.cooking || (diving && sea!.life.reeling) ? 0 : drowsy + dt;
+  drowsy = (energy() && !daylight.late) || hud.busy || kitchen.cooking || (diving && sea!.life.reeling) ? 0 : drowsy + dt;
   if (drowsy < 0.9) return;
   drowsy = 0;
   if (codex.open) codex.toggle(false);
@@ -131,7 +132,7 @@ const travel = (dive: boolean) => {
 
 /** 맵과 리조트 로비를 오간다 */
 const visit = (enter: boolean) => {
-  if (diving || hud.busy || reading() || daylight.skipping || enter === indoors) return;
+  if (diving || hud.busy || reading() || enter === indoors) return;
   hud.ask(null);
   hud.endTalk();
   panel.toggle(false);
@@ -225,17 +226,21 @@ window.addEventListener('pagehide', save);
 const album = createAlbum(renderer);
 const codex = createCodex(album, game.owned, game.seen, game.dishes, game.goods, game.cuts);
 const settle = createSettle(album, sound);
+/** 하루를 정산하고 다음 날 아침이 된다. brisk면 짧게 */
+const endDay = (report: Report, brisk = false) => settle.start({ ...report, date: daylight.date, sales: game.earnedDay === daylight.day ? game.earned : 0, money: game.money }, () => {
+  kitchen.leave();
+  daylight.wake();
+  moveTo(false);
+  save();
+}, brisk);
+/** '다음 날' 단추: 바로 검은 화면이 되고 정산한 뒤 아침이 된다 */
+const nextDay = () => { if (diving || indoors || hud.busy || reading() || kitchen.cooking) return; hud.ask(null); panel.toggle(false); sound.lull(); endDay({ rows: [], tips: 0, cut: 0, missed: 0 }, true); };
 /** 영업을 시작하면 그날은 정산으로 끝난다 */
 const kitchen = createKitchen(renderer, album, game, sound, {
   energy, today: () => daylight.day,
   opened: () => { game.shift = daylight.day; save(); },
   cooked: () => { spend(EFFORT.cook); guide.did('cook'); save(); },
-  closed: (report) => settle.start({ ...report, date: daylight.date, sales: game.earnedDay === daylight.day ? game.earned : 0, money: game.money }, () => {
-    kitchen.leave();
-    daylight.wake();
-    moveTo(false);
-    save();
-  }),
+  closed: (report) => endDay(report),
 });
 const market = createMarket(album, game, () => daylight.day, () => { sound.coins(); save(); });
 const guide = createGuide(game, () => { sound.step(true); save(); });
@@ -251,7 +256,7 @@ const reading = () => codex.open || kitchen.open || market.open || shop.open || 
 const openCodex = () => { if (indoors) return; if (kitchen.open) kitchen.toggle(false); if (kitchen.open) return; if (market.open) market.toggle(false); panel.toggle(false); if (!shop.open) game.fresh = false; codex.toggle(daylight.night > 0.5, shop.open); };
 
 /** 주방은 메인섬의 집에 있다 */
-const openKitchen = () => { if (diving || hud.busy || daylight.skipping) return; if (codex.open) openCodex(); if (market.open) market.toggle(false); if (shop.open) shop.toggle(false); if (store.open) store.toggle(false); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
+const openKitchen = () => { if (diving || hud.busy) return; if (codex.open) openCodex(); if (market.open) market.toggle(false); if (shop.open) shop.toggle(false); if (store.open) store.toggle(false); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
 
 /** 요리와 해산물은 섬에서 판다 */
 const openMarket = () => { if (diving || indoors || hud.busy || kitchen.cooking) return; if (codex.open) openCodex(); if (kitchen.open) kitchen.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); market.toggle(daylight.night > 0.5); };
@@ -266,7 +271,7 @@ const openShop = () => { if (diving || indoors || hud.busy || kitchen.cooking ||
 const callTrader = () => {
   const due = daylight.day % VISIT === 0;
   if (!due) return trader.leave();
-  if (trader.coming || diving || indoors || hud.busy || reading() || daylight.skipping) return;
+  if (trader.coming || diving || indoors || hud.busy || reading()) return;
   trader.arrive(() => { game.trader = true; if (game.visit !== daylight.day) sound.berth(); game.visit = daylight.day; save(); });
 };
 
@@ -291,7 +296,7 @@ const applySettings = () => {
 const panel = createPanel(settings, applySettings, () => guide.restart());
 const mute = () => { settings.muted = !settings.muted; applySettings(); panel.refresh(); };
 const hud = createHud({
-  nextDay: () => daylight.nextDay(),
+  nextDay,
   settings: () => panel.toggle(),
   sail: () => travel(true),
   home: () => travel(false),
@@ -385,7 +390,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') openKitchen();
   if (e.code === 'KeyP') openMarket();
   if (e.code === 'KeyT') openShop();
-  if (e.code === 'KeyN' && !hud.asleep && !indoors && !hud.veil.busy) daylight.nextDay();
+  if (e.code === 'KeyN' && !e.repeat) nextDay();
   if (e.code === 'KeyM') mute();
   if (e.code === 'KeyF') toggleFullscreen();
   if (e.code === 'KeyH') hud.hidden = !hud.hidden;
@@ -586,9 +591,9 @@ renderer.setAnimationLoop((now) => {
   lookOn(dt);
   if (indoors) { steer(); lobby!.look(-push.x * dt, push.y * dt * 0.7); } else view().update(dt, steer());
   if (diving && push.lengthSq() > 0.1 && !hud.busy && (swum += dt) > 1.2) guide.did('swim');
-  const paused = !daylight.skipping && (hud.busy || hud.leaving || hud.talking || panel.open || codex.open || kitchen.open || shop.open || store.open); // 하루가 멈춰 있는 때
+  const paused = hud.busy || hud.leaving || hud.talking || panel.open || codex.open || kitchen.open || shop.open || store.open; // 하루가 멈춰 있는 때
   daylight.update(paused ? 0 : dt);
-  if (!paused && !daylight.skipping) spend(dt * (diving ? DRAIN.sea : DRAIN.isle));
+  if (!paused) spend(dt * (diving ? DRAIN.sea : DRAIN.isle));
   if (today !== daylight.day) { today = daylight.day; save(); } // 날이 바뀔 때마다 저장한다
   callTrader();
   restWhenTired(dt);
