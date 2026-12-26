@@ -295,7 +295,7 @@ const hud = createHud({
   talk: (choice) => {
     if (choice === 'cook') { hud.endTalk(); openKitchen(); }
     else if (choice === 'close') { sound.tick(); hud.endTalk(); }
-    else { sound.tick(); hud.say('재고 장부를 정리하고 있어요.', '곧 보여 드릴게요.'); } // 4단계에서 잇는다
+    else { sound.tick(); hud.say('재고관리 화면은 현재 준비 중입니다.', '다른 업무를 선택해 주세요.'); } // 4단계에서 잇는다
   },
   sell: openMarket,
   shop: openShop,

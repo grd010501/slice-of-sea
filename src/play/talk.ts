@@ -1,55 +1,67 @@
+import * as THREE from 'three';
 import portrait from '../assets/manager.webp';
 import { stage } from '../core/stage';
+import { ORDERS, VISIT } from './economy';
 import { Plate } from './plate';
 import { framed, tone, write } from './skin';
 
-/** 매니저가 건네는 말. when이 있으면 그때만 한다 */
-const LINES: { say: [string, string?]; when?: (m: Moment) => boolean }[] = [
-  { say: ['어서 오세요.', '오늘은 무엇을 도와드릴까요?'] },
-  { say: ['오늘 조식은 어떤 메뉴로 준비할까요?', '손님들이 벌써 기대하고 계세요.'] },
-  { say: ['바다에서 막 건져 온 재료는', '향부터 다르더라고요.'] },
-  { say: ['로비 화분에 물을 주었더니', '잎이 한결 싱그러워졌어요.'] },
-  { say: ['너무 무리하지는 마세요.', '잘 쉬는 것도 중요한 업무랍니다.'] },
-  { say: ['상인의 배는 일주일에 한 번 들어와요.', '양념은 넉넉히 준비해 두시면 좋아요.'] },
-  { say: ['따뜻한 한 접시가 여행의 기억을', '오래 남긴다고 생각해요.'] },
-  { say: ['데스크는 제가 지키고 있을게요.', '요리에만 집중하셔도 됩니다.'] },
-  { say: ['좋은 아침이에요!', '창가에 햇살이 가득 들어왔어요.'], when: (m) => m.hour === '아침' },
-  { say: ['점심 햇살에 바다가 반짝이네요.', '잠깐 창밖을 보고 가세요.'], when: (m) => m.hour === '점심' },
-  { say: ['노을이 로비까지 물들었어요.', '하루 중에 제가 제일 좋아하는 시간이에요.'], when: (m) => m.hour === '저녁' },
-  { say: ['늦은 시간까지 고생 많으셨어요.', '오늘 밤은 파도 소리가 참 잔잔하네요.'], when: (m) => m.hour === '밤' },
-  { say: ['지난번 요리, 손님들 사이에서', '아직도 이야기가 나온답니다.'], when: (m) => m.served },
+/** 매니저가 건네는 말. 업무 안내만 하고 감상은 넣지 않는다(사용자 요구). when이 있으면 그때만 한다 */
+const LINES: { say: [string, string]; when?: (m: Moment) => boolean }[] = [
+  { say: ['안녕하십니까.', '진행하실 업무를 선택해 주세요.'] },
+  { say: ['조식 영업은 하루 한 번 진행합니다.', '메뉴와 수량을 정해 주세요.'] },
+  { say: [`주문은 하루 최대 ${ORDERS}건까지 접수합니다.`, '남은 에너지를 먼저 확인해 주세요.'] },
+  { say: ['영업이 끝나면 바로 정산합니다.', '정산 후 당일 업무는 종료됩니다.'] },
+  { say: ['시간을 넘긴 주문은 취소됩니다.', '주문서의 남은 시간을 확인해 주세요.'] },
+  { say: ['보유한 재료로 가능한 메뉴만 접수합니다.', '부족한 재료는 미리 확보해 주세요.'] },
+  { say: ['덜 익거나 탄 요리는 감액 처리됩니다.', '불 조절에 유의해 주세요.'] },
+  { say: [`상인은 ${VISIT}일마다 방문합니다.`, '양념과 부재료는 그때 구매해 주세요.'] },
+  { say: ['좋은 아침입니다.', '금일 조식 준비를 시작하실 수 있습니다.'], when: (m) => m.hour === '아침' },
+  { say: ['현재 점심 시간대입니다.', '금일 영업이 아직 남아 있습니다.'], when: (m) => m.hour === '점심' },
+  { say: ['곧 야간으로 전환됩니다.', '금일 영업을 진행하실지 확인해 주세요.'], when: (m) => m.hour === '저녁' },
+  { say: ['당일 업무는 새벽 2시에 종료됩니다.', '남은 업무를 확인해 주세요.'], when: (m) => m.hour === '밤' },
+  { say: ['지난 영업의 정산이 완료되었습니다.', '금일 업무를 선택해 주세요.'], when: (m) => m.served },
 ];
 export interface Moment { hour: string; served: boolean }
 export type Choice = 'cook' | 'stock' | 'close';
 
-const W = 660, BOX = 132, H = BOX + 12 + 54;
+const W = 600, BOX = 132, H = BOX + 12 + 54, GAP = 12;
 const CHOICES: { id: Choice; label: string; x: number; w: number }[] = [
-  { id: 'cook', label: '요리하기', x: 60, w: 188 }, { id: 'stock', label: '재고관리', x: 260, w: 188 }, { id: 'close', label: '닫기', x: 460, w: 140 },
+  { id: 'cook', label: '요리하기', x: 36, w: 188 }, { id: 'stock', label: '재고관리', x: 230, w: 188 }, { id: 'close', label: '닫기', x: 424, w: 140 },
 ];
 
-/** 매니저를 눌렀을 때: 아래쪽에 매니저의 한마디와, 그 밑에 요리하기·재고관리·닫기 버튼 */
+/** 매니저를 눌렀을 때: 왼쪽에 상인의 가게처럼 크게 선 그림, 아래쪽에 매니저의 한마디와, 그 밑에 요리하기·재고관리·닫기 버튼 */
 export function createTalk() {
-  const plate = new Plate(W, H), face = new Image(), { mesh } = plate;
-  mesh.visible = false;
-  mesh.renderOrder = 4;
+  const plate = new Plate(W, H), card = new Plate(100, 100), face = new Image(), group = new THREE.Group();
+  plate.mesh.renderOrder = card.mesh.renderOrder = 4;
+  group.add(plate.mesh, card.mesh);
+  group.visible = false;
   face.src = portrait;
-  let open = false, dark = false, show = 0, small = 1, hot: Choice | null = null, held: Choice | null = null, say: string[] = [], typed = 0, last = -1, key = '';
-  void face.decode().then(() => { key = ''; }, () => undefined);
+  let open = false, dark = false, show = 0, small = 1, hot: Choice | null = null, held: Choice | null = null, say: string[] = [], typed = 0, last = -1, key = '', look = '';
+  void face.decode().then(() => { look = ''; }, () => undefined);
+  /** 그림: 상인의 가게처럼 머리부터 무릎까지 보인다 */
+  const pose = () => {
+    const t = tone(dark), { w, h } = card, iw = w - 18, ih = h - 18;
+    card.draw((c) => {
+      framed(c, 1, 1, w - 2, h - 2, 26, t, 8);
+      c.save();
+      c.beginPath(); c.roundRect(9, 9, iw, ih, 18); c.clip();
+      const g = c.createLinearGradient(0, 9, 0, 9 + ih);
+      g.addColorStop(0, dark ? '#a6d2ee' : '#b9e0f7'); g.addColorStop(1, dark ? '#8cc0e2' : '#9fd0ef'); // 베이비블루(사용자 결정)
+      c.fillStyle = g; c.fillRect(9, 9, iw, ih);
+      if (face.complete && face.naturalWidth) { const fw = iw * 0.94, fh = (fw * face.naturalHeight) / face.naturalWidth; c.imageSmoothingQuality = 'high'; c.drawImage(face, 9 + (iw - fw) / 2, 13, fw, fh); }
+      c.restore();
+      write(c, '', 0, 0, 17, t.ink);
+      const nw = c.measureText('매니저').width + 30, y = h - 56;
+      c.beginPath(); c.roundRect((w - nw) / 2, y, nw, 32, 16); c.fillStyle = t.accent; c.fill();
+      write(c, '매니저', w / 2, y + 22, 17, t.onAccent, 'center');
+    });
+  };
   const draw = () => {
     const t = tone(dark);
     let left = Math.floor(typed);
     plate.draw((c) => {
       framed(c, 1, 1, W - 2, BOX - 2, 26, t, 8);
-      const x = 22, y = 20, s = BOX - 40;
-      c.save();
-      c.beginPath(); c.roundRect(x, y, s, s, 16); c.clip();
-      const g = c.createLinearGradient(0, y, 0, y + s);
-      g.addColorStop(0, dark ? '#4a4568' : '#f6e2c6'); g.addColorStop(1, dark ? '#2f3558' : '#d9b48a');
-      c.fillStyle = g; c.fillRect(x, y, s, s);
-      if (face.complete && face.naturalWidth) { c.imageSmoothingQuality = 'high'; c.drawImage(face, x - 1, y + 3, s + 2, ((s + 2) * face.naturalHeight) / face.naturalWidth); }
-      c.restore();
-      write(c, '매니저', x + s + 22, 44, 17, t.accent);
-      say.forEach((line, i) => { write(c, line.slice(0, Math.max(0, left)), x + s + 22, 74 + i * 27, 19, t.ink); left -= line.length; });
+      say.forEach((line, i) => { write(c, line.slice(0, Math.max(0, left)), 34, 58 + i * 32, 20, t.ink); left -= line.length; });
       for (const { id, label, x: bx, w } of CHOICES) {
         const by = BOX + 12, main = id !== 'close';
         c.save();
@@ -62,11 +74,11 @@ export function createTalk() {
       }
     });
   };
-  const local = (x: number, y: number) => [(x - mesh.position.x) / small + W / 2, (y - (stage.h - mesh.position.y)) / small + H / 2];
+  const local = (x: number, y: number) => [(x - group.position.x) / small + W / 2, (y - (stage.h - group.position.y)) / small + H / 2];
   const at = (x: number, y: number): Choice | null => { const [u, v] = local(x, y); return CHOICES.find((b) => u >= b.x && u <= b.x + b.w && v >= BOX + 6 && v <= H + 6)?.id ?? null; };
   const speak = (...lines: string[]) => { say = lines; typed = 0; };
   return {
-    mesh,
+    mesh: group,
     get open() { return open; },
     /** 말을 건다. 바로 앞에 한 말은 되풀이하지 않는다 */
     start(m: Moment): void {
@@ -79,26 +91,31 @@ export function createTalk() {
     },
     speak,
     close(): void { open = false; },
-    contains(x: number, y: number): boolean { const [u, v] = local(x, y); return open && ((u >= 0 && u <= W && v >= 0 && v <= BOX) || !!at(x, y)); },
+    contains(x: number, y: number): boolean { const [u, v] = local(x, y); return open && ((u >= 0 && u <= W && v >= 0 && v <= BOX) || (u >= -GAP - card.w && u <= -GAP && v >= H - card.h && v <= H) || !!at(x, y)); },
     hover(x: number, y: number): void { hot = at(x, y); },
     hold(x: number, y: number): void { held = at(x, y); },
     release(): void { held = null; },
     /** 누른 버튼. 글씨가 나오는 중에 상자를 누르면 한 번에 다 보여 준다 */
     press(x: number, y: number): Choice | null { const on = at(x, y); if (!on) typed = 99; return on; },
     layout(w: number, h: number): void {
-      small = Math.min(1, (w - 32) / W, (h * 0.42) / H);
-      mesh.position.set(w / 2, (h < 600 ? 8 : 22) + (H / 2) * small, 0);
+      const phone = h < 600, base = phone ? 8 : 22;
+      small = Math.min(1, (h * 0.42) / H, (w - 32) / (W + GAP + 200));
+      const tall = Math.round(Math.min(580, (h - base - (phone ? 66 : 92)) / small)), wide = Math.round((tall - 18) * 0.405 + 18); // 위의 날짜 판에 닿지 않는 높이
+      if (tall !== card.h || wide !== card.w) { card.resize(wide, tall); look = ''; }
+      card.mesh.position.set(-(W + wide) / 2 - GAP, (tall - H) / 2, 0);
+      group.position.set(w / 2 + ((wide + GAP) / 2) * small, base + (H / 2) * small, 0);
     },
     update(dt: number, night: boolean): void {
       show += ((open ? 1 : 0) - show) * (1 - Math.exp(-dt * 14));
-      mesh.visible = open || show > 0.02;
-      if (!mesh.visible) return;
+      group.visible = open || show > 0.02;
+      if (!group.visible) return;
       if (open) typed = Math.min(99, typed + dt * 34);
       dark = night;
       const long = say.reduce((sum, line) => sum + line.length, 0), now = [dark, hot, held, Math.min(long, Math.floor(typed)), say[0]].join();
       if (now !== key) { key = now; draw(); }
-      mesh.material.opacity = show;
-      mesh.scale.setScalar(small * (0.95 + 0.05 * show));
+      if (look !== String(dark)) { look = String(dark); pose(); }
+      plate.mesh.material.opacity = card.mesh.material.opacity = show;
+      group.scale.setScalar(small * (0.95 + 0.05 * show));
     },
   };
 }

@@ -145,10 +145,11 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
 
   let seenNight = -1, seenDusk = -1;
   const now = { yaw: 0, pitch: 0, zoom: 0 }, want = { yaw: 0, pitch: 0, zoom: 0 }, dir = new THREE.Vector3(), home = new THREE.Spherical().setFromVector3(AIM.clone().sub(EYE)), ball = new THREE.Spherical();
+  let low = false; // 휴대폰처럼 낮은 화면
   return {
     scene, camera, manager,
-    /** 매니저와 이야기하는 동안에는 마주 보고 다가간다. 낮고 넓은 화면(휴대폰)에서는 대화 상자가 상체를 가리지 않게 시선을 조금 내린다 */
-    talk(on: boolean): void { if (on === manager.talking) return; manager.talking = on; want.yaw = 0; want.pitch = on && camera.aspect > 1.95 ? 0.11 : 0; want.zoom = on ? 0.95 : 0; },
+    /** 매니저와 이야기하는 동안에는 마주 보고 다가간다. 낮은 화면(휴대폰)에서는 대화 상자가 상체를 가리지 않게 시선을 조금 내린다 */
+    talk(on: boolean): void { if (on === manager.talking) return; manager.talking = on; want.yaw = 0; want.pitch = on && low ? 0.11 : 0; want.zoom = on ? 0.95 : 0; },
     /** 낮밤. night 0~1, dusk 0~1 */
     light(night: number, dusk: number): void {
       const u = (sky.material as THREE.ShaderMaterial).uniforms, k = 1 - night;
@@ -161,6 +162,7 @@ export async function createLobby(renderer: THREE.WebGLRenderer) {
       capture();
     },
     resize(w: number, h: number, pixels: number): void {
+      low = h < 600;
       camera.aspect = w / h;
       // 화면이 넓든 좁든 데스크와 양옆이 함께 들어온다
       const wide = Math.tan(THREE.MathUtils.degToRad(37.5)), tall = Math.tan(THREE.MathUtils.degToRad(23));
