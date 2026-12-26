@@ -39,7 +39,9 @@ export function createMarket(album: Album, game: Game, today: () => number, sold
     n = Math.min(n, stock(g));
     if (n < 1) return;
     if (game.soldDay !== today()) [game.soldDay, game.sold] = [today(), {}];
+    if (game.earnedDay !== today()) [game.earnedDay, game.earned] = [today(), 0];
     game.money += worth(g, n);
+    game.earned += worth(g, n);
     game.sold[g.name] = already(g) + n;
     if (g.kind === 'dish') game.dishes[g.name] -= n; else game.owned[SPECIES[g.i].id] -= n;
   };
@@ -79,6 +81,7 @@ export function createMarket(album: Album, game: Game, today: () => number, sold
       zones.push({ x: W - 60, y: 8, w: 52, h: 52, act: () => { open = false; } });
       let tx = 88;
       for (const [label, kind] of [[`요리 ${total('dish')}`, 'dish'], [`해산물 ${total('fish')}`, 'fish']] as const) {
+        if (kind === 'dish' && tab !== 'dish' && !total('dish')) continue; // 요리는 손님에게 바로 내므로 예전에 만들어 둔 것이 있을 때만 보인다
         write(c, '', 0, 0, 14.5, ink);
         const w = c.measureText(label).width + 30, on = tab === kind;
         box(tx, 21, w, 32, 16, on ? accent : card);
@@ -154,7 +157,7 @@ export function createMarket(album: Album, game: Game, today: () => number, sold
       dark = night;
       plate.mesh.visible = open;
       if (!open) return;
-      sort(total('dish') || !total('fish') ? 'dish' : 'fish');
+      sort(total('dish') ? 'dish' : 'fish');
       this.layout();
     },
     layout(): void {

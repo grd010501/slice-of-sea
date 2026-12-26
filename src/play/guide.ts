@@ -4,7 +4,7 @@ import { Plate } from './plate';
 import { framed, tone, write } from './skin';
 
 /** 튜토리얼이 기다리는 행동. food는 지금 만들 수 있는 요리의 재료를 구한 것 */
-export type Deed = 'swim' | 'food' | 'cook' | 'sell';
+export type Deed = 'swim' | 'food' | 'cook';
 /** 화살표로 가리키는 것 */
 export type Mark = 'dock' | 'house' | 'wheel' | 'hearts' | 'sell' | 'book' | 'skip';
 interface Card { title: string; lines: string[]; mark?: Mark }
@@ -23,8 +23,8 @@ const LESSONS: Lesson[] = [
     ? { title: `${met.name} 획득!`, lines: met.more ? ['잘했어요! 재료가 조금 더 있으면 요리할 수 있어요.', '하나 더 잡아 보세요.'] : ['이 재료는 양념이 있어야 요리할 수 있어요.', '정어리나 광어, 바닥의 소라를 찾아보세요.'] }
     : { title: '작살로 잡기', lines: [`생물을 화면 가운데에 맞추고 ${touch ? '화면을 누르세요' : '클릭하세요'}.`, '작살은 멀리 가지 못해요. 조준점이 노래질 때까지', '다가가세요. 바닥의 조개와 해초는 손으로 주워요.'] }) },
   { at: 'any', card: () => ({ title: '덤벼드는 생물 조심', mark: 'hearts', lines: ['하루에 세 번 공격당하면 쓰러져서 다음 날 깨어나요.', '달려들 때 작살을 맞히면 물러나요.'] }) },
-  { at: 'isle', until: 'cook', card: () => ({ title: '요리하기', mark: 'house', lines: ["집을 누르고 '요리하기'를 눌러 보세요.", '상인이 오기 전에는 해산물만으로 만드는', '요리만 할 수 있어요.'] }) },
-  { at: 'isle', until: 'sell', card: () => ({ title: '팔기', mark: 'sell', lines: ["만든 요리를 '팔기'에서 팔아 보세요.", '같은 것을 하루에 많이 팔면 값이 조금씩 내려가요.'] }) },
+  { at: 'isle', until: 'cook', card: () => ({ title: '요리하기', mark: 'house', lines: ["집을 누르고 '요리하기'를 눌러 보세요.", '오늘 낼 메뉴와 개수를 고르면 주문이 들어와요.', '영업이 끝나면 정산하고 다음 날이 돼요.'] }) },
+  { at: 'isle', card: () => ({ title: '팔기', mark: 'sell', lines: ["남은 해산물은 '팔기'에서 바로 팔 수 있어요.", '요리해서 손님에게 내면 더 비싸게 받아요.'] }) },
   { at: 'isle', card: () => ({ title: '도감', mark: 'book', lines: ['잡은 해산물과 만들 수 있는 메뉴가 모여 있어요.', '새로운 생물을 찾아 도감을 채워 보세요.'] }) },
   { at: 'isle', card: () => ({ title: '준비 끝!', mark: 'skip', lines: ["하루를 일찍 마치고 싶으면 '다음 날'을 누르세요.", '이제 마음껏 바다를 즐겨 보세요.'] }) },
 ];

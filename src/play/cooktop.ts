@@ -319,15 +319,16 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       const v = carried[name]!;
       larder.take(name, V(0, v === 'board' ? 0 : 0.46, 0).add(spotOf(v)), 9, () => { vessels[v].visible = true; larder.goods.get(name)!.mode = 'gone'; landed(); });
     },
-    /** 새 요리를 시작한다 */
-    begin(m: Menu, dark: boolean, steps: Step[], plain = false): void {
+    /** 새 요리를 시작한다. 주문을 기다리는 동안의 빈 주방도 이것으로 차린다 */
+    begin(m: Menu, dark: boolean, steps: Step[], plain = false, smooth = false): void {
       wipe();
       kitchen.night(dark);
       sun.color.set(dark ? 0xffcf96 : 0xffecd2); sun.intensity = dark ? 1.35 : 2.45; sky.intensity = dark ? 0.16 : 0.4; scene.environmentIntensity = dark ? 0.3 : 0.52; // 밤에는 천장등 하나만 켠 듯 어둑하고 따뜻하게
       for (const g of Object.values(vessels)) g.visible = false;
       vessels.bowl.visible = steps.some((s) => s.on === 'bowl');
       resting.visible = false;
-      fresh = snap = true;
+      fresh = true;
+      snap = !smooth; // 주방을 보던 중이면 화면이 튀지 않게 이어서 움직인다
       stock(steps);
       larder.reset();
       menu = m;

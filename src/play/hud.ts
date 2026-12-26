@@ -8,6 +8,7 @@ import { ENERGY, coins } from './economy';
 import { createRest, ring as drawRing } from './rest';
 import { FACTS } from './facts';
 import { createEyes } from './eyes';
+import type { createSettle } from './settle';
 import type { Guide, Mark } from './guide';
 import { createLeave } from './leave';
 import type { createPanel } from './panel';
@@ -163,7 +164,7 @@ export interface HudState {
  * 왼쪽 위 날짜와 에너지(바닷속에서는 옆에 목숨), 오른쪽 위 돈과 설정, 왼쪽 아래 도감과 팔기, 오른쪽 아래 다음 날.
  * PC의 바닷속에는 커서가 없으므로 버튼마다 누를 키를 함께 보여 준다
  */
-export function createHud(actions: Actions, codex: ReturnType<typeof createCodex>, kitchen: ReturnType<typeof createKitchen>, market: ReturnType<typeof createMarket>, panel: ReturnType<typeof createPanel>, guide: Guide) {
+export function createHud(actions: Actions, codex: ReturnType<typeof createCodex>, kitchen: ReturnType<typeof createKitchen>, market: ReturnType<typeof createMarket>, panel: ReturnType<typeof createPanel>, guide: Guide, settle: ReturnType<typeof createSettle>) {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
   const skip = new Plate(132, 52), gear = new Plate(BUTTON, BUTTON), clock = new Plate(208, 60);
@@ -231,7 +232,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   let lastPlace = '';
   let lastDark = false, hintAlpha = 0, onHint = false, heartKey = '', lastLives = LIVES, ache = 0;
   let energy = -1, energyKey = '', tired = 0, lastEnergy = ENERGY, money = -1, moneyKey = '';
-  const busy = () => curtain.busy || eyes.busy || rest.busy;
+  const busy = () => curtain.busy || eyes.busy || rest.busy || settle.busy;
   let pop = 0, asked: Spot | null = null, clockTime = 0, power = 0;
 
   let k = 1, pk = 1; // 휴대폰에서는 버튼과 방향키를 줄인다
@@ -444,7 +445,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     set hidden(v: boolean) { hidden = v; if (v) panel.toggle(false); },
     get busy() { return busy(); },
     /** 목숨을 다 잃고 눈을 감았다 뜨는 중 */
-    get asleep() { return eyes.busy || rest.busy; },
+    get asleep() { return eyes.busy || rest.busy || settle.busy; },
     /** 에너지를 다 써서 잠드는 중 */
     get resting() { return rest.busy; },
     /** 섬으로 돌아갈지 묻는 알림창 */
@@ -460,13 +461,14 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     /** 누르는 순간: 버튼이 눌리고, 막대는 잡힌다 */
     hold(x: number, y: number): void {
       onHint = !busy() && !leave.open && !reading() && overHint(x, y) && !at(x, y) && !panel.contains(x, y);
-      if (kitchen.open) kitchen.hold(x, y);
+      if (kitchen.open && !busy()) kitchen.hold(x, y);
       if (busy() || reading() || leave.open) return;
       if (panel.contains(x, y)) panel.grab(x, y); else held = at(x, y)?.plate ?? null;
     },
     release(): void { held = null; panel.release(); kitchen.release(); },
     /** 버튼을 눌렀으면 true. 장면을 바꾸거나 도감을 보는 동안에는 바다를 누를 수 없다. */
     press(x: number, y: number): boolean {
+      if (settle.busy) settle.press();
       if (busy()) return true;
       if (reading()) { (codex.open ? codex : market.open ? market : kitchen).press(x, y); return true; }
       if (leave.open) {
@@ -510,6 +512,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       eyes.update(dt);
       leave.update(dt);
       rest.update(dt);
+      settle.update(dt);
       market.update();
       curtain.update(dt, s.night);
       loader.update(dt, curtain.waiting);
@@ -632,6 +635,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       if (!kitchen.cooking) renderer.render(scene, camera);
       kitchen.render(renderer, camera);
       eyes.render(renderer);
+      settle.render(renderer, camera);
       renderer.autoClear = true;
     },
   };

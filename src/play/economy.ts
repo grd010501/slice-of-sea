@@ -8,6 +8,10 @@ export const ENERGY = 100;
 export const DRAIN = { isle: 0.1, sea: 0.2 } as const;
 /** 작살 한 번, 손으로 줍기, 요리 한 번 */
 export const EFFORT = { shot: 1, pick: 0.5, cook: 3 } as const;
+/** 하루에 받을 수 있는 주문 */
+export const ORDERS = 8;
+/** 모든 과정을 잘했을 때와 기다리는 시간의 절반 안에 냈을 때의 팁. 요리 값에 곱한다 */
+export const TIP = { skill: 0.3, quick: 0.1 } as const;
 /** 처음 가진 돈 */
 export const START = 500;
 

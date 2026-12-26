@@ -80,7 +80,7 @@ function outline(m: Menu): Draft[] {
   const weed = main.id === 'wakame' || main.id === 'kelp', soft = weed || ['octopus', 'squid', 'cucumber'].includes(main.id);
   const shellfish = !soft && !['flounder', 'stingray'].includes(main.id) && ['bed', 'crawl', 'drift'].includes(main.habit);
   const wash: Draft = { kind: 'wash', tab: '손질', say: '눌러서 깨끗이 씻어요', on: 'board' };
-  const cut = (kind: 'score' | 'slice' | 'even'): Draft => (shellfish ? wash : { kind, on: 'board', tab: kind === 'score' ? '칼집' : '손질', say: kind === 'score' ? '눌러서 칼집을 내요' : kind === 'slice' ? '눌러서 토막 내요' : '표시가 가운데 올 때 눌러 고르게 썰어요' });
+  const cut = (kind: 'score' | 'slice' | 'even'): Draft => (shellfish ? wash : { kind, on: 'board', tab: kind === 'score' ? '칼집' : '손질', say: kind === 'score' ? '눌러서 칼집을 내요' : kind === 'slice' ? '눌러서 토막 내요' : '노란 자리에 올 때 눌러 고르게 썰어요' });
   const season = (on: Vessel, tab = '양념'): Draft => ({ kind: 'season', tab, say: '레시피대로 넣어요', on });
   const heat = (on: Vessel, tab: string, flip = false): Draft => ({ kind: 'heat', tab, say: '노란 자리에 올 때 눌러요', on, flip });
   const stir = (on: Vessel, tab = '젓기'): Draft => ({ kind: 'stir', tab, say: '동그랗게 돌려 주세요', on });
