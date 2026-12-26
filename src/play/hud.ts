@@ -209,6 +209,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, sell.mesh, skip.mesh, gear.mesh, sail.mesh, cook.mesh, out.mesh, book.mesh, alert.mesh, sign.mesh, pad.mesh, tooFar.mesh, ...keys.map((o) => o.cap.mesh), guide.group, leave.group, panel.mesh, codex.mesh, market.mesh, shop.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
   const asks: { spot: Spot; plate: Plate; grow: number }[] = [{ spot: 'dock', plate: sail, grow: 0 }, { spot: 'house', plate: cook, grow: 0 }];
   const reading = () => codex.open || kitchen.open || market.open || shop.open; // 도감, 주방, 팔기, 상인의 가게를 펼쳤다
+  const browsing = () => shop.open && !codex.open; // 가게에서는 도감 버튼을 그대로 둔다
   sail.mesh.visible = cook.mesh.visible = out.mesh.visible = alert.mesh.visible = sign.mesh.visible = false;
   const buttons = [
     { plate: skip, act: actions.nextDay }, { plate: gear, act: actions.settings },
@@ -465,12 +466,12 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     dismiss(): void { if (hintAlpha > 0) hintTime = 0; },
     over: (x: number, y: number) => busy() || leave.open || guide.contains(x, y) || overHint(x, y) || reading() || panel.contains(x, y) || !!at(x, y),
     /** 마우스가 올라간 버튼이 살짝 커진다 */
-    hover(x: number, y: number): void { if (leave.open) leave.hover(x, y); hot = busy() || reading() || leave.open || panel.contains(x, y) ? null : at(x, y)?.plate ?? null; panel.hover(x, y); },
+    hover(x: number, y: number): void { if (leave.open) leave.hover(x, y); hot = busy() || (reading() && !browsing()) || leave.open || panel.contains(x, y) ? null : at(x, y)?.plate ?? null; panel.hover(x, y); },
     /** 누르는 순간: 버튼이 눌리고, 막대는 잡힌다 */
     hold(x: number, y: number): void {
       onHint = !busy() && !leave.open && !reading() && overHint(x, y) && !at(x, y) && !panel.contains(x, y);
       if (kitchen.open && !busy()) kitchen.hold(x, y);
-      if (busy() || reading() || leave.open) return;
+      if (busy() || (reading() && !browsing()) || leave.open) return;
       if (panel.contains(x, y)) panel.grab(x, y); else held = at(x, y)?.plate ?? null;
     },
     release(): void { held = null; panel.release(); kitchen.release(); },
@@ -478,6 +479,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     press(x: number, y: number): boolean {
       if (settle.busy) settle.press();
       if (busy()) return true;
+      if (browsing() && at(x, y)?.plate === book) { actions.codex(); return true; }
       if (reading()) { (codex.open ? codex : market.open ? market : shop.open ? shop : kitchen).press(x, y); return true; }
       if (leave.open) {
         const on = leave.press(x, y);
@@ -523,6 +525,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       settle.update(dt);
       market.update();
       shop.update();
+      codex.update();
       curtain.update(dt, s.night);
       loader.update(dt, curtain.waiting);
       panel.update(dt, dark, s.diving);
@@ -534,7 +537,9 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       const clean = hidden || reading(); // 도감을 펼치면 뒤의 표시는 치운다
       out.mesh.visible = s.diving && stage.touch && !panel.open && !clean;
       gear.mesh.visible = !panel.open && !clean;
-      book.mesh.visible = skip.mesh.visible = clock.mesh.visible = !clean;
+      book.mesh.visible = !clean || (browsing() && !hidden);
+      shop.mesh.visible = browsing();
+      skip.mesh.visible = clock.mesh.visible = !clean;
       sell.mesh.visible = purse.mesh.visible = !s.diving && !clean;
       if (panel.open) purse.mesh.visible = false;
       wheel.mesh.visible = !clean;

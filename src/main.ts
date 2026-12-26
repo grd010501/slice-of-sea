@@ -212,9 +212,11 @@ const shop = createShop(album, game, sound, {
   today: () => daylight.day, dateOf: daylight.dateOf, first: () => game.meet === 0 || game.meet === 1,
   bought: () => { guide.did('buy'); trader.greet(); save(); },
 });
-album.loaded = () => { kitchen.refresh(); market.refresh(); shop.refresh(); };
+album.loaded = () => { kitchen.refresh(); market.refresh(); shop.refresh(); codex.refresh(); };
+codex.basket = shop.cart; // 도감에서 담은 재료까지 함께 센다
 const reading = () => codex.open || kitchen.open || market.open || shop.open;
-const openCodex = () => { if (kitchen.open) kitchen.toggle(false); if (kitchen.open) return; if (market.open) market.toggle(false); if (shop.open) shop.toggle(false); panel.toggle(false); game.fresh = false; codex.toggle(daylight.night > 0.5); };
+/** 가게에서 펼치면 요리 도감이 나오고, 닫으면 담아 둔 그대로 가게로 돌아온다 */
+const openCodex = () => { if (kitchen.open) kitchen.toggle(false); if (kitchen.open) return; if (market.open) market.toggle(false); panel.toggle(false); if (!shop.open) game.fresh = false; codex.toggle(daylight.night > 0.5, shop.open); };
 
 /** 주방은 메인섬의 집에 있다 */
 const openKitchen = () => { if (diving || hud.busy || daylight.skipping) return; if (codex.open) openCodex(); if (market.open) market.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); kitchen.toggle(daylight.night > 0.5); };
@@ -223,7 +225,7 @@ const openKitchen = () => { if (diving || hud.busy || daylight.skipping) return;
 const openMarket = () => { if (diving || hud.busy || kitchen.cooking) return; if (codex.open) openCodex(); if (kitchen.open) kitchen.toggle(false); if (shop.open) shop.toggle(false); hud.ask(null); panel.toggle(false); market.toggle(daylight.night > 0.5); };
 
 /** 상인의 배를 누르면 바로 가게가 열린다 */
-const openShop = () => { if (diving || hud.busy || kitchen.cooking || !trader.here) return; if (codex.open) openCodex(); if (kitchen.open) kitchen.toggle(false); if (market.open) market.toggle(false); hud.ask(null); panel.toggle(false); shop.toggle(daylight.night > 0.5); if (shop.open) { trader.greet(); guide.did('shop'); } };
+const openShop = () => { if (diving || hud.busy || kitchen.cooking || !trader.here) return; if (codex.open) { openCodex(); if (shop.open) return; } if (kitchen.open) kitchen.toggle(false); if (market.open) market.toggle(false); hud.ask(null); panel.toggle(false); shop.toggle(daylight.night > 0.5); if (shop.open) { trader.greet(); guide.did('shop'); } };
 
 /** 상인은 7일마다 와서 하루 동안 머문다. 섬에 있고 화면이 비었을 때 들어온다 */
 const callTrader = () => {

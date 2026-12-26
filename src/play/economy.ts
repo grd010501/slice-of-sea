@@ -1,6 +1,6 @@
 import type { Species } from '../dive/species';
 import type { Menu } from './menus';
-import { PANTRY, seasoning } from './recipes';
+import { seasoning } from './recipes';
 
 /** 하루에 쓸 수 있는 에너지. 다 쓰면 저장하고 잠든다 */
 export const ENERGY = 100;
@@ -27,16 +27,13 @@ const CATCH: Record<string, number> = {
   scallop: 9, oyster: 8, mussel: 6, clam: 6, abalone: 16, conch: 9, urchin: 11, cucumber: 11, starfish: 5, seahorse: 14, wakame: 5, kelp: 5,
   jellyfish: 26, bigJelly: 78, stingray: 82, manta: 175, turtle: 95, dolphin: 170, blacktip: 185, hammerhead: 340, orca: 430, whaleShark: 440, whale: 500,
 };
-/** 양념과 부재료를 한 번 쓸 만큼의 값. 상인에게 살 때의 기준이고, 요리 값에도 들어 있다 */
+/** 양념과 부재료 하나의 값. 하나로 한 접시를 만든다. 상인에게 사는 값이고, 요리 값에도 들어 있다 */
 export const GOODS: Record<string, number> = {
   소금: 2, 후추: 3, 설탕: 3, 고춧가루: 4, 카레가루: 8, 강황: 8, 밀가루: 3, 빵가루: 3, 참깨: 4, 간장: 4, 식초: 3, 식용유: 4, 올리브유: 7, 참기름: 7, 맛술: 5, 화이트와인: 12,
   우유: 5, 생크림: 9, 콩물: 6, 코코넛밀크: 10, 마요네즈: 5, 고추장: 5, 된장: 5, 고추냉이: 8, 버터: 8, 치즈: 12, 두부: 5,
   마늘: 4, 양파: 4, 생강: 4, 대파: 3, 고추: 4, 무: 4, 감자: 4, 토마토: 6, 레몬: 5, 버섯: 7, 허브: 6, 채소: 5, 김치: 6, 김: 4, 달걀: 5, 쌀: 5, 파스타면: 6, 국수: 5, 빵: 6, 또띠아: 5,
 };
 
-/** 상인에게 한 묶음을 사면 쓸 수 있는 횟수. 가루와 액체는 오래 쓴다 */
-export const packOf = (name: string): number => (PANTRY[name].fall === 'chunk' ? 5 : 10);
-export const packPrice = (name: string): number => GOODS[name] * packOf(name);
 export const fishPrice = (s: Species): number => CATCH[s.id];
 export const goodsCost = (m: Menu): number => seasoning(m).reduce((sum, name) => sum + GOODS[name], 0);
 /** 요리 한 접시의 값. 재료를 그냥 파는 것보다 늘 이득이고, 어려운 재료일수록 솜씨 값이 붙는다. plain은 양념 없이 만든 값 */

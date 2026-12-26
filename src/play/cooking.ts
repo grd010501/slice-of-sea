@@ -295,7 +295,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
   };
   /** 가리킨 물건이나 문의 이름 */
   const label = () => {
-    const hot = top!.larder.hot, text = !hot ? '' : 'item' in hot ? `${hot.item.name}${goods[hot.item.name] && hot.item.place.id !== 'low' ? `  ${goods[hot.item.name]}번` : ''}` : `${hot.place.label} ${hot.place.doors.length ? '열기' : '보기'}`;
+    const hot = top!.larder.hot, text = !hot ? '' : 'item' in hot ? `${hot.item.name}${goods[hot.item.name] && hot.item.place.id !== 'low' ? `  ${goods[hot.item.name]}개` : ''}` : `${hot.place.label} ${hot.place.doors.length ? '열기' : '보기'}`;
     tag.mesh.visible = !!text && !served;
     if (!hot || !text) { named = ''; return; }
     if (text !== named) {

@@ -1,11 +1,9 @@
 import * as THREE from 'three';
 import portrait from '../assets/merchant.webp';
 import { stage } from '../core/stage';
-import { VISIT, coins, packOf, packPrice } from './economy';
-import { type Menu, MENUS, canCook } from './menus';
+import { GOODS, VISIT, coins } from './economy';
 import type { Album } from './photo';
 import { Plate } from './plate';
-import { isBare, seasoning } from './recipes';
 import type { Game } from './save';
 import { coin, cross, framed, pager, tone, write } from './skin';
 import type { Sound } from './sound';
@@ -18,39 +16,29 @@ const clamp = THREE.MathUtils.clamp;
 
 interface Visit { today: () => number; dateOf: (day: number) => string; /** 처음 만나 사는 법을 알려 주는 중 */ first: () => boolean; bought: () => void }
 
-/** 상인의 가게: 왼쪽에 상인, 가운데에 양념과 부재료, 오른쪽에 그 재료가 드는 요리와 값. 묶음을 담아 한꺼번에 산다 */
+/** 상인의 가게: 왼쪽에 상인, 가운데에 양념과 부재료, 오른쪽에 담은 것과 값. 하나를 사면 한 접시에 쓴다 */
 export function createShop(album: Album, game: Game, sound: Sound, visit: Visit) {
   const plate = new Plate(100, 100), face = new Image();
   plate.mesh.visible = false;
   plate.mesh.renderOrder = 5;
-  let open = false, dark = false, stale = false, tab = 0, page = 0, pages = 1, chosen = '소금', thanks = false;
+  let open = false, dark = false, stale = false, tab = 0, page = 0, pages = 1, thanks = false;
   let zones: { x: number; y: number; w: number; h: number; act: () => void }[] = [];
   const cart = new Map<string, number>();
   face.src = portrait;
   void face.decode().then(() => { stale = true; }, () => undefined);
 
-  const total = () => [...cart].reduce((sum, [name, n]) => sum + packPrice(name) * n, 0);
+  const total = () => [...cart].reduce((sum, [name, n]) => sum + GOODS[name] * n, 0);
   const change = (name: string, d: number) => {
-    chosen = name;
     const n = (cart.get(name) ?? 0) + d;
-    if (d > 0 && total() + packPrice(name) > game.money) return sound.step(false);
+    if (d > 0 && total() + GOODS[name] * d > game.money) return sound.step(false);
     if (n > 0) cart.set(name, n); else cart.delete(name);
     thanks = false;
     sound.tick();
   };
-  /** 이 요리에 모자란 것을 하나씩 담는다 */
-  const fill = (m: Menu) => {
-    const miss = seasoning(m).filter((name) => !game.goods[name] && !cart.has(name));
-    if (!miss.length) return sound.tick();
-    if (total() + miss.reduce((sum, name) => sum + packPrice(name), 0) > game.money) return sound.step(false);
-    for (const name of miss) cart.set(name, 1);
-    thanks = false;
-    sound.take();
-  };
   const buy = () => {
     if (!cart.size || total() > game.money) return;
     game.money -= total();
-    for (const [name, n] of cart) game.goods[name] = (game.goods[name] ?? 0) + packOf(name) * n;
+    for (const [name, n] of cart) game.goods[name] = (game.goods[name] ?? 0) + n;
     cart.clear();
     thanks = true;
     sound.coins();
@@ -65,12 +53,12 @@ export function createShop(album: Album, game: Game, sound: Sound, visit: Visit)
   const draw = () => {
     const W = plate.w, H = plate.h, tall = W > 940 && H > 520;
     const look = tone(dark), { ink, soft, card, accent } = look, gold = dark ? '#ffd873' : '#a8690e', pale = dark ? 'rgba(127,208,220,0.22)' : 'rgba(31,127,140,0.16)', dim = dark ? 'rgba(255,255,255,0.1)' : 'rgba(110,90,60,0.14)';
-    const left = tall ? 262 : Math.min(176, W * 0.215), side = tall ? 246 : Math.min(186, W * 0.225), top = tall ? 70 : 54, end = H - 20;
-    const gx = 20 + left + 12, gw = W - left - side - 64, gy = top + (tall ? 46 : 36), list = TABS[tab][1].split(' ');
-    const cols = Math.max(3, Math.floor(gw / (tall ? 122 : 92))), rows = Math.max(1, Math.floor((end - gy) / (tall ? 156 : 112))), per = cols * rows;
+    const left = tall ? 262 : Math.min(176, W * 0.215), side = tall ? 246 : Math.min(180, W * 0.22), top = tall ? 70 : 50, end = H - (tall ? 20 : 16);
+    const gx = 20 + left + 12, gw = W - left - side - 64, gy = top + (tall ? 42 : 31), list = TABS[tab][1].split(' ');
+    const cols = Math.max(3, Math.floor(gw / (tall ? 122 : 92))), rows = Math.max(1, Math.floor((end - gy - (tall ? 34 : 24)) / (tall ? 178 : 150))), per = cols * rows;
     pages = Math.max(1, Math.ceil(list.length / per));
     page = Math.min(page, pages - 1);
-    const gh = end - gy - (pages > 1 ? (tall ? 34 : 26) : 0), cw = gw / cols, ch = Math.min(gh / rows, tall ? 190 : 150);
+    const gh = end - gy - (pages > 1 ? (tall ? 34 : 24) : 0), cw = gw / cols, ch = Math.min(gh / rows, tall ? 250 : 200);
     zones = [];
     plate.draw((c) => {
       const box = (x: number, y: number, w: number, h: number, r: number, fill: string) => { c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = fill; c.fill(); };
@@ -122,50 +110,51 @@ export function createShop(album: Album, game: Game, sound: Sound, visit: Visit)
       });
       const bill = total();
       list.slice(page * per, page * per + per).forEach((item, k) => {
-        const x = gx + (k % cols) * cw + (k % cols ? 3 : 0), y = gy + Math.floor(k / cols) * ch + 3, w = cw - (k % cols ? 6 : 3), h = ch - 6, n = cart.get(item) ?? 0, own = game.goods[item] ?? 0, price = packPrice(item), can = bill + price <= game.money;
-        const foot = tall ? 78 : 56, art = Math.min(w - 10, h - foot);
+        const x = gx + (k % cols) * cw + (k % cols ? 3 : 0), y = gy + Math.floor(k / cols) * ch + 3, w = cw - (k % cols ? 6 : 3), h = ch - 6, n = cart.get(item) ?? 0, own = game.goods[item] ?? 0, price = GOODS[item], can = (d: number) => bill + price * d <= game.money;
+        const foot = tall ? 108 : 84, art = Math.min(w - 10, h - foot);
         box(x, y, w, h, 14, card);
-        if (item === chosen || n) { c.strokeStyle = n ? accent : dark ? 'rgba(127,208,220,0.45)' : 'rgba(31,127,140,0.4)'; c.lineWidth = n ? 2.5 : 1.6; c.stroke(); }
-        c.globalAlpha = n || can ? 1 : 0.45;
+        if (n) { c.strokeStyle = accent; c.lineWidth = 2.5; c.stroke(); }
+        c.globalAlpha = n || can(1) ? 1 : 0.45;
         album.item(c, item, x + (w - art) / 2, y + 4, art);
         c.globalAlpha = 1;
-        if (own) { const t = `${own}번`; write(c, '', 0, 0, 11.5, ink); const bw = c.measureText(t).width + 13; box(x + w - bw - 5, y + 5, bw, 20, 10, look.paper); write(c, t, x + w - 5 - bw / 2, y + 19, 11.5, accent, 'center'); }
+        if (own) { const t = `${coins(own)}개`; write(c, '', 0, 0, 11.5, ink); const bw = c.measureText(t).width + 13; box(x + w - bw - 5, y + 5, bw, 20, 10, look.paper); write(c, t, x + w - 5 - bw / 2, y + 19, 11.5, accent, 'center'); }
         const ny = y + h - foot + (tall ? 18 : 13), ns = tall ? 15 : 12.5, wide = money(price, x + w - 8, ny, tall ? 13.5 : 11.5, gold);
         fit(item, x + 8, ny, ns, w - wide - 21, ink);
-        const r = tall ? 17 : 13, cy = y + h - r - (tall ? 10 : 7);
+        const r = tall ? 17 : 14, more = tall ? 25 : 22, by = y + h - more - (tall ? 8 : 6), cy = by - r - (tall ? 7 : 5), half = (w - 21) / 2;
         knob(x + 8 + r, cy, r, false, n > 0, () => change(item, -1));
-        knob(x + w - 8 - r, cy, r, true, can, () => change(item, 1));
-        if (n) write(c, String(n), x + w / 2, cy + (tall ? 7 : 6), tall ? 20 : 16, accent, 'center'); else fit(`${packOf(item)}번분`, x + w / 2, cy + 5, tall ? 13 : 11, w - r * 4 - (tall ? 22 : 17), soft, 'center');
-        zones.push({ x, y, w, h, act: () => { chosen = item; if (can) change(item, 1); } });
+        knob(x + w - 8 - r, cy, r, true, can(1), () => change(item, 1));
+        fit(coins(n), x + w / 2, cy + (tall ? 7 : 6), tall ? 20 : 17, w - r * 4 - 19, n ? accent : soft, 'center');
+        [10, 100].forEach((d, i) => { // 한꺼번에 담기
+          const bx = x + 8 + i * (half + 5), live = can(d);
+          box(bx, by, half, more, more / 2, live ? pale : dim);
+          write(c, `+${d}`, bx + half / 2, by + more / 2 + (tall ? 5 : 4.5), tall ? 14 : 12.5, live ? accent : soft, 'center');
+          zones.push({ x: bx - 2, y: by - 3, w: half + 4, h: more + 8, act: () => change(item, d) });
+        });
       });
       if (pages > 1) for (const { d, ...zone } of pager(c, gx + gw / 2, end - 3, page, pages, look)) zones.push({ ...zone, act: () => { page = clamp(page + d, 0, pages - 1); } });
 
-      // 오른쪽: 고른 재료가 드는 요리와 값
-      const dx = W - side - 20, dy = top, dh = end - top, button = tall ? 52 : 40, bottom = dy + dh - button - (tall ? 12 : 8), line = tall ? 26 : 19, sums = bottom - line * 2 - (tall ? 14 : 8);
+      // 오른쪽: 담은 것과 값
+      const dx = W - side - 20, dy = top, dh = end - top, button = tall ? 52 : 40, bottom = dy + dh - button - (tall ? 12 : 8), line = tall ? 26 : 20, sums = bottom - line - (tall ? 14 : 9), packs = cart.size;
       box(dx, dy, side, dh, 18, card);
-      const uses = MENUS.map((m, i) => ({ m, i, ready: canCook(m, game) })).filter(({ m }) => seasoning(m).includes(chosen)).sort((a, b) => +b.ready - +a.ready || +isBare(b.m) - +isBare(a.m));
-      const pic = tall ? 58 : 36;
-      album.item(c, chosen, dx + 10, dy + 8, pic);
-      fit(chosen, dx + pic + 18, dy + (tall ? 34 : 24), tall ? 19 : 15, side - pic - 30, ink);
-      fit(game.goods[chosen] ? `${game.goods[chosen]}번 쓸 수 있어요` : '아직 없어요', dx + pic + 18, dy + (tall ? 57 : 40), tall ? 13.5 : 11.5, side - pic - 30, game.goods[chosen] ? accent : soft);
-      const from = dy + pic + (tall ? 34 : 24), step = tall ? 43 : 29, room = Math.max(0, Math.floor((sums - from - (tall ? 38 : 22)) / step));
-      fit('누르면 모자란 재료를 담아요', dx + 14, from, tall ? 13 : 11, side - 28, soft);
-      uses.slice(0, room).forEach(({ m, i, ready }, k) => {
-        const y = from + 8 + k * step, h = step - 5, need = seasoning(m), got = need.filter((name) => game.goods[name] || cart.has(name)).length, s = h - 2;
-        box(dx + 10, y, side - 20, h, 10, got === need.length ? pale : dim);
-        album.dish(c, i, dx + 13, y + 1, s);
-        const t = `${got} / ${need.length}`;
-        write(c, t, dx + side - 18, y + h / 2 + 4.5, tall ? 13 : 11, got === need.length ? accent : soft, 'right');
-        fit(m.name, dx + 19 + s, y + h / 2 + 5, tall ? 14.5 : 12, side - s - 50 - (tall ? 32 : 24), ready ? ink : soft);
-        zones.push({ x: dx + 10, y, w: side - 20, h, act: () => fill(m) });
+      write(c, '담은 것', dx + 14, dy + (tall ? 30 : 21), tall ? 17 : 14, ink);
+      if (packs) write(c, `${coins([...cart.values()].reduce((sum, n) => sum + n, 0))}개`, dx + side - 14, dy + (tall ? 30 : 21), tall ? 15 : 12.5, soft, 'right');
+      const from = dy + (tall ? 44 : 29), step = tall ? 42 : 27, room = Math.max(1, Math.floor((sums - from - 4) / step)), all = [...cart].reverse(), shown = all.length > room ? room - 1 : room;
+      all.slice(0, shown).forEach(([name, n], k) => { // 방금 담은 것이 위에 온다
+        const y = from + k * step, h = step - 5, mid = y + h / 2, type = tall ? 14.5 : 12;
+        box(dx + 9, y, side - 18, h, 10, pale);
+        album.item(c, name, dx + 12, y + 1, h - 2);
+        const wide = money(GOODS[name] * n, dx + side - h - 9, mid + 5, type - 1, gold), room = side - h * 2 - wide - 30;
+        write(c, String(n), dx + side - h - 14 - wide, mid + 5, type, accent, 'right');
+        fit(name, dx + 15 + h, mid + 5, type, room - c.measureText(String(n)).width - 4, ink);
+        cross(c, dx + side - 9 - h / 2, mid, soft);
+        zones.unshift({ x: dx + side - 11 - h, y: y - 2, w: h + 4, h: step - 1, act: () => { cart.delete(name); sound.tick(); } });
       });
-      if (tall && room) fit(uses.some((o) => o.ready) ? '진한 글씨는 지금 해산물이 있는 요리' : '해산물은 바다에서 구해요', dx + side / 2, sums - 12, 12.5, side - 24, soft, 'center');
+      if (all.length > shown) write(c, `그 밖에 ${all.length - shown}가지`, dx + side / 2, from + shown * step + step / 2 + 2, tall ? 14 : 12, soft, 'center');
+      if (!packs) ['필요한 재료는 왼쪽 아래', "'도감'에서 볼 수 있어요."].forEach((t, i) => fit(t, dx + side / 2, (from + sums) / 2 + (i - 0.5) * (tall ? 24 : 18) + 5, tall ? 14.5 : 12, side - 24, soft, 'center'));
       c.fillStyle = dim; c.fillRect(dx + 14, sums, side - 28, 1.5);
-      const type = tall ? 16 : 13, packs = [...cart.values()].reduce((sum, n) => sum + n, 0);
-      write(c, '담은 것', dx + 16, sums + line - 1, type, soft);
-      write(c, `${packs}묶음`, dx + side - 16, sums + line - 1, type, ink, 'right');
-      write(c, '합계', dx + 16, sums + line * 2 - 1, type, soft);
-      money(bill, dx + side - 16, sums + line * 2 - 1, type, gold);
+      const type = tall ? 17 : 14;
+      write(c, '합계', dx + 16, sums + line, type, soft);
+      money(bill, dx + side - 16, sums + line, type, gold);
       box(dx + 12, bottom, side - 24, button, button / 2, packs ? accent : dim);
       write(c, packs ? '사기' : '재료를 담아 주세요', dx + side / 2, bottom + button / 2 + 6, tall ? 18 : 14, packs ? look.onAccent : soft, 'center');
       if (packs) zones.push({ x: dx + 12, y: bottom, w: side - 24, h: button, act: buy });
@@ -174,6 +163,8 @@ export function createShop(album: Album, game: Game, sound: Sound, visit: Visit)
 
   return {
     mesh: plate.mesh,
+    /** 지금 담아 둔 것 */
+    cart: cart as ReadonlyMap<string, number>,
     get open() { return open; },
     toggle(night: boolean): void {
       open = !open;
@@ -185,8 +176,9 @@ export function createShop(album: Album, game: Game, sound: Sound, visit: Visit)
       this.layout();
     },
     layout(): void {
-      plate.resize(Math.min(1120, stage.w - 20), Math.min(680, stage.h - 24));
-      plate.mesh.position.set(Math.round(stage.w / 2), Math.round(stage.h / 2), 0);
+      const small = stage.touch && stage.h < 600, gap = small ? 8 : 12, foot = small ? 60 : 82, h = Math.min(680, stage.h - gap - foot); // 아래에 도감 버튼 자리를 남긴다
+      plate.resize(Math.min(1120, stage.w - 20), h);
+      plate.mesh.position.set(Math.round(stage.w / 2), Math.round(Math.max(stage.h / 2, foot + h / 2)), 0);
       if (open) draw();
     },
     press(x: number, y: number): void {
