@@ -3,7 +3,7 @@ import portrait from '../assets/manager.webp';
 import { stage } from '../core/stage';
 import { ORDERS, VISIT } from './economy';
 import { Plate } from './plate';
-import { RIM, sheet, tone, write } from './skin';
+import { cross, tone, write } from './skin';
 
 /** 매니저가 건네는 말. 업무 안내만 하고 감상은 넣지 않는다(사용자 요구). when이 있으면 그때만 한다 */
 const LINES: { say: [string, string]; when?: (m: Moment) => boolean }[] = [
@@ -24,61 +24,82 @@ const LINES: { say: [string, string]; when?: (m: Moment) => boolean }[] = [
 export interface Moment { hour: string; served: boolean }
 export type Choice = 'cook' | 'stock' | 'close';
 
-const W = 600, BOX = 132, H = BOX + 12 + 54, GAP = 12;
-const CHOICES: { id: Choice; label: string; x: number; w: number }[] = [
-  { id: 'cook', label: '요리하기', x: 36, w: 188 }, { id: 'stock', label: '재고관리', x: 230, w: 188 }, { id: 'close', label: '닫기', x: 424, w: 140 },
-];
+/** 버튼 그림: 김이 오르는 냄비와 상자 */
+type C = CanvasRenderingContext2D;
+const pot = (c: C) => {
+  c.moveTo(-10, -3); c.lineTo(-10, 6); c.quadraticCurveTo(-10, 10, -6, 10); c.lineTo(6, 10); c.quadraticCurveTo(10, 10, 10, 6); c.lineTo(10, -3); c.closePath();
+  c.moveTo(-14, 0); c.lineTo(-10, 0); c.moveTo(10, 0); c.lineTo(14, 0);
+  for (const x of [-5, 0, 5]) { c.moveTo(x, -7); c.quadraticCurveTo(x + 2.5, -9.5, x, -12); }
+};
+const crate = (c: C) => {
+  c.moveTo(0, -11); c.lineTo(11, -5.5); c.lineTo(11, 6); c.lineTo(0, 11.5); c.lineTo(-11, 6); c.lineTo(-11, -5.5); c.closePath();
+  c.moveTo(-11, -5.5); c.lineTo(0, 0); c.lineTo(11, -5.5); c.moveTo(0, 0); c.lineTo(0, 11.5);
+};
+const PICKS: { id: Choice; label: string; icon: (c: C) => void }[] = [{ id: 'cook', label: '요리하기', icon: pot }, { id: 'stock', label: '재고관리', icon: crate }];
 
-/** 매니저를 눌렀을 때: 왼쪽에 상인의 가게처럼 크게 선 그림, 아래쪽에 매니저의 한마디와, 그 밑에 요리하기·재고관리·닫기 버튼 */
+const PAD = 14, BAR = 148, TAG = 24, PILL = 62, STEP = 72, PICK = 296, SEEN = 0.54, RATIO = 1300 / 482; // 화면에 보이는 그림은 머리부터 손에 든 서류까지
+interface Area { x: number; y: number; w: number; h: number }
+
+/** 매니저를 눌렀을 때(사용자가 고른 구성): 왼쪽에 배경 없이 크게 선 그림, 아래에 긴 대화창, 그 위 오른쪽에 요리하기·재고관리 버튼 */
 export function createTalk() {
-  const plate = new Plate(W, H), card = new Plate(100, 100), face = new Image(), group = new THREE.Group();
-  plate.mesh.renderOrder = card.mesh.renderOrder = 4;
-  group.add(plate.mesh, card.mesh);
+  const shade = new Plate(8, 340), figure = new Plate(100, 100), bar = new Plate(400, BAR + PAD * 2 + TAG), picks = new Plate(PICK + PAD * 2, STEP + PILL + PAD * 2), face = new Image(), group = new THREE.Group();
+  const parts = [shade, figure, bar, picks];
+  parts.forEach(({ mesh }, i) => { mesh.renderOrder = 4 + i * 0.1; group.add(mesh); });
   group.visible = false;
   face.src = portrait;
-  let open = false, dark = false, show = 0, small = 1, hot: Choice | null = null, held: Choice | null = null, say: string[] = [], typed = 0, last = -1, key = '', look = '';
-  void face.decode().then(() => { look = ''; }, () => undefined);
-  /** 그림: 상인의 가게처럼 머리부터 무릎까지 보인다 */
-  const pose = () => {
-    const t = tone(dark), { w, h } = card, iw = w - RIM * 2, ih = h - RIM * 2;
-    card.draw((c) => {
-      sheet(c, w, h, 22, t);
+  shade.draw((c) => { const g = c.createLinearGradient(0, 0, 0, 340); g.addColorStop(0, 'rgba(18,12,8,0)'); g.addColorStop(1, 'rgba(18,12,8,0.5)'); c.fillStyle = g; c.fillRect(0, 0, 8, 340); });
+  let open = false, dark = false, show = 0, small = 1, hot: Choice | null = null, held: Choice | null = null, say: string[] = [], typed = 0, last = -1, barKey = '', pickKey = '', posed = false;
+  let left = 0, low = 0, wide = 400; // 대화창의 왼쪽, 아래, 너비
+  void face.decode().then(() => { posed = false; }, () => undefined);
+  const pose = () => figure.draw((c) => {
+    if (!face.complete || !face.naturalWidth) return;
+    const w = figure.w - PAD * 2;
+    c.imageSmoothingQuality = 'high';
+    c.shadowColor = 'rgba(20,14,10,0.45)'; c.shadowBlur = PAD;
+    c.drawImage(face, PAD, PAD, w, w * RATIO);
+  });
+  const lit = (id: Choice) => (id === held ? 'rgba(0,0,0,0.14)' : id === hot ? 'rgba(255,255,255,0.18)' : '');
+  const drawPicks = () => picks.draw((c) => PICKS.forEach(({ id, label, icon }, i) => {
+    const y = PAD + i * STEP, mid = y + PILL / 2;
+    c.save();
+    c.shadowColor = 'rgba(30,20,12,0.3)'; c.shadowBlur = 12;
+    c.beginPath(); c.roundRect(PAD, y, PICK, PILL, PILL / 2); c.fillStyle = dark ? '#2f7f95' : '#1f7f8c'; c.fill();
+    c.restore();
+    if (lit(id)) { c.beginPath(); c.roundRect(PAD, y, PICK, PILL, PILL / 2); c.fillStyle = lit(id); c.fill(); }
+    c.save();
+    c.translate(PAD + 40, mid); c.scale(1.1, 1.1);
+    c.strokeStyle = '#ffffff'; c.lineWidth = 2.2; c.lineCap = c.lineJoin = 'round';
+    c.beginPath(); icon(c); c.stroke();
+    c.restore();
+    write(c, label, PAD + 72, mid + 7, 20, '#ffffff');
+    c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 2.6; c.lineCap = c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(PAD + PICK - 36, mid - 8); c.lineTo(PAD + PICK - 28, mid); c.lineTo(PAD + PICK - 36, mid + 8); c.stroke();
+  }));
+  const drawBar = () => {
+    const t = tone(dark), top = PAD + TAG;
+    let rest = Math.floor(typed);
+    bar.draw((c) => {
       c.save();
-      c.beginPath(); c.roundRect(RIM, RIM, iw, ih, 22); c.clip();
-      const g = c.createLinearGradient(0, RIM, 0, RIM + ih);
-      g.addColorStop(0, dark ? '#a6d2ee' : '#b9e0f7'); g.addColorStop(1, dark ? '#8cc0e2' : '#9fd0ef'); // 베이비블루(사용자 결정)
-      c.fillStyle = g; c.fillRect(RIM, RIM, iw, ih);
-      if (face.complete && face.naturalWidth) { const fw = iw * 0.94, fh = (fw * face.naturalHeight) / face.naturalWidth; c.imageSmoothingQuality = 'high'; c.drawImage(face, RIM + (iw - fw) / 2, 11, fw, fh); }
+      c.shadowColor = 'rgba(30,20,12,0.3)'; c.shadowBlur = 12;
+      c.beginPath(); c.roundRect(PAD, top, wide, BAR, 26); c.fillStyle = t.paper; c.fill();
       c.restore();
-      write(c, '', 0, 0, 17, t.ink);
-      const nw = c.measureText('매니저').width + 30, y = h - 56;
-      c.beginPath(); c.roundRect((w - nw) / 2, y, nw, 32, 16); c.fillStyle = t.accent; c.fill();
-      write(c, '매니저', w / 2, y + 22, 17, t.onAccent, 'center');
+      c.beginPath(); c.roundRect(PAD + 32, top - TAG + 2, 116, 44, 22); c.fillStyle = '#b9e0f7'; c.fill(); // 베이비블루(사용자 결정)
+      write(c, '매니저', PAD + 90, top - TAG + 30, 19, '#24506b', 'center');
+      say.forEach((line, i) => { write(c, line.slice(0, Math.max(0, rest)), PAD + 38, top + 68 + i * 36, 22, t.ink); rest -= line.length; });
+      if (hot === 'close' || held === 'close') { c.beginPath(); c.arc(PAD + wide - 36, top + 35, 20, 0, 7); c.fillStyle = held === 'close' ? 'rgba(128,110,80,0.28)' : 'rgba(128,110,80,0.16)'; c.fill(); }
+      cross(c, PAD + wide - 36, top + 35, t.ink);
     });
   };
-  const draw = () => {
-    const t = tone(dark);
-    let left = Math.floor(typed);
-    plate.draw((c) => {
-      sheet(c, W, BOX, 22, t);
-      say.forEach((line, i) => { write(c, line.slice(0, Math.max(0, left)), 34, 58 + i * 32, 20, t.ink); left -= line.length; });
-      for (const { id, label, x: bx, w } of CHOICES) {
-        const by = BOX + 12, main = id !== 'close';
-        c.save();
-        c.shadowColor = 'rgba(30,20,12,0.3)'; c.shadowBlur = 8;
-        c.beginPath(); c.roundRect(bx + 4, by + 3, w - 8, 46, 23);
-        c.fillStyle = main ? (dark ? '#2f7f95' : '#1f7f8c') : t.paper; c.fill();
-        c.restore();
-        if (id === hot || id === held) { c.beginPath(); c.roundRect(bx + 4, by + 3, w - 8, 46, 23); c.fillStyle = id === held ? 'rgba(0,0,0,0.14)' : main ? 'rgba(255,255,255,0.18)' : 'rgba(128,110,80,0.16)'; c.fill(); }
-        write(c, label, bx + w / 2, by + 32, 18, main ? '#ffffff' : t.ink, 'center');
-      }
-    });
+  /** 누를 자리. 화면 왼쪽 아래에서 잰 크기를 small로 나눈 값 */
+  const areas = (): Record<Choice, Area> => {
+    const x = left + wide - PICK, y = low + BAR + 26;
+    return { cook: { x, y: y + STEP, w: PICK, h: PILL }, stock: { x, y, w: PICK, h: PILL }, close: { x: left + wide - 64, y: low + BAR - 63, w: 56, h: 56 } };
   };
-  const local = (x: number, y: number) => [(x - group.position.x) / small + W / 2, (y - (stage.h - group.position.y)) / small + H / 2];
-  const at = (x: number, y: number): Choice | null => { const [u, v] = local(x, y); return CHOICES.find((b) => u >= b.x && u <= b.x + b.w && v >= BOX + 6 && v <= H + 6)?.id ?? null; };
-  const speak = (...lines: string[]) => { say = lines; typed = 0; };
+  const inside = (a: Area, x: number, y: number, grow = 0) => { const u = x / small, v = (stage.h - y) / small; return u >= a.x - grow && u <= a.x + a.w + grow && v >= a.y - grow && v <= a.y + a.h + grow; };
+  const at = (x: number, y: number): Choice | null => { const a = areas(); return (Object.keys(a) as Choice[]).find((id) => inside(a[id], x, y, 4)) ?? null; };
   return {
-    mesh: group,
+    mesh: group, areas,
+    get scale() { return small; },
     get open() { return open; },
     /** 말을 건다. 바로 앞에 한 말은 되풀이하지 않는다 */
     start(m: Moment): void {
@@ -87,34 +108,46 @@ export function createTalk() {
       last = i;
       open = true;
       hot = held = null;
-      speak(...line.say.filter((s) => s !== undefined));
+      say = [...line.say];
+      typed = 0;
     },
     close(): void { open = false; },
-    contains(x: number, y: number): boolean { const [u, v] = local(x, y); return open && ((u >= 0 && u <= W && v >= 0 && v <= BOX) || (u >= -GAP - card.w && u <= -GAP && v >= H - card.h && v <= H) || !!at(x, y)); },
+    contains(x: number, y: number): boolean { return open && (inside({ x: left, y: low, w: wide, h: BAR }, x, y) || !!at(x, y)); },
     hover(x: number, y: number): void { hot = at(x, y); },
     hold(x: number, y: number): void { held = at(x, y); },
     release(): void { held = null; },
     /** 누른 버튼. 글씨가 나오는 중에 상자를 누르면 한 번에 다 보여 준다 */
     press(x: number, y: number): Choice | null { const on = at(x, y); if (!on) typed = 99; return on; },
     layout(w: number, h: number): void {
-      const phone = h < 600, base = phone ? 8 : 22;
-      small = Math.min(1, (h * 0.42) / H, (w - 32) / (W + GAP + 200));
-      const tall = Math.round(Math.min(580, (h - base - (phone ? 66 : 92)) / small)), wide = Math.round((tall - RIM * 2) * 0.405 + RIM * 2); // 위의 날짜 판에 닿지 않는 높이
-      if (tall !== card.h || wide !== card.w) { card.resize(wide, tall); look = ''; }
-      card.mesh.position.set(-(W + wide) / 2 - GAP, (tall - H) / 2, 0);
-      group.position.set(w / 2 + ((wide + GAP) / 2) * small, base + (H / 2) * small, 0);
+      const phone = h < 600;
+      small = phone ? h / 460 : Math.min(1.15, h / 720, w / 1040);
+      const W = w / small, H = h / small, edge = phone ? 16 : 40;
+      wide = Math.round(Math.min(1240, W - edge * 2)); left = (W - wide) / 2; low = phone ? 12 : 24;
+      const top = H - (phone ? 58 : 80) / small, seen = Math.min(600, top - low - BAR), fw = Math.round(seen / SEEN / RATIO), fh = Math.round(seen + 60); // 위의 날짜 판에 닿지 않는 높이
+      figure.resize(fw + PAD * 2, fh + PAD); posed = false;
+      bar.resize(wide + PAD * 2, BAR + PAD * 2 + TAG); barKey = '';
+      figure.mesh.position.set(left + (phone ? 16 : 44) + fw / 2, low + BAR + seen - (fh - PAD) / 2, 0);
+      bar.mesh.position.set(left + wide / 2, low + (BAR + TAG) / 2, 0);
+      picks.mesh.position.set(left + wide - PICK / 2, low + BAR + 26 + (STEP + PILL) / 2, 0);
+      shade.mesh.position.set(W / 2, 170, 0); shade.mesh.scale.set(W / 8, 1, 1);
+      group.userData.rest = parts.map(({ mesh }) => mesh.position.clone());
     },
     update(dt: number, night: boolean): void {
-      show += ((open ? 1 : 0) - show) * (1 - Math.exp(-dt * 14));
+      show += ((open ? 1 : 0) - show) * (1 - Math.exp(-dt * 12));
       group.visible = open || show > 0.02;
       if (!group.visible) return;
       if (open) typed = Math.min(99, typed + dt * 34);
       dark = night;
-      const long = say.reduce((sum, line) => sum + line.length, 0), now = [dark, hot, held, Math.min(long, Math.floor(typed)), say[0]].join();
-      if (now !== key) { key = now; draw(); }
-      if (look !== String(dark)) { look = String(dark); pose(); }
-      plate.mesh.material.opacity = card.mesh.material.opacity = show;
-      group.scale.setScalar(small * (0.95 + 0.05 * show));
+      const long = say.reduce((sum, line) => sum + line.length, 0), aim = (id: Choice) => `${hot === id}${held === id}`;
+      const nextBar = [dark, aim('close'), Math.min(long, Math.floor(typed)), say[0]].join(), nextPick = [dark, aim('cook'), aim('stock')].join();
+      if (nextBar !== barKey) { barKey = nextBar; drawBar(); }
+      if (nextPick !== pickKey) { pickKey = nextPick; drawPicks(); }
+      if (!posed) { posed = true; pose(); }
+      // 그림은 왼쪽에서, 대화창은 아래에서, 버튼은 오른쪽에서 살짝 밀려 들어온다
+      const away = 1 - show, rest = group.userData.rest as THREE.Vector3[];
+      parts.forEach(({ mesh }, i) => { mesh.material.opacity = show; mesh.position.copy(rest[i]); });
+      figure.mesh.position.x -= 40 * away; bar.mesh.position.y -= 26 * away; picks.mesh.position.x += 30 * away;
+      group.scale.setScalar(small);
     },
   };
 }
