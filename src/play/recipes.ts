@@ -1,4 +1,5 @@
 import type { Menu } from './menus';
+import { CRAFT, type Kind } from './techniques';
 
 /** 주방 선반의 양념과 부재료. 상인에게 사야 생기고 요리할 때마다 하나씩 준다. look은 그릇이나 채소의 모양, fall은 넣을 때 떨어지는 모습 */
 export type Look = 'shaker' | 'bottle' | 'jar' | 'tub' | 'jug' | 'can' | 'block' | 'bulb' | 'stalk' | 'pod' | 'round' | 'slab' | 'mushroom' | 'leaf' | 'eggs' | 'noodle' | 'bread' | 'flat';
@@ -72,62 +73,100 @@ export const stocked = (m: Menu, goods: Stock): boolean => seasoning(m).every((n
 export const isOpen = (m: Menu, goods: Stock): boolean => isBare(m) || stocked(m, goods);
 
 export type Vessel = 'board' | 'bowl' | 'pan' | 'pot' | 'grill' | 'steamer' | 'tray' | 'fryer';
-/**
- * 조리 과정 하나. wash 씻기, score 칼집, slice 토막 내기, even 두께 맞춰 썰기, season 양념, heat 불 조절, stir 젓기, shape 빚거나 쌓기.
- * tab은 위쪽 순서에 쓰는 짧은 이름, say는 안내
- */
-/** tools는 아랫장에서 도구를 꺼내는 첫 과정 */
-export interface Step { kind: 'tools' | 'wash' | 'score' | 'slice' | 'even' | 'season' | 'heat' | 'stir' | 'shape'; tab: string; say: string; on: Vessel; flip?: boolean; items: string[] }
+/** 조리 과정 하나. 조작과 안내는 techniques.ts의 CRAFT에서 온다. flip은 뒤집어 굽기 */
+export interface Step { kind: Kind; tab: string; say: string; on: Vessel; flip?: boolean; items: string[] }
 
 type Draft = Omit<Step, 'items'>;
-function outline(m: Menu): Draft[] {
-  const { name, style, main } = m, is = (re: RegExp) => re.test(name);
-  const weed = main.id === 'wakame' || main.id === 'kelp', soft = weed || ['octopus', 'squid', 'cucumber'].includes(main.id);
-  const shellfish = !soft && !['flounder', 'stingray'].includes(main.id) && ['bed', 'crawl', 'drift'].includes(main.habit);
-  const wash: Draft = { kind: 'wash', tab: '손질', say: '눌러서 깨끗이 씻어요', on: 'board' };
-  const cut = (kind: 'score' | 'slice' | 'even'): Draft => (shellfish ? wash : { kind, on: 'board', tab: kind === 'score' ? '칼집' : '손질', say: kind === 'score' ? '눌러서 칼집을 내요' : kind === 'slice' ? '눌러서 토막 내요' : '노란 자리에 올 때 눌러 고르게 썰어요' });
-  const season = (on: Vessel, tab = '양념'): Draft => ({ kind: 'season', tab, say: '레시피대로 넣어요', on });
-  const heat = (on: Vessel, tab: string, flip = false): Draft => ({ kind: 'heat', tab, say: '노란 자리에 올 때 눌러요', on, flip });
-  const stir = (on: Vessel, tab = '젓기'): Draft => ({ kind: 'stir', tab, say: '동그랗게 돌려 주세요', on });
-  const shape = (tab: string, on: Vessel = 'board'): Draft => ({ kind: 'shape', tab, say: '눌러서 하나씩 만들어요', on });
+const GIANT = new Set(['manta', 'stingray', 'turtle', 'dolphin', 'blacktip', 'hammerhead', 'orca', 'whaleShark', 'whale']);
+const SMOOTH = new Set(['eel', 'hairtail', 'puffer', 'tuna', 'swordfish', 'marlin', 'wahoo', 'flounder']); // 비늘을 긁지 않는 물고기
+const OPENED = new Set(['oyster', 'scallop', 'abalone', 'urchin', 'conch']), CRUST = new Set(['shrimp', 'lobster', 'blueCrab', 'snowCrab', 'hermit']);
 
-  if (is(/게장/)) return [wash, season('bowl', '간장물'), stir('bowl', '끼얹기')];
-  if (is(/육포/)) return [cut('slice'), season('bowl', '재우기'), heat('grill', '말리기')];
-  if (is(/숙회|수육|갈리시아/)) return [heat('pot', '삶기'), cut('even'), season('bowl')];
-  if (is(/타다키/)) return [heat('pan', '겉 굽기'), cut('even'), season('bowl')];
-  if (is(/오징어 볶음|해삼 볶음/)) return [cut('slice'), season('pan'), stir('pan', '볶기'), heat('pan', '센 불')];
-  if (is(/육수/)) return [cut('slice'), season('pot'), heat('pot', '우리기')];
-  if (is(/물회/)) return [cut('even'), season('bowl'), stir('bowl', '섞기')];
+/** 메뉴마다 거치는 과정. 재료의 생김새와 요리 이름으로 정한다. all은 드는 양념 */
+function outline(m: Menu, all: string[]): Draft[] {
+  const { name, style, main } = m, id = main.id, is = (re: RegExp) => re.test(name), has = (...list: string[]) => list.some((x) => all.includes(x));
+  const go = (kind: Kind, on: Vessel = 'board', tab = CRAFT[kind].tab, say = CRAFT[kind].say): Draft => ({ kind, tab, say, on });
+  const season = (on: Vessel, tab = '양념') => go('season', on, tab), heat = (on: Vessel, tab: string, flip = false): Draft => ({ ...go('heat', on, tab), flip });
+  /** 재료에 맞는 손질. how는 마지막에 써는 방법 */
+  const prep = (how: 'score' | 'slice' | 'even', bones = false): Draft[] => {
+    const cut = go(how, 'board', how === 'score' ? '칼집' : '썰기');
+    if (id === 'wakame' || id === 'kelp') return [go('soak', 'bowl', '불리기', '좌우로 흔들어 물에 불려요'), cut];
+    if (id === 'octopus' || id === 'squid') return [go('knead', 'board', '주무르기', '원이 겹칠 때 눌러 주물러요'), cut];
+    if (id === 'cucumber') return [go('scrub'), cut];
+    if (/elly/.test(id)) return [go('wash'), go('soak', 'bowl', '헹구기', '좌우로 흔들어 짠맛을 빼요')];
+    if (OPENED.has(id)) return [go('wash'), go('shuck', 'board', id === 'conch' ? '살 빼기' : '껍데기')];
+    if (id === 'clam' || id === 'mussel') return [go('soak', 'bowl')];
+    if (CRUST.has(id) || id === 'seahorse' || id === 'starfish') return [go('scrub')];
+    if (how === 'even') return [go('fillet'), ...(bones && !GIANT.has(id) ? [go('bones')] : []), cut];
+    if (GIANT.has(id) || SMOOTH.has(id)) return [cut];
+    return [go('scale'), cut];
+  };
+  /** 다 익은 뒤 윤기를 내는 일. 버터는 끼얹고 장은 바른다 */
+  const gloss = (on: Vessel): Draft[] => (has('버터') ? [go('baste', on, '버터 끼얹기')] : has('간장', '고추장', '된장', '강황') ? [go('sauce', on, '양념 바르기')] : []);
+  const crust = CRUST.has(id), shell = OPENED.has(id) || id === 'clam' || id === 'mussel' || id === 'starfish' || id === 'seahorse' || /elly/.test(id);
+
+  if (is(/게장/)) return [...prep('slice'), season('bowl', '간장물'), go('stir', 'bowl', '섞기'), go('baste', 'bowl', '간장 끼얹기')];
+  if (is(/육포/)) return [go('pound'), go('slice'), season('bowl', '재우기'), go('knead', 'bowl', '주무르기'), heat('grill', '말리기'), go('sauce', 'grill', '양념 바르기')];
+  if (is(/소라 숙회/)) return [go('scrub'), heat('pot', '삶기'), go('shuck', 'board', '살 빼기'), season('bowl')];
+  if (is(/수육/)) return [go('pound'), go('simmer', 'pot', '푹 삶기'), go('skim', 'pot'), go('even', 'board', '썰기'), season('bowl')];
+  if (is(/숙회|갈리시아/)) return [go('knead', 'board', '주무르기', '원이 겹칠 때 눌러 주물러요'), heat('pot', '삶기'), go('even', 'board', '썰기'), season('bowl')];
+  if (is(/타다키/)) return [heat('pan', '겉 굽기'), go('torch', 'pan', '토치'), go('even', 'board', '썰기'), season('bowl')];
+  if (is(/오징어 볶음|해삼 볶음/)) return [...prep('slice'), season('pan'), go('toss', 'pan'), heat('pan', '센 불')];
+  if (is(/육수/)) return [...prep('slice'), season('pot'), go('simmer', 'pot', '우리기'), go('skim', 'pot')];
+  if (is(/물회/)) return [...prep('even'), season('bowl'), go('stir', 'bowl', '섞기')];
   switch (style) {
-    case 'sushi': return [cut('even'), season('bowl', '밥 양념'), stir('bowl', '밥 섞기'), shape('쥐기')];
-    case 'raw': return is(/무침|냉채|세비체|육회/) ? [cut('even'), season('bowl'), stir('bowl', '무치기')] : [cut('even'), season('bowl')];
-    case 'soup': return is(/감바스/) ? [wash, season('pan'), heat('pan', '끓이기')] : [cut('slice'), season('pot'), stir('pot'), heat('pot', is(/조림/) ? '졸이기' : '끓이기')];
-    case 'rice': return is(/덮밥|솥밥/) ? [cut('slice'), season('pot'), heat('pot', '밥 짓기')] : [cut('slice'), season('pan'), stir('pan', is(/볶음밥/) ? '볶기' : '젓기'), heat('pan', '익히기')];
-    case 'pasta': return is(/국수/) ? [cut('slice'), season('pot'), heat('pot', '면 삶기')] : [cut('slice'), season('pan'), stir('pan', '볶기'), heat('pan', '익히기')];
-    case 'bun': return is(/훈제/) ? [cut('even'), season('board'), shape('쌓기')] : [season('pan'), heat('pan', '굽기'), shape('쌓기')];
-    case 'salad': return [cut('slice'), season('bowl'), stir('bowl', '버무리기')];
-    case 'skewer': return [cut('slice'), season('bowl'), shape('꿰기'), heat('grill', '굽기', true)];
-    case 'fried': return [cut('score'), season('bowl', '튀김옷'), heat('fryer', '튀기기')];
-    case 'gratin': return [cut('slice'), season('tray'), heat('tray', '굽기')];
-    case 'steak': return is(/훈제/) ? [cut('even'), season('bowl', '절이기'), heat('grill', '훈연')] : [season('pan'), heat('pan', '앞면'), heat('pan', '뒷면', true)];
-    case 'balls': return [season('bowl', '반죽'), stir('bowl', '섞기'), shape('빚기'), heat('pan', '굽기')];
-    case 'bottle': return [wash, season('bowl', '담그기'), stir('bowl', '섞기')];
-    case 'feast': return [cut('even'), season('pan'), heat('pan', '굽기'), shape('차리기')];
-    default: return is(/찜/) ? [cut('score'), season('steamer'), heat('steamer', '찌기')] : [cut('score'), season(shellfish ? 'grill' : 'pan'), heat(shellfish ? 'grill' : 'pan', shellfish ? '굽기' : '앞면'), ...(shellfish ? [] : [heat('pan', '뒷면', true)])];
+    case 'sushi': return [...prep('even', is(/광어/)), season('bowl', '밥 양념'), go('stir', 'bowl', '밥 섞기'), go('shape', 'board', '쥐기'), ...(is(/뱃살|고등어/) ? [go('torch', 'board', '토치')] : [])];
+    case 'raw':
+      if (is(/무침|육회/)) return [...prep('even'), season('bowl'), go('knead', 'bowl', '조물조물', '원이 겹칠 때 눌러 무쳐요')];
+      if (is(/냉채|세비체/)) return [...prep('even'), season('bowl'), go('stir', 'bowl', '버무리기')];
+      if (is(/카르파초/)) return [...prep('even'), go('pound', 'board', '얇게 펴기', '원이 겹칠 때 눌러 얇게 펴요'), season('bowl')];
+      return [...prep('even', true), season('bowl')];
+    case 'soup':
+      if (is(/감바스/)) return [...prep('slice'), go('shuck', 'board', '껍질 까기'), season('pan'), go('simmer', 'pan', '기름 온도'), heat('pan', '끓이기')];
+      if (is(/조림/)) return [...prep('slice'), season('pot'), go('simmer', 'pot'), go('baste', 'pot', '국물 끼얹기'), heat('pot', '졸이기')];
+      if (is(/매운|해물|꽃게|부야베스/)) return [...prep('slice'), season('pot'), go('stir', 'pot', '양념 풀기'), go('skim', 'pot'), heat('pot', '끓이기')];
+      if (is(/카레|스튜|비스크|수프|차우더|프리트/)) return [...prep('slice'), season('pot'), go('stir', 'pot'), go('simmer', 'pot', '뭉근히'), heat('pot', '끓이기')];
+      if (is(/미역국/)) return [...prep('slice'), season('pot'), go('stir', 'pot', '볶기'), go('simmer', 'pot'), heat('pot', '끓이기')];
+      return [...prep('slice'), season('pot'), go('simmer', 'pot'), go('skim', 'pot'), heat('pot', '끓이기')];
+    case 'rice':
+      if (is(/솥밥|덮밥/)) return [...prep('slice'), season('pot'), go('simmer', 'pot', '밥 짓기'), heat('pot', '뜸 들이기'), ...(is(/장어|연어/) ? [go('torch', 'pot', '토치')] : [])];
+      if (is(/볶음밥/)) return [...prep('slice'), go('shuck', 'board', '살 바르기'), season('pan'), go('toss', 'pan'), heat('pan', '센 불')];
+      if (is(/빠에야/)) return [...prep('slice'), season('pan'), go('stir', 'pan'), go('simmer', 'pan', '밥 익히기'), heat('pan', '누룽지')];
+      return [...prep('slice'), season('pan'), go('stir', 'pan'), go('simmer', 'pan', '뭉근히'), heat('pan', '익히기')];
+    case 'pasta':
+      if (is(/국수/)) return [...prep('slice'), season('pot'), is(/칼/) ? go('skim', 'pot') : go('simmer', 'pot', '물 끓이기'), heat('pot', '면 삶기')];
+      return [...prep('slice'), season('pan'), is(/로제|크림/) ? go('stir', 'pan', '소스 섞기') : go('toss', 'pan'), heat('pan', '익히기')];
+    case 'bun':
+      if (is(/훈제/)) return [...prep('even'), season('board'), go('shape', 'board', '쌓기')];
+      return [...(crust ? [go('scrub'), go('shuck', 'board', '살 바르기')] : [go('scale')]), season('pan'), is(/타코|롤/) ? go('toss', 'pan') : heat('pan', '굽기'), is(/타코|롤/) ? heat('pan', '굽기') : go('turn', 'pan'), go('shape', 'board', '쌓기')];
+    case 'salad': return [...prep(is(/훈제/) ? 'even' : 'slice'), season('bowl'), is(/쌈/) ? go('knead', 'bowl', '조물조물', '원이 겹칠 때 눌러 무쳐요') : go('stir', 'bowl', '버무리기')];
+    case 'skewer': return [...prep('slice'), season('bowl'), ...(id === 'starfish' ? [] : [go('knead', 'bowl', '재우기', '원이 겹칠 때 눌러 양념을 배게 해요')]), go('shape', 'board', '꿰기'), heat('grill', '굽기'), go('turn', 'grill', '돌려 굽기')];
+    case 'fried': return [...prep('score').slice(0, id === 'cod' || id === 'puffer' ? 1 : 2), season('bowl', '튀김옷'), go('dredge', 'bowl'), heat('fryer', '튀기기'), go('drain', 'fryer')];
+    case 'gratin': return [...prep('slice'), ...(crust ? [go('shuck', 'board', '살 바르기')] : []), season('tray'), heat('tray', '굽기'), go('torch', 'tray', '겉 그을리기')];
+    case 'steak':
+      if (is(/훈제/)) return [...prep('even'), season('bowl', '절이기'), go('simmer', 'grill', '연기 피우기'), heat('grill', '훈연')];
+      return [GIANT.has(id) ? go('pound') : go('fillet'), season('pan'), heat('pan', '앞면'), heat('pan', '뒷면', true), ...gloss('pan')];
+    case 'balls': return [...(is(/어묵/) ? [go('pound', 'board', '살 다지기')] : [go('knead', 'board', '주무르기', '원이 겹칠 때 눌러 주물러요')]), season('bowl', '반죽'), go(is(/어묵/) ? 'knead' : 'stir', 'bowl', is(/어묵/) ? '치대기' : '섞기'), go('shape', 'board', '빚기'), heat('pan', '굽기'), go('turn', 'pan', '굴리기')];
+    case 'bottle': return [go('scrub'), season('bowl', '담그기'), go('stir', 'bowl', '섞기')];
+    case 'feast': return [go('even', 'board', '썰기'), season('pan'), heat('pan', '굽기'), go('baste', 'pan', '버터 끼얹기'), go('shape', 'board', '차리기')];
+    default:
+      if (is(/찜/)) return [...prep('score'), season('steamer'), go('simmer', 'steamer', '김 올리기'), heat('steamer', '찌기'), ...(has('참기름') ? [go('baste', 'steamer', '기름 끼얹기')] : [])];
+      if (crust) return [...prep('score'), season('grill'), heat('grill', '굽기'), go('turn', 'grill'), ...gloss('grill')];
+      if (shell) return [...prep('score'), season('grill'), heat('grill', '굽기'), ...gloss('grill')];
+      return [...prep('score'), season('pan'), heat('pan', '앞면'), heat('pan', '뒷면', true), ...(is(/직화|가마/) ? [go('torch', 'pan', '직화')] : gloss('pan'))];
   }
 }
 
 /** 마지막에 뿌리거나 곁들이는 것 */
 const TOPPING = new Set(['레몬', '허브', '참깨', '김', '고추냉이', '대파']);
+/** 양념이 있어야 할 수 있는 과정 */
+const WET = new Set<Kind>(['season', 'sauce', 'baste', 'squeeze', 'dredge']);
 /** 메뉴의 과정에 양념을 나누어 담는다. 튀김 기름은 튀김 솥에, 고명은 다 익은 뒤에. plain이면 양념하는 과정이 없다 */
 export function stepsOf(m: Menu, plain = false): Step[] {
-  if (plain) {
-    const bare = outline(m).filter((s) => s.kind !== 'season').map((s): Step => ({ ...s, items: [] }));
-    return bare.length === 1 && bare[0].kind !== 'wash' ? [{ kind: 'wash', tab: '씻기', say: '눌러서 깨끗이 씻어요', on: 'board', items: [] }, ...bare] : bare;
-  }
-  const steps: Step[] = outline(m).map((s) => ({ ...s, items: [] })), all = seasoning(m), first = steps.find((s) => s.kind === 'season')!, last = steps[steps.length - 1];
+  const all = plain ? [] : seasoning(m), steps: Step[] = outline(m, all).filter((s) => !plain || !WET.has(s.kind)).map((s) => ({ ...s, items: [] }));
+  if (plain) return steps;
+  const first = steps.find((s) => s.kind === 'season')!, last = steps[steps.length - 1];
   const oil: string[] = steps.findIndex((s) => s.on === 'fryer') >= 0 ? all.filter((x) => x === '식용유') : [];
-  const rest = all.filter((x) => !oil.includes(x)), late = last.kind === 'heat' ? rest.filter((x) => TOPPING.has(x)) : [];
+  const rest = all.filter((x) => !oil.includes(x)), late = last.on !== 'board' && last.on !== 'bowl' && steps.some((s) => s.kind === 'heat' || s.kind === 'simmer') ? rest.filter((x) => TOPPING.has(x)) : [];
   const top = rest.length - late.length >= 1 ? late : [];
   first.items = rest.filter((x) => !top.includes(x));
   if (m.style === 'bun' && first.on === 'pan') { // 굽는 데 쓰는 것과 끼워 넣는 것
@@ -137,5 +176,6 @@ export function stepsOf(m: Menu, plain = false): Step[] {
   }
   if (oil.length) steps.splice(steps.findIndex((s) => s.on === 'fryer'), 0, { kind: 'season', tab: '기름', say: '튀김 솥에 기름을 부어요', on: 'fryer', items: oil });
   if (top.length) steps.push({ kind: 'season', tab: '마무리', say: '마지막으로 올려요', on: last.on, items: top });
+  if (all.includes('레몬') && !/pot|fryer|steamer/.test(last.on) && steps.length < 8) steps.push({ kind: 'squeeze', tab: CRAFT.squeeze.tab, say: CRAFT.squeeze.say, on: last.on, items: [] });
   return steps;
 }

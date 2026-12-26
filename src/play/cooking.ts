@@ -10,7 +10,9 @@ import { PANTRY, type Step, type Stock, stepsOf } from './recipes';
 import type { PlaceId } from './room';
 import { cross, tone, write } from './skin';
 import type { Dish, Order, Service } from './service';
+import { createSkill } from './skill';
 import type { Sound } from './sound';
+import { CRAFT } from './techniques';
 
 const { clamp, lerp } = THREE.MathUtils;
 /** 불 조절 막대에서 알맞은 구간 */
@@ -19,9 +21,7 @@ const RIPE = [0.66, 0.84] as const;
 const EDGE = [0.54, 0.92] as const;
 /** 고르게 썰기에서 노란 자리의 절반 폭 */
 const EVEN = 0.15;
-const TAPS: Partial<Record<Step['kind'], number>> = { wash: 3, score: 4, slice: 5, even: 4 };
 const TURNS = 4; // 저어야 하는 바퀴 수
-const VERB: Record<Step['kind'], string> = { tools: '', wash: '씻기', score: '칼집 내기', slice: '썰기', even: '지금 썰기', season: '', heat: '지금!', stir: '젓기', shape: '만들기' };
 type C = CanvasRenderingContext2D;
 /** 화면에 놓인 판과 그 위의 누를 자리 */
 interface Zone { x: number; y: number; w: number; h: number; act: () => void }
@@ -56,6 +56,8 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     });
   };
 
+  const skill = createSkill(sound, { say, finish: (score, text) => finish(score, text), top: () => top!, dark: () => dark });
+  scene.add(skill.group);
   const prepare = () => { if (!top) { top = createCooktop(renderer); top.larder.has = (name) => goods[name] > 0; } };
   const enter = (i: number) => {
     at = i;
@@ -65,8 +67,9 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     added = new Set();
     queue = [];
     const s = step();
-    need = /tools|season/.test(s.kind) ? s.items.length : s.kind === 'shape' ? (menu!.style === 'balls' ? 6 : 4) : s.kind === 'stir' || s.kind === 'heat' ? 1 : TAPS[s.kind]!;
+    need = /tools|season/.test(s.kind) ? s.items.length : s.kind === 'shape' && menu!.style === 'balls' ? 6 : CRAFT[s.kind].need;
     top!.step(s);
+    if (skill.begin(s)) need = skill.settle();
     top!.look(/tools|season/.test(s.kind) ? 'room' : 'work');
     dirty = true;
   };
@@ -74,6 +77,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
   const finish = (score: number, text: string) => {
     if (rest) return;
     marks.push(score);
+    if (skill.count) count = need;
     rest = 0.85;
     say(text, score >= 0.7);
     sound.step(score >= 0.7);
@@ -81,6 +85,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
   };
   const serve = () => {
     served = true;
+    skill.clear();
     perfect = marks.every((m) => m >= 0.7);
     talk = 0;
     top!.serve(album.photo(menu!.name));
@@ -96,6 +101,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
   /** 둥근 단추, 그림, 스페이스 키 */
   const act = () => {
     if (rest || served) return;
+    if (skill.on) return skill.press(0, 0, true);
     const s = step();
     if (s.kind === 'wash') { top!.rinse(); sound.rinse(); if (++count >= need) finish(1, '깨끗해요'); }
     if (s.kind === 'score' || s.kind === 'slice') { top!.cut(++count); sound.chop(); if (count >= need) finish(1, '좋아요'); }
@@ -163,6 +169,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     }
     const m = menu;
     menu = null;
+    skill.clear();
     served = held = pressed = spinning = false;
     next = null;
     sure = talk = 0;
@@ -220,8 +227,10 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
       const bw = bar.w, name = Math.min(210, W * 0.2), tabs = [...steps.map((o) => o.tab), '완성'], from = name + 30, room = Math.min(118, (bw - 58 - from) / tabs.length), now = served ? steps.length : at, y = high / 2;
       pad(c, 0, 0, bw, high, high / 2, paper);
       fit(c, m.name, 20, y + 7, low ? 18 : 21, name, ink);
+      const tight = room < 56, wide = 96, dot = Math.min(26, (bw - 58 - from - wide) / (tabs.length - 1)); // 좁으면 지금 과정만 글씨로, 나머지는 점으로
       tabs.forEach((label, i) => {
-        const x = from + i * room, w = room - 6;
+        const here = i === now, x = tight ? from + i * dot + (i > now ? wide - dot : 0) : from + i * room, w = tight ? (here ? wide : dot) - 5 : room - 6;
+        if (tight && !here) { c.beginPath(); c.arc(x + w / 2, y, Math.min(6, w / 2), 0, 7); c.fillStyle = i < now ? accent : dark ? 'rgba(255,255,255,0.22)' : 'rgba(110,90,60,0.24)'; c.fill(); return; }
         pad(c, x, y - 14, w, 28, 14, i === now ? accent : i < now ? (dark ? 'rgba(127,208,220,0.25)' : 'rgba(31,127,140,0.18)') : dark ? 'rgba(255,255,255,0.09)' : 'rgba(110,90,60,0.1)');
         fit(c, label, x + w / 2, y + 5, 14, w - 10, i === now ? look.onAccent : i < now ? accent : soft, 'center');
       });
@@ -284,7 +293,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
         const r = kw / 2;
         c.save(); c.shadowColor = 'rgba(30,24,20,0.3)'; c.shadowBlur = 8; c.beginPath(); c.arc(r, r, r - 5, 0, 7); c.fillStyle = accent; c.fill(); c.restore();
         c.beginPath(); c.arc(r, r, r - 12, 0, 7); c.strokeStyle = dark ? 'rgba(20,30,60,0.25)' : 'rgba(255,255,255,0.4)'; c.lineWidth = 2; c.stroke();
-        fit(c, VERB[s.kind], r, r + (stage.touch ? 8 : 3), low ? 20 : 23, kw - 34, look.onAccent, 'center');
+        fit(c, /knead|turn/.test(s.kind) ? s.tab : CRAFT[s.kind].verb, r, r + (stage.touch ? 8 : 3), low ? 20 : 23, kw - 34, look.onAccent, 'center');
         if (!stage.touch) write(c, '스페이스 키', r, r + 24, 12, look.onAccent, 'center');
       });
       press(put(knob, W - kw - 14, H - kw - 14), act);
@@ -319,7 +328,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     },
     /** 손님이 떠났거나 영업 시간이 끝나 하던 요리를 멈춘다 */
     stop(why: string): void { if (menu && !served) quit(); say(why, false); },
-    close(): void { menu = null; top?.look('room'); top?.clear(); },
+    close(): void { menu = null; skill.clear(); top?.look('room'); top?.clear(); },
     begin(m: Menu, night: boolean, plain: boolean): void {
       prepare();
       [dark, bare] = [night, plain];
@@ -345,6 +354,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
         pressed = true;
         return;
       }
+      if (skill.on) return skill.press(x, y, !!z);
       if (step().kind === 'stir') { spinning = !!z; return; } // 단추를 누르고 있으면 저절로 젓는다
       if (!/tools|season/.test(step().kind)) act();
     },
@@ -353,6 +363,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
       mouse = stage.touch ? null : { x, y };
       if (picking()) { point(over(x, y) ? null : top!.find(x, y)); return; }
       if (top!.larder.hot) point(null);
+      if (skill.on) return skill.drag(x, y);
       if (!held || step().kind !== 'stir' || spinning || rest) return;
       const p = top!.project(top!.center), a = Math.atan2(y - p.y, x - p.x);
       if (last !== null) turned += clamp(Math.atan2(Math.sin(a - last), Math.cos(a - last)), -0.8, 0.8);
@@ -360,6 +371,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     },
     release(): void {
       held = spinning = false;
+      skill.release();
       last = null;
       if (!pressed || !menu) return;
       pressed = false;
@@ -368,7 +380,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     },
     key(code: string, down: boolean): boolean {
       if (code !== 'Space' && code !== 'Enter') return false;
-      if (!menu) { if (down && desk.first) take(desk.first); } else if (served) { if (down) quit(); } else if (step().kind === 'stir') spinning = down; else if (down) act();
+      if (!menu) { if (down && desk.first) take(desk.first); } else if (served) { if (down) quit(); } else if (skill.on) { if (down) skill.press(0, 0, true); else skill.release(); } else if (step().kind === 'stir') spinning = down; else if (down) act();
       return true;
     },
     update(dt: number): void {
@@ -408,9 +420,10 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
           if (Math.abs(turned) - scrape > 3) { scrape = Math.abs(turned); sound.stir(); }
           if (count >= 1) { scrape = 0; finish(1, '잘 섞였어요'); }
         }
-        const hot = ['pan', 'pot', 'fryer', 'steamer', 'tray', 'grill'].includes(s.on), heats = steps.filter((o) => o.kind === 'heat').length, before = steps.slice(0, at).filter((o) => o.kind === 'heat').length;
-        const level = s.kind === 'heat' && !(rest && t < 0.02) ? 1 : s.kind === 'stir' && hot ? 0.45 : 0;
-        top!.fire(level, s.kind === 'heat' ? (before + t) / heats : 0);
+        if (step() === s) skill.update(dt);
+        const now = step(), hot = ['pan', 'pot', 'fryer', 'steamer', 'tray', 'grill'].includes(now.on), cooks = (o: Step) => o.kind === 'heat' || o.kind === 'simmer', heats = steps.filter(cooks).length, before = steps.slice(0, at).filter(cooks).length;
+        const level = now.kind === 'heat' && !(rest && t < 0.02) ? 1 : now.kind === 'simmer' ? 0.25 + 0.7 * skill.state.k : /stir|toss|turn|baste|skim/.test(now.kind) && hot ? 0.45 : 0;
+        top!.fire(served ? 0 : level, now.kind === 'heat' ? (before + t) / heats : now.kind === 'simmer' ? (before + skill.count) / heats : 0);
         hiss -= dt;
         if (level && hiss <= 0) { hiss = 0.85; sound.sizzle(1); }
       }
@@ -423,12 +436,14 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     meter(c: C): void {
       const s = step(), x = 22, w = 316, y = 52, h = 16;
       c.beginPath(); c.roundRect(0, 0, 360, 88, 24); c.fillStyle = dark ? 'rgba(30,38,66,0.92)' : 'rgba(253,249,241,0.94)'; c.fill();
-      fit(c, s.say, 22, 32, 16, need > 1 ? 250 : 316, tone(dark).ink);
-      if (need > 1) write(c, `${count} / ${need}`, 338, 32, 16, tone(dark).accent, 'right');
+      const many = need > 1, shown = skill.on ? skill.count : count;
+      fit(c, s.say, 22, 32, 16, many || s.kind === 'simmer' ? 250 : 316, tone(dark).ink);
+      if (many) write(c, `${Math.min(need, shown)} / ${need}`, 338, 32, 16, tone(dark).accent, 'right');
       const base = dark ? 'rgba(255,255,255,0.16)' : 'rgba(110,90,60,0.18)', accent = tone(dark).accent;
       const bar = (a: number, b: number, fill: string | CanvasGradient) => { c.beginPath(); c.roundRect(x + a * w, y, (b - a) * w, h, 8); c.fillStyle = fill; c.fill(); };
       const needle = (k: number) => { c.beginPath(); c.roundRect(x + k * w - 4, y - 9, 8, h + 18, 4); c.fillStyle = dark ? '#ffffff' : '#463c34'; c.fill(); };
-      if (s.kind === 'heat') {
+      if (skill.on) skill.meter(c, x, y, w, h);
+      else if (s.kind === 'heat') {
         const g = c.createLinearGradient(x, 0, x + w, 0);
         for (const [k, color] of [[0, '#f3c9b4'], [0.55, '#eba765'], [0.75, '#d98b35'], [0.9, '#8c5228'], [1, '#4d3020']] as const) g.addColorStop(k, color);
         bar(0, 1, g);

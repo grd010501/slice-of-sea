@@ -8,7 +8,7 @@ import { coin, write } from './skin';
 import type { Sound } from './sound';
 
 /** 화면이 다 어두워지는 데 걸리는 시간, 한 줄씩 나오는 간격, 다 보여 준 뒤 기다리는 시간, 다시 밝아지는 시간(초) */
-const DARK = 1.4, BEAT = 0.42, COUNT = 1.1, HOLD = 4.5, DAWN = 1.4;
+const DARK = 1, BEAT = 0.28, COUNT = 0.8, HOLD = 3, DAWN = 1;
 const W = 520, INK = '#f7efe0', SOFT = 'rgba(247,239,224,0.62)', GOLD = '#ffd873';
 
 export interface Bill extends Report { date: string; sales: number; money: number }

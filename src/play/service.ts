@@ -4,26 +4,27 @@ import { BURNT, TIP, coins, dishPrice, quote } from './economy';
 import type { Menu } from './menus';
 import type { Album } from './photo';
 import { Plate } from './plate';
-import { type Step, stepsOf } from './recipes';
+import { stepsOf } from './recipes';
+import { CRAFT } from './techniques';
 import { coin, tone, write } from './skin';
 import type { Sound } from './sound';
 
 /** 만들기로 한 한 접시. plain은 양념 없이 */
 export interface Dish { menu: Menu; plain: boolean }
 
-/** 과정 하나를 하는 데 보통 걸리는 시간(초): [기본, 꺼낼 것 하나마다]. 재료를 찾아 꺼내고 붓는 시간까지 넣었다 */
-const PACE: Record<Step['kind'], [number, number]> = { tools: [5, 1.8], season: [5, 3.7], wash: [3, 0], score: [3.2, 0], slice: [3.4, 0], even: [8, 0], heat: [3.6, 0], stir: [5, 0], shape: [3, 0] };
 const PLATING = 3.5; // 완성된 모습을 보는 시간
 /** 요리 하나를 만드는 데 보통 걸리는 시간(초) */
 export const cookTime = (m: Menu, plain: boolean): number => {
   const steps = stepsOf(m, plain), tools = new Set(steps.map((s) => s.on)).size;
-  return PLATING + PACE.tools[0] + PACE.tools[1] * tools + steps.reduce((sum, s) => sum + PACE[s.kind][0] + PACE[s.kind][1] * s.items.length, 0);
+  return PLATING + CRAFT.tools.pace[0] + CRAFT.tools.pace[1] * tools + steps.reduce((sum, { kind, items }) => sum + CRAFT[kind].pace[0] + CRAFT[kind].pace[1] * items.length, 0);
 };
 /** 영업 전체의 제한 시간(초). 보통 속도보다 절반쯤 넉넉하다 */
 export const shiftTime = (plan: Dish[]): number => 10 * Math.ceil((25 + plan.reduce((sum, { menu, plain }) => sum + cookTime(menu, plain) * 1.5 + 3, 0)) / 10);
 export const minutes = (seconds: number): string => `${Math.floor(Math.ceil(seconds) / 60)}:${String(Math.ceil(seconds) % 60).padStart(2, '0')}`;
 
 const QUEUE = 3; // 한꺼번에 걸리는 주문서
+/** 다음 주문까지의 시간: 요리 시간에 곱하는 비율과 폭, 가장 짧고 긴 시간(초) */
+const GAP = { part: 0.3, spread: 0.25, least: 6, most: 22 } as const;
 
 export interface Order extends Dish {
   price: number;
@@ -51,7 +52,7 @@ export function createService(album: Album, sound: Sound) {
     const o = coming.shift()!, ahead = waiting().reduce((sum, p) => sum + p.time, 0);
     o.left = o.limit = 5 * Math.ceil((16 + o.time * 1.6 + ahead * 1.1) / 5); // 앞에 밀린 요리만큼 더 기다려 준다
     hung.push(o);
-    gap = THREE.MathUtils.clamp(o.time * (0.7 + Math.random() * 0.6), 9, 42); // 다음 주문까지. 이 요리를 만드는 시간과 비슷하다
+    gap = THREE.MathUtils.clamp(o.time * (GAP.part + Math.random() * GAP.spread), GAP.least, GAP.most); // 이 요리를 다 만들기 전에 다음 주문이 들어온다
     sound.order();
   };
 
@@ -124,7 +125,7 @@ export function createService(album: Album, sound: Sound) {
       });
       for (const { menu } of coming) album.photo(menu.name);
       report = { rows: [], tips: 0, cut: 0, missed: 0 };
-      gap = 1.8;
+      gap = 0.8;
       group.visible = true;
     },
     stop(): void {
@@ -169,7 +170,7 @@ export function createService(album: Album, sound: Sound) {
       if (left > 0) {
         left = Math.max(0, left - dt);
         gap -= dt;
-        if (!waiting().length) gap = Math.min(gap, 2 + Math.random() * 2.5); // 손이 비면 오래 기다리게 하지 않는다
+        if (!waiting().length) gap = Math.min(gap, 0.6 + Math.random() * 0.8); // 손이 비면 오래 기다리게 하지 않는다
         if (coming.length && gap <= 0 && waiting().length < QUEUE) arrive();
         for (const o of waiting()) {
           o.left -= dt;

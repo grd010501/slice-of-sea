@@ -222,6 +222,28 @@ export function buildSound(ctx: BaseAudioContext) {
     },
     /** 국자로 젓는 소리 */
     stir(): void { puff(1300, 420, 0.16, 0.26); },
+    /** 과정마다의 손맛 */
+    craft(kind: string): void {
+      const now = ctx.currentTime, k = 0.9 + Math.random() * 0.2;
+      if (kind === 'scale') { puff(6200 * k, 2600, 0.34, 0.12); puff(4800, 2200, 0.22, 0.1); }
+      else if (kind === 'scrub') { puff(3000 * k, 1100, 0.3, 0.2); sweep(420, 760, 0.04, 0.08, now + 0.05); }
+      else if (kind === 'soak') { puff(1500 * k, 420, 0.32, 0.34); sweep(380 * k, 820, 0.07, 0.09, now + 0.08); }
+      else if (kind === 'dredge') puff(3600 * k, 1500, 0.2, 0.2);
+      else if (kind === 'drain') { puff(4600 * k, 2600, 0.2, 0.16); sweep(300, 560, 0.05, 0.06, now + 0.06); }
+      else if (kind === 'fillet') puff(2600 * k, 1500, 0.16, 0.16);
+      else if (kind === 'shuck') { sweep(1500, 420, 0.22, 0.05, now); puff(3800, 900, 0.42, 0.07); sweep(260, 120, 0.2, 0.12, now + 0.05); }
+      else if (kind === 'squeeze') { puff(2300, 700, 0.32, 0.26); for (let i = 0; i < 4; i++) sweep(620 + 90 * i, 1200, 0.05, 0.06, now + 0.08 + i * 0.05); }
+      else if (kind === 'pound') { sweep(190 * k, 52, 0.6, 0.16, now); puff(900, 200, 0.36, 0.09); }
+      else if (kind === 'knead') { sweep(150 * k, 70, 0.34, 0.16, now); puff(700, 260, 0.22, 0.18); }
+      else if (kind === 'toss') { puff(5200, 2400, 0.34, 0.4); sweep(700, 300, 0.12, 0.06, now); }
+      else if (kind === 'bones') sweep(900 * k, 1900, 0.12, 0.06, now);
+      else if (kind === 'skim') { sweep(480 * k, 1100, 0.1, 0.09, now); puff(1500, 500, 0.12, 0.14); }
+      else if (kind === 'turn') { puff(5600, 3200, 0.3, 0.3); sweep(360, 180, 0.16, 0.07, now + 0.2); }
+      else if (kind === 'baste') { puff(5200 * k, 3400, 0.15, 0.2); sweep(520 * k, 940, 0.05, 0.07, now); }
+      else if (kind === 'sauce') puff(1500 * k, 600, 0.2, 0.18);
+      else if (kind === 'torch') puff(1900 * k, 1300, 0.26, 0.24);
+      else if (kind === 'simmer') sweep(170 * k, 330, 0.08, 0.08, now);
+    },
     /** 과정 하나를 마쳤을 때. 잘했으면 한 음 더 */
     step(good: boolean): void { const now = ctx.currentTime; bell(note(good ? 5 : 3), now, 0.09); if (good) bell(note(7), now + 0.09, 0.08); },
     /** 찬장이나 냉장고 문을 연다 */
@@ -324,6 +346,7 @@ export class Sound {
   rinse(): void { this.graph?.rinse(); }
   pour(fall: 'powder' | 'liquid' | 'chunk'): void { this.graph?.pour(fall); }
   stir(): void { this.graph?.stir(); }
+  craft(kind: string): void { this.graph?.craft(kind); }
   step(good: boolean): void { this.graph?.step(good); }
   bump(): void { this.graph?.bump(); }
   drop(): void { this.graph?.drop(); }
