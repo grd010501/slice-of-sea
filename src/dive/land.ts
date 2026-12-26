@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fbm, noise, random } from '../world/noise';
+import { BOULDERS, LEDGES, TOWERS, isTower } from './stone';
 
 /**
  * 끝없는 바다의 설계도. 씨앗과 좌표만으로 높이, 구역, 바위 자리가 정해지므로 저장해 둘 것이 없다.
@@ -13,9 +14,10 @@ export type Zone = 'reef' | 'kelp' | 'sand' | 'deep' | 'garden';
 const RADIUS: Record<Zone, number> = { reef: 15, kelp: 14, sand: 17, deep: 18, garden: 14 };
 const CELL = 32; // 구역 하나가 차지하는 칸
 
-interface Region { x: number; z: number; zone: Zone }
+/** whale: 고래 뼈가 놓인 방향 */
+interface Region { x: number; z: number; zone: Zone; whale?: number }
 let seed = 1, shiftX = 0, shiftZ = 0, first: Zone[] = [];
-const regions = new Map<number, Region>(), trenches = new Map<number, Region[]>();
+const regions = new Map<number, Region>(), special = new Map<number, Region[]>();
 const mix = (i: number, j: number, salt: number) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(seed + salt, 83492791)) | 0;
 const key = (i: number, j: number) => i * 100003 + j;
 
@@ -28,7 +30,7 @@ export function reseed(next: number): void {
   first = ['kelp', 'kelp', 'sand', 'sand', 'deep', 'deep', 'garden', 'garden']; // 출발점 둘레에는 모든 구역이 있다
   for (let i = 7; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)); [first[i], first[k]] = [first[k], first[i]]; }
   regions.clear();
-  trenches.clear();
+  special.clear();
 }
 
 function region(i: number, j: number): Region {
@@ -39,6 +41,8 @@ function region(i: number, j: number): Region {
   const order = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].findIndex(([a, b]) => a === i && b === j);
   const zone = near === 0 ? 'reef' : near === 1 ? first[order] : (['reef', 'kelp', 'sand', 'deep', 'garden'] as const)[Math.floor(rnd() * 5)];
   r = { x: near ? (i + 0.3 * (rnd() - 0.5)) * CELL : 0, z: near ? (j + 0.3 * (rnd() - 0.5)) * CELL : 0, zone };
+  if (i === 0 && j === -1) r = { x: 0.5, z: -20, zone: 'sand', whale: 0.42 }; // 들어서면 곧장 고래 뼈가 보인다
+  else if (zone === 'sand' && near > 1 && rnd() < 0.7) r.whale = rnd() * 6.28;
   if (regions.size > 400) regions.clear(); // 언제든 다시 계산할 수 있다
   regions.set(id, r);
   return r;
@@ -66,66 +70,107 @@ export function within(x: number, z: number, zone: Zone): number {
   return near;
 }
 
+const swell = (x: number, z: number) => {
+  const a = x + shiftX, b = z + shiftZ;
+  return (fbm(a * 0.16 + 4, b * 0.16 + 7) - 0.5) * 1.9 + (fbm(a * 0.5, b * 0.5) - 0.5) * 0.35;
+};
 /** 해저 높이. 완만한 모래밭에 깊은 골짜기가 드문드문 있다. 생물마다 매 프레임 부르므로 가볍게 유지한다 */
 export function seabedHeight(x: number, z: number): number {
   const ci = Math.round(x / CELL), cj = Math.round(z / CELL), id = key(ci, cj);
-  let deep = trenches.get(id);
-  if (!deep) {
-    deep = [];
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const r = region(ci + i, cj + j); if (r.zone === 'deep') deep.push(r); }
-    if (trenches.size > 200) trenches.clear();
-    trenches.set(id, deep);
+  let sites = special.get(id);
+  if (!sites) {
+    sites = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const r = region(ci + i, cj + j); if (r.zone === 'deep' || r.whale !== undefined) sites.push(r); }
+    if (special.size > 200) special.clear();
+    special.set(id, sites);
   }
-  let near = 9;
-  for (const r of deep) near = Math.min(near, Math.hypot(x - r.x, z - r.z) / RADIUS.deep);
-  const a = x + shiftX, b = z + shiftZ;
-  return (fbm(a * 0.16 + 4, b * 0.16 + 7) - 0.5) * 1.9 + (fbm(a * 0.5, b * 0.5) - 0.5) * 0.35 - (near < 1.2 ? 7.5 * (1 - smooth(near, 0.1, 1.2)) : 0);
+  let near = 9, level = 0, flat = 0;
+  for (const r of sites) {
+    const d = Math.hypot(x - r.x, z - r.z);
+    if (r.zone === 'deep') near = Math.min(near, d / RADIUS.deep);
+    else if (d < 17) { flat = 1 - smooth(d, 9, 17); level = swell(r.x, r.z); } // 고래 뼈가 눕는 자리는 고르다
+  }
+  const h = swell(x, z);
+  return h + (level - h) * flat * 0.9 - (near < 1.2 ? 7.5 * (1 - smooth(near, 0.1, 1.2)) : 0);
 }
 
 /** 바다풀이 모여 나는 자리 */
 export const grassy = (x: number, z: number) => noise((x + shiftX) * 0.42 + 30, (z + shiftZ) * 0.42 + 8) > 0.56;
 
-/** 바위 [x, z, 반지름, 높이] */
-export type Rock = [number, number, number, number];
-/** 처음 들어가는 자리의 바위는 늘 같다 (첫 화면 구도) */
+/** 바위 [x, z, 반지름, 높이, 모양]. 모양이 -1이면 보이지 않는 벽(고래 뼈의 머리와 진주)이다 */
+export type Rock = [number, number, number, number, number];
+const B = 0, L = BOULDERS, T = BOULDERS + LEDGES;
+/** 처음 들어가는 자리의 바위는 늘 같다 (첫 화면 구도: 양쪽에 기둥 바위, 가운데 멀리 고래 뼈) */
 const START: Rock[] = [
-  [-4.6, -3.4, 2.1, 2.3], [-6.6, -1.6, 1.3, 1.2], [4.8, -4.6, 1.8, 3.1], [6.6, -3.2, 1.2, 1.5], [2.9, 3.6, 1.0, 0.8],
-  [-3.4, 4.4, 1.2, 0.9], [8.2, 3.6, 1.7, 1.6], [-8.8, 4.6, 1.8, 1.9], [0.6, -7.8, 2.1, 1.9], [-9.4, -6.4, 2.6, 3.4], [9.8, -8.2, 2.8, 3.8], [1.2, 9.2, 1.6, 1.0],
+  [-8.2, -5.4, 2.7, 7.4, T], [-4.3, -6.2, 1.5, 1.7, L], [-10.6, -0.6, 1.9, 3.4, T + 2], [-3.7, -0.6, 1.15, 0.95, B],
+  [8.8, -6.6, 3.0, 9.2, T + 1], [5.3, -2.9, 1.7, 1.9, L + 1], [10.2, -0.6, 2.0, 1.7, B + 1], [4.9, 1.4, 0.8, 0.62, B + 2],
+  [-4.4, 5.0, 1.3, 1.0, B + 3], [3.6, 6.2, 1.2, 0.9, B], [-10.2, 5.6, 1.9, 2.1, L + 1], [9.4, 6.8, 2.2, 5.4, T + 3], [0.6, 10.4, 1.7, 1.3, B + 1],
 ];
 /** 지금 불러와 있는 바위. 칸이 드나들 때 함께 바뀐다 */
 export const ROCKS: Rock[] = [];
 const MARGIN = 0.8; // 사람이 바위에서 떨어지는 거리. 이웃 바위와 겹치지 않게 자리를 잡는다
 
 export const tileRandom = (i: number, j: number) => random(mix(i, j, 31));
+const tileOf = (v: number) => Math.round(v / TILE);
 
-/** 한 칸의 바위. 칸을 넷으로 나눠 하나씩 놓거나, 큰 바위 하나를 세운다 */
+/** 고래 뼈 [x, z, 방향] */
+export type Whale = [number, number, number];
+/** 뼈의 한 점이 놓이는 곳 */
+export const onWhale = ([x, z, a]: Whale, px: number, pz: number): [number, number] => [x + px * Math.cos(a) + pz * Math.sin(a), z - px * Math.sin(a) + pz * Math.cos(a)];
+const whalesNear = (x: number, z: number): Whale[] => {
+  const ci = Math.round(x / CELL), cj = Math.round(z / CELL), out: Whale[] = [];
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const r = region(ci + i, cj + j); if (r.whale !== undefined) out.push([r.x, r.z, r.whale]); }
+  return out;
+};
+/** 이 칸에 놓인 고래 뼈 */
+export const whaleOf = (i: number, j: number): Whale | undefined => whalesNear(i * TILE, j * TILE).find(([x, z]) => tileOf(x) === i && tileOf(z) === j);
+/** 뼈가 누운 자리인지 */
+export const onBones = (x: number, z: number, room = 0): boolean => whalesNear(x, z).some((w) => {
+  for (const [px, r] of [[-9.4, 1.6], [-6, 2.6], [-2, 3.6], [1.5, 3.4], [5, 2.4], [9, 2.2]]) { const [a, b] = onWhale(w, px, 0); if (Math.hypot(x - a, z - b) < r + room) return true; }
+  return false;
+});
+
+/** 한 칸에 우뚝 선 기둥 바위. 아주 멀리서도 실루엣으로 보이므로 칸을 불러오지 않고도 알 수 있어야 한다 */
+export function towerOf(i: number, j: number): Rock | null {
+  const rnd = random(mix(i, j, 57)), cx = i * TILE, cz = j * TILE, zone = zoneAt(cx, cz);
+  if (rnd() > { reef: 0.5, garden: 0.42, kelp: 0.24, sand: 0.05, deep: 0.62 }[zone]) return null;
+  const r = 1.9 + 1.9 * rnd() ** 1.4, room = TILE / 2 - r - MARGIN, x = cx + (rnd() * 2 - 1) * room, z = cz + (rnd() * 2 - 1) * room;
+  if (Math.hypot(x, z) < 19 || onBones(x, z, r + 2)) return null;
+  return [x, z, r, r * (1.7 + 2.1 * rnd()) * (zone === 'deep' ? 1.35 : 1), T + Math.floor(rnd() * TOWERS)];
+}
+
+/** 한 칸의 바위. 기둥 바위 하나와, 칸을 넷으로 나눈 자리마다 낮은 바위 하나씩 */
 export function rocksOf(i: number, j: number, rnd: () => number): Rock[] {
-  const out = START.filter(([x, z]) => Math.round(x / TILE) === i && Math.round(z / TILE) === j);
-  const put = (cx: number, cz: number, half: number, r: number, h: number) => {
-    const free = Math.max(0, half - r - MARGIN), x = cx + (rnd() * 2 - 1) * free, z = cz + (rnd() * 2 - 1) * free;
-    if (Math.hypot(x, z) < 12 || START.some(([ox, oz, or]) => Math.hypot(x - ox, z - oz) < r + or + 2 * MARGIN)) return;
-    out.push([x, z, r, h]);
-  };
-  const cx = i * TILE, cz = j * TILE, tall = within(cx, cz, 'deep') < 1.1 ? 1.4 : 1, bare = within(cx, cz, 'sand') < 0.95;
-  if (!bare && rnd() < 0.15 && Math.hypot(cx, cz) > 24) {
-    const r = 3 + 1.5 * rnd();
-    put(cx, cz, TILE / 2, r, r * (1 + 0.8 * rnd()) * tall);
-  } else for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const r = 0.8 + 1.7 * rnd() ** 1.6, h = r * (0.7 + 0.7 * rnd()) * tall;
-    if (rnd() < (bare ? 0.12 : 0.68)) put(cx + a * TILE / 4, cz + b * TILE / 4, TILE / 4, r, h);
+  const out = START.filter(([x, z]) => tileOf(x) === i && tileOf(z) === j), tall = towerOf(i, j), cx = i * TILE, cz = j * TILE;
+  if (tall) out.push(tall);
+  const sandy = within(cx, cz, 'sand') < 0.95;
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const r = 0.7 + 1.7 * rnd() ** 1.6, high = 0.7 + 0.35 * rnd(), round = rnd() < (sandy ? 0.95 : 0.55), pick = rnd(), here = rnd() < (sandy ? 0.34 : 0.62);
+    const free = Math.max(0, TILE / 4 - r - MARGIN), x = cx + (a * TILE) / 4 + (rnd() * 2 - 1) * free, z = cz + (b * TILE) / 4 + (rnd() * 2 - 1) * free;
+    if (!here || Math.hypot(x, z) < 12 || onBones(x, z, r + 1) || [...START, ...(tall ? [tall] : [])].some(([ox, oz, or]) => Math.hypot(x - ox, z - oz) < r + or + 2 * MARGIN)) continue;
+    out.push([x, z, r, r * high * (round ? 0.85 : 1.25), round ? B + Math.floor(pick * BOULDERS) : L + Math.floor(pick * LEDGES)]);
   }
+  const whale = whaleOf(i, j);
+  if (whale) for (const [px, r, h] of [[0.1, 1.05, 2.0], [-5.2, 1.55, 3.3], [-8.4, 0.8, 1.7]]) out.push([...onWhale(whale, px, 0), r, h, -1]);
   return out;
 }
 
 /** 헤엄치는 사람의 눈이 바닥과 바위 속으로 들어가지 않게 밀어낸다 */
 export function keepClear(eye: THREE.Vector3): void {
-  for (const [x, z, r, h] of ROCKS) {
-    const w = r + MARGIN, t = h + 0.7, dx = (eye.x - x) / w, dz = (eye.z - z) / w;
-    if (dx * dx + dz * dz >= 1) continue;
-    const y = seabedHeight(x, z), dy = Math.max(0, eye.y - y) / t, d = Math.hypot(dx, dy, dz);
+  for (const [x, z, r, h, kind] of ROCKS) {
+    const w = r + MARGIN, t = h + 0.7, dx = (eye.x - x) / w, dz = (eye.z - z) / w, flat = Math.hypot(dx, dz);
+    if (flat >= 1) continue;
+    const y = seabedHeight(x, z), up = Math.max(0, eye.y - y) / t;
+    if (isTower(kind)) { // 기둥은 곧게 서 있다. 옆이 가까우면 옆으로, 꼭대기가 가까우면 위로
+      if (up >= 1) continue;
+      if ((1 - up) * t < (1 - flat) * w) eye.y = y + t;
+      else { const k = 1 / Math.max(flat, 0.05); eye.x = x + dx * k * w; eye.z = z + dz * k * w; }
+      continue;
+    }
+    const d = Math.hypot(flat, up);
     if (d >= 1) continue;
     const k = 1 / Math.max(d, 0.05); // 둥근 겉면을 따라 미끄러진다
-    eye.set(x + dx * k * w, y + dy * k * t, z + dz * k * w);
+    eye.set(x + dx * k * w, y + up * k * t, z + dz * k * w);
   }
   eye.y = Math.min(SURFACE - 1.6, Math.max(eye.y, seabedHeight(eye.x, eye.z) + 0.75));
 }

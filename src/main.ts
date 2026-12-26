@@ -162,11 +162,19 @@ const newSea = async ({ seabed, life }: NonNullable<typeof sea>) => {
   if (guide.active) life.greet(reef.camera.position, reef.controls.target); // 처음에는 정어리 떼와 조개가 가까이 있다
 };
 
+/** 바닷속은 산호와 물빛의 고운 색이 바래지 않는 방식으로 그린다 */
+const tuned = <A>(draw: () => A): A => {
+  const before = renderer.toneMapping;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  const done = draw();
+  renderer.toneMapping = before;
+  return done;
+};
 /** 화면을 멈추지 않고 바닷속을 조금씩 만든다 */
 let warmUp: (() => boolean) | null = null;
 const openSea = async () => {
   const since = performance.now();
-  const seabed = await createSeabed();
+  const seabed = await createSeabed(renderer);
   const life = await createLife(seabed.scene, {
     caught: (s) => {
       game.owned[s.id] = (game.owned[s.id] ?? 0) + 1;
@@ -193,7 +201,7 @@ const openSea = async () => {
   seabed.setShadow(QUALITY[settings.quality].shadow);
   seabed.setRange(QUALITY[settings.quality].range);
   seabed.update(0, daylight.night, daylight.dusk, reef.camera, reef.controls.target);
-  await renderer.compileAsync(seabed.scene, reef.camera);
+  await tuned(() => renderer.compileAsync(seabed.scene, reef.camera));
   // 가림막 뒤에서 몇 개씩 미리 그려, 들어간 순간 멈칫하지 않게 한다
   const parts: { o: THREE.Object3D; visible: boolean; culled: boolean }[] = [];
   seabed.scene.traverse((o) => {
@@ -206,7 +214,7 @@ const openSea = async () => {
     warmUp = () => {
       const batch = parts.slice(next, (next += 8));
       for (const { o } of batch) o.visible = true;
-      renderer.render(seabed.scene, reef.camera);
+      tuned(() => renderer.render(seabed.scene, reef.camera));
       for (const { o } of batch) o.visible = false;
       if (next < parts.length) return false;
       done();
@@ -622,7 +630,7 @@ renderer.setAnimationLoop((now) => {
     const jolt = 0.22 * shake * shake;
     hit.set(Math.sin(time * 47), Math.sin(time * 61), Math.sin(time * 53)).multiplyScalar(jolt);
     reef.camera.position.add(hit);
-    renderer.render(sea.seabed.scene, reef.camera);
+    tuned(() => renderer.render(sea!.seabed.scene, reef.camera));
     reef.camera.position.sub(hit);
   } else if (indoors && !kitchen.cooking) {
     lobby!.talk(hud.talking);

@@ -5,7 +5,8 @@ import { Glow } from '../props/glow';
 import { random } from '../world/noise';
 import { createHarpoon } from './harpoon';
 import { ROCKS, SURFACE, seabedHeight, zoneAt } from './land';
-import { seabedLight } from './seabed';
+import { seabedLight } from './haze';
+import { isTower } from './stone';
 import { creatureMaterial } from './shape';
 import { RANKS, SPECIES, type Species, shapesOf } from './species';
 
@@ -186,10 +187,14 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     return a.clone();
   };
   /** 눈과 생물 사이를 바위가 가리는지 */
-  const hiding = (eye: THREE.Vector3, u: Unit) => ROCKS.some(([x, z, r, h]) => {
+  const hiding = (eye: THREE.Vector3, u: Unit) => ROCKS.some(([x, z, r, h, kind]) => {
     const w = r * 0.85, t = h * 0.85, y = seabedHeight(x, z);
     a.set((eye.x - x) / w, (eye.y - y) / t, (eye.z - z) / w);
     b.set((u.pos.x - x) / w, (u.pos.y - y) / t, (u.pos.z - z) / w).sub(a); // 바위를 둥근 공으로 펴서 잰다
+    if (isTower(kind)) { // 기둥은 곧게 선 통이다
+      const k = -(a.x * b.x + a.z * b.z) / Math.max(b.x * b.x + b.z * b.z, 1e-6);
+      return k > 0 && k < 1 && Math.hypot(a.x + b.x * k, a.z + b.z * k) < 1 && a.y + b.y * k < 1.1;
+    }
     const k = -a.dot(b) / b.lengthSq();
     return k > 0 && k < 1 && a.addScaledVector(b, k).lengthSq() < 1;
   });
