@@ -268,7 +268,7 @@ scene.add(
   house, createDock(), foliage, boat.group, fish.group, lamps.group, water.group,
 );
 const trader = createTrader(water.heightAt, (group) => {
-  if (!group.parent) scene.add(group);
+  if (!group.parent) { scene.add(group); water.dry.push(...group.children.slice(1)); } // 상인은 물 위에만 있다
   return renderer.compileAsync(group, island.camera, scene); // 나타나는 순간 멈칫하지 않게 미리 준비한다
 }, (x, z) => water.ripples.disturb(x, z));
 water.unreflected.push(backdrop.group, block, coral, fish.group);

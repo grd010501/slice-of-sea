@@ -15,13 +15,15 @@ export function createTrader(heightAt: (x: number, z: number) => number, ready: 
   const ahead = new THREE.Vector2(Math.sin(TRADE.yaw), Math.cos(TRADE.yaw)); // 뱃머리가 보는 쪽
   show.uAxis.value.copy(ahead).multiplyScalar(-1 / (HULL.length * 1.08));
   group.visible = false;
-  let man: ReturnType<typeof createMerchant> | null = null, phase: 'away' | 'load' | 'come' | 'here' | 'go' = 'away', t = 0, time = 0, wave = 0, waving = 0, wake = 0, done = () => {};
-  const build = () => {
+  let man: Awaited<ReturnType<typeof createMerchant>> | null = null, phase: 'away' | 'load' | 'come' | 'here' | 'go' = 'away', t = 0, time = 0, wave = 0, waving = 0, wake = 0, done = () => {};
+  const build = async () => {
     const boat = createTradeBoat(show);
-    man = createMerchant(show);
+    group.add(boat);
+    man = await createMerchant(show).catch(() => null); // 모델을 읽지 못하는 브라우저에서도 배는 오고 가게는 열린다
+    if (!man) return;
     man.group.position.set(...STAND);
     man.group.rotation.y = 1.42; // 카메라 쪽을 본다
-    group.add(boat, man.group);
+    group.add(man.group);
   };
   const solid = (on: boolean, shadow: boolean) => group.traverse((o) => { if (o.name === 'depth') o.visible = !on; else if (o instanceof THREE.Mesh) { o.castShadow = shadow; (o.material as THREE.Material).depthWrite = on; } });
   return {
@@ -36,15 +38,14 @@ export function createTrader(heightAt: (x: number, z: number) => number, ready: 
     arrive(arrived: () => void): void {
       if (phase !== 'away') return;
       phase = 'load';
-      if (!man) build();
       done = arrived;
-      void ready(group).then(() => { phase = 'come'; t = 0; solid(false, false); group.visible = true; });
+      void (group.children.length ? Promise.resolve() : build()).then(() => ready(group)).then(() => { phase = 'come'; t = 0; solid(false, false); group.visible = true; });
     },
     leave(): void { if (phase === 'come' || phase === 'here') { phase = 'go'; t = 0; solid(false, false); } },
     /** 손을 흔든다 */
     greet(): void { waving = Math.max(waving, 2.6); },
     update(dt: number): void {
-      if (phase === 'away' || phase === 'load' || !man) return;
+      if (phase === 'away' || phase === 'load') return;
       time += dt;
       t += dt;
       let away = 0, k = 1;
@@ -69,7 +70,7 @@ export function createTrader(heightAt: (x: number, z: number) => number, ready: 
       floating.apply(group, x, z, TRADE.yaw, dt, 0.8);
       waving = Math.max(0, waving - dt);
       wave += ((waving > 0 ? 1 : 0) - wave) * (1 - Math.exp(-dt * 5));
-      man.update(time, wave);
+      man?.update(time, wave);
     },
   };
 }

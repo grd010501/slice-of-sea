@@ -100,10 +100,15 @@ const FADE = 'smoothstep(0.0, 1.0, uShow * 2.2 - 1.2 * clamp(dot(vSea.xz - uFrom
 const depthOnly = (show: Arrival, side: THREE.Side) => new THREE.ShaderMaterial({
   uniforms: { ...show, uPush: { value: 0 } }, side, transparent: true, colorWrite: false,
   vertexShader: /* glsl */ `
+    #include <common>
+    #include <skinning_pars_vertex>
     varying vec3 vSea;
     varying float vAway;
     void main() {
-      vec4 at = modelMatrix * vec4(position, 1.0);
+      #include <skinbase_vertex>
+      #include <begin_vertex>
+      #include <skinning_vertex>
+      vec4 at = modelMatrix * vec4(transformed, 1.0);
       vSea = at.xyz;
       at = viewMatrix * at;
       vAway = -at.z;
@@ -133,9 +138,10 @@ export function arriving(mesh: THREE.Mesh, show: Arrival): THREE.Mesh {
         #include <opaque_fragment>`);
   });
   material.transparent = true;
-  const depth = new THREE.Mesh(mesh.geometry, depthOnly(show, material.side));
+  const shade = depthOnly(show, material.side), depth = mesh instanceof THREE.SkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, shade) : new THREE.Mesh(mesh.geometry, shade);
+  if (depth instanceof THREE.SkinnedMesh && mesh instanceof THREE.SkinnedMesh) { depth.bind(mesh.skeleton, mesh.bindMatrix); depth.frustumCulled = false; }
   depth.name = 'depth';
-  depth.onBeforeRender = (renderer) => { depth.material.uniforms.uPush.value = +!!renderer.getRenderTarget()?.depthTexture; depth.material.uniformsNeedUpdate = true; };
+  depth.onBeforeRender = (renderer) => { shade.uniforms.uPush.value = +!!renderer.getRenderTarget()?.depthTexture; shade.uniformsNeedUpdate = true; };
   depth.renderOrder = -1;
   mesh.add(depth);
   return mesh;

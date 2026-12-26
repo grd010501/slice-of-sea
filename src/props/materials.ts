@@ -7,7 +7,7 @@ import { patch } from './patch';
 export const lightUniforms = { uBounce: { value: 1 } };
 
 /** 그늘진 면에도 모래에서 되비친 빛이 은은하게 들게 한다. 햇빛이 드는 쪽 면이 더 밝다. */
-function bounce<T extends THREE.Material>(material: T, ambient: number, sunny: number): T {
+export function bounce<T extends THREE.Material>(material: T, ambient: number, sunny: number): T {
   return patch(material, `bounce${ambient},${sunny}`, (shader) => {
     shader.uniforms.uBounce = lightUniforms.uBounce;
     shader.fragmentShader = shader.fragmentShader

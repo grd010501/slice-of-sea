@@ -18,3 +18,6 @@ npm run build    # dist/index.html 한 파일로 빌드
 글꼴: 메모먼트 꾹꾹체 (저작권: 메모먼트). 재배포할 수 없어 저장소에는 없고, `npm run dev`와 `npm run build`가 받아 옵니다.
 
 진행 상황과 결정사항은 [CLAUDE.md](CLAUDE.md)에 있습니다.
+
+## 출처
+- 상인의 3D 모델은 [Meshy](https://www.meshy.ai)로 만든 것을 줄이고 다시 구운 것이다(무료 요금제로 만들었다면 CC BY 4.0).
