@@ -100,7 +100,7 @@ export class Clay {
   }
 
   /** 길을 따라가는 관. 굵기 r(t)과 단면을 바꿀 수 있고 양끝은 둥글게 막힌다 */
-  limb(path: P3[], r: number[] | ((t: number, a: number) => number), color: Hue | ((t: number, a: number, p: THREE.Vector3) => Hue), o: Finish & { cooked?: Hue | ((t: number, a: number, p: THREE.Vector3) => Hue); donePath?: P3[]; doneR?: number[] | ((t: number, a: number) => number); rows?: number; sides?: number; flat?: number } = {}): this {
+  limb(path: P3[], r: number[] | ((t: number, a: number) => number), color: Hue | ((t: number, a: number, p: THREE.Vector3) => Hue), o: Finish & { cooked?: Hue | ((t: number, a: number, p: THREE.Vector3) => Hue); donePath?: P3[]; doneR?: number[] | ((t: number, a: number) => number); rows?: number; sides?: number; flat?: number; coord?: Sheet['coord'] } = {}): this {
     const rows = o.rows ?? path.length * 6, sides = o.sides ?? 10;
     const tube = (pts: P3[], rad: number[] | ((t: number, a: number) => number)) => {
       const curve = new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), frames = curve.computeFrenetFrames(rows, false);
