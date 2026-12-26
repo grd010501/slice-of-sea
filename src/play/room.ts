@@ -271,7 +271,7 @@ export function createRoom(scene: THREE.Scene) {
   });
   const line = (names: string, y: number, z: number, wide = 4.4) => names.split(' ').forEach((n, i, all) => { tray.slots[n] = V(TX + (i / (all.length - 1) - 0.5) * wide, y, z); });
   line('간장 식초 식용유 올리브유 참기름 맛술 화이트와인', 1.245, -1.88);
-  for (const [n, x] of [['고추장', -1.52], ['된장', -0.3], ['마요네즈', 1.1], ['고추냉이', 1.86]] as const) tray.slots[n] = V(TX + x, 0.51, -0.95);
+  for (const [n, x] of [['고추장', -1.5], ['된장', -0.52], ['고추냉이', 0.44], ['마요네즈', 1.4]] as const) tray.slots[n] = V(TX + x, 0.51, -0.95);
   line('소금 후추 설탕 고춧가루 카레가루 강황 참깨', 0.1, 0.12, 4.3);
 
   // ── 빛: 문을 연 곳을 비추는 등 하나를 옮겨 쓴다

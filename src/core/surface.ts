@@ -49,7 +49,7 @@ export const TOOLS = /* glsl */ `${NOISE}
     return dot(bent, bent) > 1e-12 ? normalize(bent) : n;
   }`;
 
-type Skin = 'creature' | 'rock' | 'coral' | 'sand' | 'wood' | 'glaze' | 'quartz' | 'grain' | 'dust' | 'brushed' | 'crystals' | 'sugar' | 'flakes' | 'pepper' | 'wrinkle' | 'powder' | 'stoneware' | 'root' | 'paper';
+type Skin = 'creature' | 'rock' | 'coral' | 'sand' | 'wood' | 'glaze' | 'quartz' | 'grain' | 'dust' | 'brushed' | 'crystals' | 'sugar' | 'flakes' | 'pepper' | 'wrinkle' | 'powder' | 'stoneware' | 'root' | 'paper' | 'curd';
 /** at: 무늬를 매길 좌표를 고르는 GLSL, 높이는 h(표면 단위 길이), 어두워지는 정도는 shade로 돌려준다 */
 const HEIGHT: Record<Skin, string> = {
   // vKind 0 지느러미, 1 비늘, 2 껍질과 살갗, 3 매끈한 큰 동물
@@ -178,6 +178,11 @@ const HEIGHT: Record<Skin, string> = {
     float keep = 1.0 - smoothstep(0.003, 0.016, gritSize(q)), thread = sNoise(q * vec3(150.0, 16.0, 150.0));
     normal = normalize(normal + normalMatrix * (0.2 * g.xyz + 0.1 * f.xyz));
     shade = 0.95 + 0.06 * sNoise(q * 7.0) + 0.08 * (1.0 - smoothstep(0.0, 0.05, g.w)) + 0.04 * (1.0 - smoothstep(0.0, 0.06, f.w)) + keep * (0.12 * (thread - 0.5) - 0.2 * smoothstep(0.84, 0.92, sNoise(q * vec3(90.0, 40.0, 90.0) + 7.0)));`,
+  // 두부: 눌러 굳힌 자리의 잔 구멍
+  curd: /* glsl */ `
+    float keep = 1.0 - smoothstep(0.003, 0.014, gritSize(q)), n = pock(q);
+    normal = tilt(normal, vec3(pock(q + vec3(0.002, 0.0, 0.0)), pock(q + vec3(0.0, 0.002, 0.0)), pock(q + vec3(0.0, 0.0, 0.002))) - n, 0.42 * keep);
+    shade = 1.0 - 0.16 * keep * (1.0 - n);`,
   // 가로로 간 금속
   brushed: /* glsl */ `
     float keep = 1.0 - smoothstep(0.004, 0.03, fwidth(q.y) + fwidth(q.z)), n = sNoise(q * vec3(1.2, 120.0, 120.0));
@@ -202,8 +207,9 @@ const GRITS = /* glsl */ `
   vec3 tilt(vec3 n, vec3 slope, float k) { vec3 v = normalMatrix * slope; v -= n * dot(n, v); return normalize(n - k * v / 0.12); }
   float fold(vec3 q) { return smoothstep(0.0, 0.42, abs(sNoise(q * 88.0 + 1.6 * sNoise(q * 40.0)) - 0.5) * 2.0) * 0.8 + 0.2 * sNoise(q * 210.0); }
   float fluff(vec3 q) { q = mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6) * q; return 0.34 * sNoise(q * 22.0) + 0.3 * sNoise(q * 55.0) + 0.22 * sNoise(q * 120.0) + 0.14 * sNoise(q * 230.0); }
+  float pock(vec3 q) { return 1.0 - 0.7 * smoothstep(0.8, 0.92, sNoise(q * 40.0)) - 0.35 * smoothstep(0.76, 0.9, sNoise(q * 120.0 + 4.0)) - 0.12 * sNoise(q * 24.0); }
   float bark(vec3 q) { q = mat3(0.8, 0.36, 0.48, -0.6, 0.48, 0.64, 0.0, -0.8, 0.6) * q; return 0.4 * sNoise(q * 34.0 + 1.5 * sNoise(q * 17.0)) + 0.35 * sNoise(q * 95.0) + 0.25 * sNoise(q * 210.0); }`;
-const GRITTY = new Set<Skin>(['crystals', 'sugar', 'flakes', 'pepper', 'wrinkle', 'powder', 'stoneware', 'root', 'paper']);
+const GRITTY = new Set<Skin>(['crystals', 'sugar', 'flakes', 'pepper', 'wrinkle', 'powder', 'stoneware', 'root', 'paper', 'curd']);
 
 /** 가까이서 보이는 잔무늬와 요철을 더한다. 멀어지면 저절로 사라져 깜빡이지 않는다. world면 놓인 자리의 좌표로 무늬를 매긴다 */
 export function relief<T extends THREE.MeshStandardMaterial>(material: T, skin: Skin, world = false): T {

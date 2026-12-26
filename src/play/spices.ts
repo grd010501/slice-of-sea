@@ -143,8 +143,8 @@ export const hill = (R: number, base: number, high: number, seed: number, rough 
   return base + high * (1 - d ** 1.35) + rough * n * (1 - d ** 4);
 };
 /** 더미의 겉을 덮는 판. 아래는 그릇에 가려 만들지 않는다 */
-export const cover = (m: Make, kind: Parameters<Make['raw']>[0], R: number, at: Hill, color: (x: number, z: number) => Hue, edge: (a: number) => number = () => 1) => {
-  const nr = 26, na = 72, p: number[] = [], c: number[] = [], index: number[] = [], t = new THREE.Color();
+export const cover = (m: Make, kind: Parameters<Make['raw']>[0], R: number, at: Hill, color: (x: number, z: number) => Hue, edge: (a: number) => number = () => 1, fine = 1) => {
+  const nr = Math.round(26 * fine), na = Math.round(72 * Math.sqrt(fine)), p: number[] = [], c: number[] = [], index: number[] = [], t = new THREE.Color();
   for (let i = 0; i <= nr; i++) for (let j = 0; j < na; j++) { const a = (j / na) * TAU, r = (i / nr) * R * edge(a), x = Math.cos(a) * r, z = Math.sin(a) * r; p.push(x, at(x, z), z); t.set(color(x, z)); c.push(t.r, t.g, t.b); }
   for (let i = 0; i < nr; i++) for (let j = 0; j < na; j++) { const a = i * na + j, b = i * na + ((j + 1) % na); index.push(a, b, a + na, b, b + na, a + na); }
   const g = new THREE.BufferGeometry();
