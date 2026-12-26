@@ -4,6 +4,7 @@ import { type Clay, type Hue, type P3, TAU, bell, fbm, lerp, mix, noise, soft } 
 import { place } from '../props/kit';
 import { patch } from '../props/patch';
 import { random } from '../world/noise';
+import { round } from './names';
 import type { Make } from './pantry';
 
 /**
@@ -109,9 +110,10 @@ const jarGlass = (m: Make, outer: number[][], thick: number, flute = 0) => {
 /** 유리통 속을 채운 것의 바깥 선 */
 const FILL = [[0, 0.046], [0.15, 0.046], [0.178, 0.062], [0.184, 0.11], [0.181, 0.24], [0.176, 0.355]];
 const inside = (y: number) => lerp(0.184, 0.176, soft(y, 0.1, 0.355));
+const SHAKER = [[0.17, 0], [0.2, 0.014], [0.21, 0.06], [0.208, 0.2], [0.2, 0.36], [0.192, 0.44], [0.172, 0.47], [0.168, 0.5]];
 /** 소금과 후추를 담는 유리통: 톱니를 두른 금속 뚜껑에 구멍이 나 있다 */
 const shaker = (m: Make) => {
-  jarGlass(m, [[0.17, 0], [0.2, 0.014], [0.21, 0.06], [0.208, 0.2], [0.2, 0.36], [0.192, 0.44], [0.172, 0.47], [0.168, 0.5]], 0.018);
+  jarGlass(m, SHAKER, 0.018);
   const cap = new THREE.LatheGeometry(smooth([[0.176, 0.452], [0.196, 0.452], [0.2, 0.462], [0.2, 0.52], [0.199, 0.575], [0.194, 0.592], [0.186, 0.6], [0.176, 0.622], [0.14, 0.655], [0.085, 0.678], [0, 0.686]], 46), 224), p = cap.attributes.position;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.016 * Math.max(0, Math.cos(Math.atan2(x, z) * 56)) * soft(y, 0.466, 0.478) * (1 - soft(y, 0.566, 0.578)); p.setX(i, x * k); p.setZ(i, z * k); }
   cap.computeVertexNormals();
@@ -129,8 +131,9 @@ const corn = (m: Make, at: THREE.Vector3, r: number, seed: number, rnd: () => nu
   m.kit('corn').add(g, mix(0x15100d, 0x38281e, rnd() ** 1.4), place([at.x, at.y, at.z], [rnd() * 6, rnd() * 6, 0]));
 };
 /** 유약을 바른 작은 사발. 입술은 유약이 얇아 갈색이 비치고 굽은 흙색이다 */
-export const bowl = (m: Make, r: number, h: number, glaze: Hue, at: P3 = [0, 0, 0]) => {
+export const bowl = (m: Make, r: number, h: number, glaze: Hue, at: P3 = [0, 0, 0], named = true) => {
   const t = 0.02, shape = smooth([[0, 0.012], [r * 0.42, 0.012], [r * 0.46, 0], [r * 0.52, 0], [r * 0.53, 0.024], [r * 0.7, h * 0.24], [r * 0.9, h * 0.58], [r, h * 0.94], [r - t * 0.35, h], [r - t, h * 0.95], [r * 0.86 - t, h * 0.6], [r * 0.6, h * 0.27], [r * 0.3, h * 0.17], [0, h * 0.15]], 58);
+  if (named) { const side = round([[r + 0.05, h * 0.2], [r + 0.006, h * 0.95]], h * (at[2] ? 0.71 : 0.6), 0, 0); m.name((x, y) => side(x, y).add(new THREE.Vector3(...at))); }
   m.kit('ceramic').add(new THREE.LatheGeometry(shape, 72), (p) => {
     const d = Math.hypot(p.x, p.z), a = Math.atan2(p.z, p.x), lip = soft(p.y, h * (0.9 + 0.03 * Math.sin(a * 5)), h * 0.985), foot = 1 - soft(p.y, 0.016, 0.034 + 0.008 * Math.sin(a * 3 + 1));
     return mix(mix(mix(glaze, 0xffffff, 0.16 * noise(a * 4 + 9, p.y * 16)), 0x9c6a3c, 0.62 * lip), 0xa9805a, d < r * 0.6 ? foot : 0);
@@ -180,6 +183,7 @@ export const STONE = 0xf1e7d4;
 export const SPICES: Record<string, (m: Make) => void> = {
   // 속이 비치는 소금통. 굵은 결정이 유리에 닿아 있다
   소금: (m) => {
+    m.name(round(SHAKER, 0.215));
     const rnd = random(11), h = new Heap(), R = 0.176, at = hill(R, 0.355, 0.045, 3, 0.04, 0.02), white = () => mix(0xffffff, 0xe6eef2, rnd() * 0.8);
     shaker(m);
     wall(m, 'salt', FILL, 0xfafbfc);
@@ -190,6 +194,7 @@ export const SPICES: Record<string, (m: Make) => void> = {
   },
   // 짝을 이루는 후추통. 간 후추 사이로 통후추가 보인다
   후추: (m) => {
+    m.name(round(SHAKER, 0.215));
     const rnd = random(23), h = new Heap(), R = 0.162, at = hill(R, 0.335, 0.04, 6, 0.05, -0.02), tones = [0x0c0907, 0x14100d, 0x1e1712, 0x33261b, 0x5a4430, 0x927654], tone = () => tones[Math.floor(rnd() * 6)];
     shaker(m);
     wall(m, 'pepper', FILL.map(([x, y]) => [x * 0.92, Math.min(y, 0.335)]), 0x2a211a);
@@ -203,6 +208,7 @@ export const SPICES: Record<string, (m: Make) => void> = {
   },
   // 세로 홈이 진 유리병의 흰 설탕
   설탕: (m) => {
+    m.name(round([[0.24, 0], [0.24, 0.6]], 0.26));
     const rnd = random(37), h = new Heap(), R = 0.214, at = hill(R, 0.44, 0.055, 8, 0.035, 0.03);
     jarGlass(m, [[0.2, 0], [0.232, 0.014], [0.24, 0.06], [0.24, 0.24], [0.24, 0.45], [0.236, 0.5], [0.226, 0.53], [0.232, 0.56], [0.24, 0.575]], 0.018, 16);
     wall(m, 'sugar', [[0, 0.044], [0.19, 0.044], [0.212, 0.06], [0.214, 0.12], [0.214, 0.3], [0.214, 0.44]], 0xfffcf5);
@@ -236,6 +242,6 @@ export const SPICES: Record<string, (m: Make) => void> = {
     strew(420, R, at0, rnd, (p) => h.lump(p, 0.006 + 0.018 * rnd() ** 4, rnd, mix(0xdc7c00, 0xf09a04, rnd())));
     m.raw('powder', h.done());
     m.shift('powder', back);
-    m.aside([0.02, 0, 0.255], (c) => { c.within(place([-0.03, 0, 0], [0, 0.16, 0], 0.98), () => rhizome(c)); c.within(place([0.17, 0, 0.09], [0, 0.5, 0]), () => slice(c, 0.052)); });
+    m.aside([0.02, 0, 0.275], (c) => { c.within(place([-0.03, 0, 0], [0, 0.16, 0], 0.98), () => rhizome(c)); c.within(place([0.17, 0, 0.09], [0, 0.5, 0]), () => slice(c, 0.052)); });
   },
 };

@@ -4,6 +4,7 @@ import { type Clay, type Hue, type P3, TAU, bell, fbm, lerp, mix, noise, soft } 
 import { place } from '../props/kit';
 import { patch } from '../props/patch';
 import { liquid, turned, vessel, wet } from './bottles';
+import { flat, round } from './names';
 import type { Make } from './pantry';
 import { Heap, lit, make, smooth } from './spices';
 
@@ -64,16 +65,16 @@ const coconut = (c: Clay, r: number) => {
 export const DAIRY: Record<string, (m: Make) => void> = {
   // 옛날식 유리병 우유와 눌러 씌운 은박 뚜껑
   우유: (m) => {
-    vessel(m, { outer: [[0.235, 0], [0.268, 0.016], [0.278, 0.06], [0.28, 0.3], [0.278, 0.64], [0.262, 0.76], [0.205, 0.92], [0.158, 1.03], [0.146, 1.11], [0.152, 1.15], [0.17, 1.175], [0.172, 1.21], [0.16, 1.235]], fill: 1.0, color: 0xfffdf6, stuff: 'milk', thick: 0.02, fine: 60 });
+    vessel(m, { name: 0.42, outer: [[0.235, 0], [0.268, 0.016], [0.278, 0.06], [0.28, 0.3], [0.278, 0.64], [0.262, 0.76], [0.205, 0.92], [0.158, 1.03], [0.146, 1.11], [0.152, 1.15], [0.17, 1.175], [0.172, 1.21], [0.16, 1.235]], fill: 1.0, color: 0xfffdf6, stuff: 'milk', thick: 0.02, fine: 60 });
     const cap = smooth([[0.176, 1.165], [0.184, 1.168], [0.18, 1.205], [0.176, 1.243], [0.164, 1.256], [0.13, 1.258], [0.12, 1.247], [0, 1.247]], 26);
     m.lid('foil').add(turned(cap, 180, (a, y) => 1 + 0.03 * Math.sin(a * 36) * (1 - soft(y, 1.17, 1.235))), 0x5f93c8);
   },
   // 지붕 모양으로 접은 생크림 종이팩
-  생크림: (m) => gable(m, 0.5, 0.68, 0.24, 0xfdf6e6, 0xd98a4a, 0.62),
+  생크림: (m) => { gable(m, 0.5, 0.68, 0.24, 0xfdf6e6, 0xd98a4a, 0.62); for (const a of [0.62, 0.62 - Math.PI / 2]) m.name(flat(place([Math.sin(a) * 0.254, 0.49, Math.cos(a) * 0.254], [0, a, 0])), 2, 2); },
   // 손잡이와 주둥이가 있는 유리 피처의 콩물
   콩물: (m) => {
     const turn = -0.3, spout = (a: number, y: number) => 1 + 0.36 * bell(a - Math.PI / 2, 0.3) * soft(y, 0.88, 1.12);
-    vessel(m, { outer: [[0.23, 0], [0.262, 0.014], [0.276, 0.06], [0.292, 0.28], [0.28, 0.56], [0.236, 0.8], [0.208, 0.93], [0.206, 1.02], [0.222, 1.1], [0.23, 1.13]], fill: 0.8, color: 0xf7e4b6, stuff: 'milk', thick: 0.018, warp: spout, turn, fine: 48 });
+    vessel(m, { name: 0.42, outer: [[0.23, 0], [0.262, 0.014], [0.276, 0.06], [0.292, 0.28], [0.28, 0.56], [0.236, 0.8], [0.208, 0.93], [0.206, 1.02], [0.222, 1.1], [0.23, 1.13]], fill: 0.8, color: 0xf7e4b6, stuff: 'milk', thick: 0.018, warp: spout, turn, fine: 48 });
     const grip = new THREE.CatmullRomCurve3(([[0.2, 0.98, 0], [0.3, 1.0, 0], [0.42, 0.93, 0], [0.465, 0.76, 0], [0.43, 0.56, 0], [0.35, 0.42, 0], [0.272, 0.36, 0]] as P3[]).map((p) => new THREE.Vector3(...p)));
     m.kit('jar').add(new THREE.TubeGeometry(grip, 44, 0.028, 14).scale(1, 1, 1.25), 0xeef6f4, place([0, 0, 0], [0, turn, 0]));
   },
@@ -84,6 +85,7 @@ export const DAIRY: Record<string, (m: Make) => void> = {
     // 종이띠: 아래는 초록, 위는 흰 바탕
     const Q = R + 0.004, edges = [0.3, 0.335, 0.352, H - 0.105], paper = crisp([[R + 0.001, 0.062], [Q, 0.064], ...edges.flatMap((y) => [[Q, y], [Q, y + 0.0015]]), [Q, H - 0.066], [R + 0.001, H - 0.064]]); // 색이 갈리는 자리는 점을 겹쳐 또렷하게
     m.kit('board').add(turned(paper, 72), (p) => (edges.filter((y) => p.y > y + 0.0007).length % 2 ? 0xfbf8ee : 0x4f9a78));
+    m.name(round([[Q, 0], [Q, H]], 0.533, -0.12, 0.002));
     wet(m, [[0, 0.06], [0.255, 0.062], [0.258, 0.09], [0.258, H - 0.09], [0.262, H - 0.02], [0, H - 0.02]].map(([x, y]) => new THREE.Vector2(x, y)), H - 0.09, 0xfffcf4, 'milk');
     const lid = m.lid('metal');
     lid.add(turned(smooth([[0.268, H - 0.014], [0.262, H - 0.022], [0.256, H - 0.024], [0.244, H - 0.024], [0.24, H - 0.018], [0.232, H - 0.018], [0.228, H - 0.024], [0.17, H - 0.024], [0.166, H - 0.02], [0.158, H - 0.02], [0.154, H - 0.024], [0, H - 0.024]], 60), 64), 0xd6dadd);
@@ -92,13 +94,15 @@ export const DAIRY: Record<string, (m: Make) => void> = {
     lid.add(new THREE.SphereGeometry(0.018, 14, 8).scale(1, 0.5, 1), 0xbfc5c9, place([0, H - 0.002, 0.012]));
     m.aside([0.53, 0, 0.2], (c) => c.within(place([0, 0.236, 0], [0.86, 0.12, -0.16]), () => coconut(c, 0.24)), 'coco');
   },
-  // 허리가 잘록하고 납작한 튜브병. 별 모양 입구에 작은 마개를 씌웠다
+  // 목이 길고 아래가 통통한 말랑한 병. 골이 굵은 빨간 뚜껑을 씌웠다 (받은 사진)
   마요네즈: (m) => {
-    const flat = (_: number, y: number) => lerp(1, 0.985, soft(y, 0.9, 1)), body = turned(smooth([[0, 0.02], [0.17, 0.016], [0.206, 0], [0.246, 0.018], [0.262, 0.07], [0.266, 0.3], [0.25, 0.46], [0.236, 0.55], [0.25, 0.66], [0.256, 0.76], [0.234, 0.87], [0.17, 0.95], [0.112, 0.985], [0.1, 1.0], [0.1, 1.03]], 70), 72, flat), p = body.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * lerp(0.76, 1, soft(p.getY(i), 0.72, 1)));
+    const side = [[0, 0.022], [0.15, 0.02], [0.196, 0], [0.232, 0.02], [0.25, 0.07], [0.255, 0.14], [0.25, 0.25], [0.234, 0.38], [0.205, 0.52], [0.174, 0.66], [0.153, 0.78], [0.144, 0.88], [0.141, 0.98], [0.134, 1.03], [0.112, 1.05], [0.108, 1.06], [0.108, 1.12], [0.05, 1.13], [0.036, 1.15], [0.03, 1.17], [0, 1.168]];
+    const body = turned(smooth(side, 90), 72), p = body.attributes.position, deep = (y: number) => lerp(0.82, 1, soft(y, 0.5, 0.95));
+    for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * deep(p.getY(i)));
     body.computeVertexNormals();
-    m.kit('squeeze').add(body, (q) => mix(0xffdf9a, 0xfaf0d8, soft(q.y + 0.012 * Math.sin(q.x * 14), 0.885, 0.905)));
-    m.kit('gloss').add(turned(smooth([[0.108, 1.0], [0.124, 1.002], [0.128, 1.014], [0.126, 1.09], [0.118, 1.106], [0.07, 1.13], [0.044, 1.15], [0.036, 1.18], [0.03, 1.215], [0.018, 1.217], [0, 1.2]], 34), 144, (a, y) => 1 + 0.02 * Math.max(-0.4, Math.cos(a * 48)) * soft(y, 1.014, 1.026) * (1 - soft(y, 1.08, 1.092))), 0xb8231a);
-    m.lid('gloss').add(turned(smooth([[0.046, 1.158], [0.052, 1.16], [0.05, 1.19], [0.042, 1.25], [0.034, 1.268], [0, 1.274]], 20), 40), 0xc22a1e);
+    m.kit('squeeze').add(body, (q) => mix(mix(0xffc678, 0xf8b462, 0.6 * soft(0.5 - q.y, 0, 0.5)), 0xfbe3b4, 0.7 * soft(q.y, 1.02, 1.06)));
+    m.name((x, y) => { const h = 0.24 + y, r = lerp(0.256, 0.247, soft(h, 0.14, 0.33)) + 0.004, a = x / 0.25; return new THREE.Vector3(Math.sin(a) * r, h, Math.cos(a) * r * 0.82 + 0.003); });
+    const cap = smooth([[0.145, 1.035], [0.158, 1.037], [0.162, 1.046], [0.162, 1.12], [0.161, 1.19], [0.156, 1.206], [0.144, 1.212], [0.07, 1.212], [0, 1.211]], 40);
+    m.lid('gloss').add(turned(cap, 264, (a, y) => 1 + 0.045 * (Math.abs(Math.cos(a * 15)) ** 0.6 - 0.7) * soft(y, 1.042, 1.056) * (1 - soft(y, 1.196, 1.21))), 0xc41f12);
   },
 };

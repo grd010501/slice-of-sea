@@ -12,6 +12,7 @@ import { BASIC, BASICS, type Basic } from './basics';
 import { BLOCK, BLOCKS, type Block } from './blocks';
 import { BOTTLED, BOTTLES, type Bottled, isTinted } from './bottles';
 import { CREAMY, type Creamy, DAIRY } from './dairy';
+import { nameSheet, written } from './names';
 import { PANTRY } from './recipes';
 import { GRIT, type Grit, SPICES } from './spices';
 import { STAPLE, STAPLES, type Staple } from './staples';
@@ -45,19 +46,22 @@ const fresh = foodMaterial();
 /** 물건 하나를 재질별로 모은다 */
 export class Make {
   private kits = new Map<Stuff, Kit>();
+  private names: THREE.BufferGeometry[] = [];
   private loose: [Stuff, THREE.BufferGeometry][] = [];
   private lids = new Map<Stuff, Kit>();
   readonly clay = new Clay();
   /** 곁에 놓인 것. 부을 때는 함께 기울지 않는다 */
   beside: { at: P3; g: THREE.BufferGeometry; stuff: Stuff } | null = null;
   organic = false;
-  constructor(private name: string) {}
-  kit(s: Stuff): Kit { let k = this.kits.get(s); if (!k) this.kits.set(s, (k = new Kit(900 + this.name.charCodeAt(0)))); return k; }
+  constructor(readonly title: string) {}
+  kit(s: Stuff): Kit { let k = this.kits.get(s); if (!k) this.kits.set(s, (k = new Kit(900 + this.title.charCodeAt(0)))); return k; }
   /** 부을 때 여는 뚜껑 */
   lid(s: Stuff): Kit { let k = this.lids.get(s); if (!k) this.lids.set(s, (k = new Kit(700))); return k; }
   caps(): [THREE.BufferGeometry, THREE.Material][] { return [...this.lids].map(([s, k]) => [k.mesh(LOOKS[s]).geometry, LOOKS[s]]); }
   lathe(s: Stuff, profile: number[][], color: Parameters<Kit['add']>[1], m?: THREE.Matrix4, sides = 40): this { this.kit(s).add(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), sides), color, m); return this; }
   block(s: Stuff, w: number, h: number, d: number, at: P3, color: THREE.ColorRepresentation, round = 0.04, rot: P3 = [0, 0, 0]): this { this.kit(s).add(new RoundedBoxGeometry(w, h, d, 3, Math.min(round, h / 2.05, w / 2.05, d / 2.05)), color, place(at, rot)); return this; }
+  /** 이름을 적는다 */
+  name(at: Parameters<typeof written>[1], nu?: number, nv?: number): this { this.names.push(written(this.title, at, nu, nv)); return this; }
   food(build: (c: Clay) => void): this { this.organic = true; build(this.clay); return this; }
   /** 이미 다 빚은 모양 (위치, 법선, 색) */
   raw(s: Stuff, g: THREE.BufferGeometry): this { this.loose.push([s, g]); return this; }
@@ -68,6 +72,7 @@ export class Make {
     if (this.organic) { const g = this.clay.done(); g.morphAttributes = {}; out.push([g, fresh]); }
     for (const s of new Set(this.loose.map(([k]) => k))) out.push([mergeGeometries(this.loose.filter(([k]) => k === s).map(([, g]) => g)), LOOKS[s]]);
     for (const [s, k] of this.kits) out.push([k.mesh(LOOKS[s]).geometry, LOOKS[s]]);
+    if (this.names.length) out.push([mergeGeometries(this.names), nameSheet()]);
     return out;
   }
 }
@@ -99,12 +104,12 @@ export function jar(name: string): THREE.Group {
   }
   const group = new THREE.Group();
   for (const [g, material] of made.parts) {
-    const mesh = new THREE.Mesh(g, material), glass = material === clear || material === GRIT.jar || isTinted(material);
+    const mesh = new THREE.Mesh(g, material), label = material === nameSheet(), glass = material === clear || material === GRIT.jar || isTinted(material);
     const grains = SPARSE.has(material); // 낱알의 그림자는 그릇과 바탕의 그림자에 묻힌다
     if (grains) mesh.userData.lod = [g, sparse(g)];
-    mesh.castShadow = !glass && !grains;
+    mesh.castShadow = !glass && !grains && !label;
     mesh.receiveShadow = !glass;
-    mesh.renderOrder = glass ? 6 : material.transparent ? 5 : 0;
+    mesh.renderOrder = label ? 7 : glass ? 6 : material.transparent ? 5 : 0;
     group.add(mesh);
   }
   if (made.caps.length) { const lid = new THREE.Group(); lid.name = 'lid'; for (const [g, material] of made.caps) { const mesh = new THREE.Mesh(g, material); mesh.castShadow = mesh.receiveShadow = true; lid.add(mesh); } group.add(lid); }

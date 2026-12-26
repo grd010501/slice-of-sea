@@ -57,7 +57,7 @@ export const BLOCKS: Record<string, (m: Make) => void> = {
   // 윤기 도는 고추장을 돌려 담은 그릇
   고추장: (m) => {
     const at = swirl(0.264, 0.172, 0.085, { turns: 2, ridge: 0.05, tip: 0.05, seed: 3 });
-    bowl(m, 0.3, 0.22, STONE);
+    bowl(m, 0.3, 0.22, STONE, [0, 0, 0], false);
     cover(m, 'gloss-paste', 0.264, at, (x, z) => mix(mix(0x840a03, 0x6a0502, noise(x * 9 + 3, z * 9)), 0x9c1a05, 0.35 * noise(x * 90, z * 90)), undefined, 3);
   },
   // 콩알이 씹히는 된장. 손가락으로 그은 무늬가 있는 작은 옹기에 담았다

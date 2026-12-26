@@ -61,6 +61,8 @@ const strand = (h: Heap, path: THREE.Vector3[], r: number, sides: number, color:
 const BAG = { w: 0.35, d: 0.23, h: 0.84, turn: -0.34 };
 /** 모서리가 둥근 네모의 방향별 반지름 */
 const box = (a: number, k = 1) => k / (Math.abs(Math.cos(a) / BAG.w) ** 11 + Math.abs(Math.sin(a) / BAG.d) ** 11) ** (1 / 11);
+/** 봉투 앞면의 자리. 구겨진 겉을 그대로 따라간다 */
+const front = (x: number, y: number): THREE.Vector3 => { const a = Math.atan2(BAG.d, x), cx = Math.cos(a), sz = Math.sin(a), fold = (s: number) => 1 - Math.abs(noise(cx * s + 5, y * s * 1.3 + sz * s + 3) * 2 - 1), r = box(a) - 0.013 * (fold(2.6) - 0.5) * (0.3 + soft(y, 0.1, 0.8)) + 0.016 * (1 - soft(y, 0, 0.5)) * bell(y - 0.24, 0.2) + 0.005; return new THREE.Vector3(cx * r, y, sz * r); };
 const paperBag = (m: Make) => {
   const { h } = BAG, rows: [number, number, number][] = [[0, 0.012, 0], [0.6, 0.012, 0], [0.93, 0.004, 0], [0.99, 0.014, 0]]; // 크기, 높이, 밖으로 나온 거리
   for (let i = 1; i <= 44; i++) rows.push([1, lerp(0.02, h, i / 44), 0]);
@@ -101,6 +103,7 @@ export const STAPLES: Record<string, (m: Make) => void> = {
     const rnd = random(71), h = new Heap(), top = BAG.h - 0.05, fit = (a: number) => box(a, 0.97), turn = place([0, 0, 0], [0, BAG.turn, 0]);
     const at: Hill = (x, z) => { const a = Math.atan2(z, x), d = Math.min(1, Math.hypot(x, z) / fit(a)); return top + 0.1 * (1 - d ** 1.7) + 0.05 * (fbm(x * 7 + 3, z * 7 + 9) - 0.5) * (1 - d ** 4) - 0.03 * bell(x - 0.12, 0.07) * bell(z - 0.05, 0.09); };
     paperBag(m);
+    m.name((x, y) => front(x, 0.29 + y).applyMatrix4(turn), 40, 24);
     cover(m, 'flour', 1, at, (x, z) => mix(0xfdf8ee, 0xf4ecdc, noise(x * 14 + 3, z * 14)), fit);
     for (let i = 0; i < 260; i++) { const a = rnd() * TAU, d = Math.sqrt(rnd()) * 0.96 * fit(a), x = Math.cos(a) * d, z = Math.sin(a) * d; h.lump(new THREE.Vector3(x, at(x, z), z), 0.007 + 0.022 * rnd() ** 4, rnd, 0xfcf6ea); }
     m.raw('flour', h.done());
@@ -145,8 +148,11 @@ export const STAPLES: Record<string, (m: Make) => void> = {
     const wire = (points: number[][]) => new THREE.CatmullRomCurve3(points.map(([px, py, pz]) => new THREE.Vector3(px, y + py, r + pz)));
     for (const s of [-1, 1]) {
       twine(m, wire([[0, 0, 0.012], [0.06 * s, 0.035, 0.03], [0.135 * s, 0.03, 0.02], [0.14 * s, -0.02, 0.018], [0.07 * s, -0.018, 0.03], [0, 0, 0.02]]), 0.011, 0.4); // 리본 고리
-      twine(m, wire([[0, 0, 0.016], [0.03 * s, -0.05, 0.026], [0.055 * s, -0.12, 0.014], [(0.075 + 0.01 * s) * s, -0.18, 0.02]]), 0.011, 0.22);
+      twine(m, wire([[0, 0, 0.016], [0.03 * s, -0.05, 0.026], [0.085 * s, -0.09, 0.02], [(0.12 + 0.01 * s) * s, -0.15, 0.016]]), 0.011, 0.22);
     }
+    // 끈에 매단 종이 꼬리표
+    m.name((px, py) => new THREE.Vector3(px + 0.012, y - 0.33 + py, r + 0.06 - 0.02 * (0.29 - py) + 0.02 * Math.cos(px * 9)), 8, 8);
+    twine(m, wire([[0, 0, 0.02], [0.008, -0.035, 0.05], [0.012, -0.08, 0.075]]), 0.006, 0.1);
     m.kit('twine').add(new THREE.SphereGeometry(0.022, 14, 10).scale(1, 0.85, 0.8), 0x946a3a, place([0, y, r + 0.022]));
   },
   // 종이 띠를 두른 소면 한 단. 실처럼 가늘고 희다
@@ -160,12 +166,13 @@ export const STAPLES: Record<string, (m: Make) => void> = {
       strand(h, [0, 0.3, 0.7, 1].map((t, i) => new THREE.Vector3(lerp(-s, s, t) + off, lift(y * wide(t)) + (i === 1 ? w1 : i === 2 ? w2 : 0.5 * w1), z * wide(t) + (i === 1 ? w2 : i === 2 ? w1 : w2))), 0.0062, 6, mix(0xeaddc0, 0xf6ecd6, rnd()), 0xfff8e8);
     }
     m.raw('somyeon', h.done());
-    const nx = 14, na = 80, p: number[] = [], index: number[] = [], half = 0.15; // 띠: 끝이 살짝 겹쳐 붙어 있다
+    const nx = 14, na = 80, p: number[] = [], index: number[] = [], half = 0.2; // 띠: 끝이 살짝 겹쳐 붙어 있다
     for (let i = 0; i <= nx; i++) for (let j = 0; j <= na; j++) { const t = i / nx, a = lerp(-0.62, TAU - 0.4, j / na) + Math.PI / 2, lap = 0.006 * (j / na), x = lerp(-half, half, t), k = 0.95 + 0.006 * Math.sin(x * 30 + a * 3); p.push(x, Math.max(0.002, ry * 0.88 + Math.sin(a) * (ry * k + 0.008 + lap)), Math.cos(a) * (rz * k + 0.008 + lap)); }
     for (let i = 0; i < nx; i++) for (let j = 0; j < na; j++) { const a = i * (na + 1) + j; index.push(a, a + 1, a + na + 1, a + 1, a + na + 2, a + na + 1); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(index); g.computeVertexNormals();
     m.kit('paper').add(g, (v) => mix(0xb59268, 0xa68258, noise(v.x * 9 + 4, v.z * 9 + v.y * 7)), turn);
+    m.name((x, y) => { const a = 0.36 + y / 0.15; return new THREE.Vector3(x, ry * 0.88 + Math.sin(a) * (ry * 0.96 + 0.02), Math.cos(a) * (rz * 0.96 + 0.02)).applyMatrix4(turn); });
     m.shift('somyeon', turn);
   },
 };

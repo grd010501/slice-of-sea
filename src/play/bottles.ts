@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { type Hue, lerp, noise, soft } from '../food/clay';
 import { place } from '../props/kit';
 import { patch } from '../props/patch';
+import { flat, round } from './names';
 import type { Make } from './pantry';
 import { make, smooth } from './spices';
 
@@ -76,7 +77,7 @@ export const wet = (m: Make, shape: THREE.Vector2[], fill: number, color: Hue, s
   g.deleteAttribute('uv');
   m.raw(stuff, g);
 };
-interface Vessel { outer: number[][]; fill: number; color: Hue; stuff: Wet; glass?: Hue; thick?: number; warp?: Warp; turn?: number; fine?: number }
+interface Vessel { /** 이름을 적을 높이 */ name?: number; outer: number[][]; fill: number; color: Hue; stuff: Wet; glass?: Hue; thick?: number; warp?: Warp; turn?: number; fine?: number }
 /** 두께가 있는 병과 그 속의 액체 */
 export const vessel = (m: Make, o: Vessel) => {
   const t = o.thick ?? 0.016, base = t * 2.4, wall = smooth([[0, 0.012], [o.outer[0][0] * 0.8, 0.008], ...o.outer], o.fine ?? 46), top = wall[wall.length - 1];
@@ -84,6 +85,7 @@ export const vessel = (m: Make, o: Vessel) => {
   const glass = [...wall, new THREE.Vector2(top.x - t * 0.5, top.y + t * 0.6), ...inner, new THREE.Vector2(0, base * 1.25)];
   m.kit(o.glass === undefined ? 'jar' : 'tinted').add(turned(glass, 60, o.warp, o.turn), o.glass ?? 0xf1f8f6);
   const soak = wall.filter((p) => p.x > t * 2 && p.y > base * 0.4).map((p) => new THREE.Vector2(p.x - t - 0.002, Math.max(base + 0.002, p.y)));
+  if (o.name) m.name(round(o.outer, o.name));
   wet(m, [new THREE.Vector2(0, base + 0.004), ...soak, new THREE.Vector2(0, top.y)], o.fill, o.color, o.stuff, o.warp, o.turn);
 };
 /** 세로로 잔 홈을 낸 돌려 여는 뚜껑과 그 아래 고리 */
@@ -96,39 +98,40 @@ const screw = (m: Make, r: number, y: number, h: number, color: Hue, stuff: 'glo
 export const BOTTLES: Record<string, (m: Make) => void> = {
   // 어깨가 둥근 묵직한 병에 붉은 기가 도는 검은 간장
   간장: (m) => {
-    vessel(m, { outer: [[0.215, 0], [0.246, 0.016], [0.255, 0.06], [0.255, 0.3], [0.255, 0.78], [0.247, 0.89], [0.205, 1.0], [0.135, 1.09], [0.095, 1.17], [0.084, 1.26], [0.082, 1.36], [0.082, 1.47]], fill: 1.12, color: 0x744220, stuff: 'dense' });
+    vessel(m, { name: 0.48, outer: [[0.215, 0], [0.246, 0.016], [0.255, 0.06], [0.255, 0.3], [0.255, 0.78], [0.247, 0.89], [0.205, 1.0], [0.135, 1.09], [0.095, 1.17], [0.084, 1.26], [0.082, 1.36], [0.082, 1.47]], fill: 1.12, color: 0x744220, stuff: 'dense' });
     screw(m, 0.102, 1.37, 0.17, 0xb01c12, 'gloss');
   },
-  // 맑은 식초. 곧은 원통에 짧은 목
+  // 날씬한 투명 병의 옅은 금빛 식초. 목까지 차 있고 금빛 뚜껑을 씌웠다 (받은 사진)
   식초: (m) => {
-    vessel(m, { outer: [[0.2, 0], [0.226, 0.014], [0.232, 0.05], [0.232, 0.09], [0.224, 0.115], [0.224, 0.2], [0.224, 0.86], [0.224, 0.9], [0.232, 0.93], [0.23, 0.98], [0.196, 1.055], [0.12, 1.11], [0.082, 1.165], [0.074, 1.24], [0.074, 1.4]], fill: 1.03, color: 0xf4ecc4, stuff: 'water', fine: 60 });
-    screw(m, 0.094, 1.3, 0.15, 0x3f7a30, 'gloss');
+    vessel(m, { name: 0.42, outer: [[0.182, 0], [0.202, 0.014], [0.209, 0.05], [0.21, 0.3], [0.21, 0.74], [0.204, 0.82], [0.176, 0.92], [0.136, 1.0], [0.111, 1.07], [0.101, 1.15], [0.097, 1.27], [0.097, 1.29], [0.106, 1.3], [0.106, 1.325], [0.096, 1.335], [0.096, 1.46]], fill: 1.21, color: 0xf2b468, stuff: 'pale', thick: 0.02, fine: 76 });
+    screw(m, 0.112, 1.38, 0.135, 0xd8a83c, 'metal', 64);
   },
   // 손에 잡히게 허리에 골이 진 큰 식용유 병
   식용유: (m) => {
     const ribs = [0, 1, 2, 3].flatMap((i) => [[0.236, 0.56 + i * 0.085], [0.25, 0.6 + i * 0.085]]);
-    vessel(m, { outer: [[0.24, 0], [0.276, 0.02], [0.288, 0.07], [0.29, 0.2], [0.29, 0.42], [0.276, 0.5], ...ribs, [0.25, 0.92], [0.283, 0.98], [0.288, 1.05], [0.262, 1.16], [0.18, 1.28], [0.118, 1.35], [0.1, 1.41], [0.1, 1.55]], fill: 1.2, color: 0xf2b21e, stuff: 'rich', thick: 0.01, fine: 84 });
+    vessel(m, { name: 0.27, outer: [[0.24, 0], [0.276, 0.02], [0.288, 0.07], [0.29, 0.2], [0.29, 0.42], [0.276, 0.5], ...ribs, [0.25, 0.92], [0.283, 0.98], [0.288, 1.05], [0.262, 1.16], [0.18, 1.28], [0.118, 1.35], [0.1, 1.41], [0.1, 1.55]], fill: 1.2, color: 0xf2b21e, stuff: 'rich', thick: 0.01, fine: 84 });
     screw(m, 0.122, 1.45, 0.15, 0xe2a010, 'gloss', 56);
   },
   // 모서리가 둥근 네모 병의 초록빛 올리브유
   올리브유: (m) => {
     const warp: Warp = (a, y) => lerp(1 / (Math.abs(Math.cos(a)) ** 7 + Math.abs(Math.sin(a)) ** 7) ** (1 / 7), 1, soft(y, 0.98, 1.3));
-    vessel(m, { outer: [[0.176, 0], [0.198, 0.014], [0.204, 0.05], [0.206, 0.3], [0.206, 0.96], [0.196, 1.05], [0.15, 1.17], [0.095, 1.28], [0.07, 1.38], [0.066, 1.48], [0.066, 1.64]], fill: 1.13, color: 0xbca01a, stuff: 'rich', glass: 0x8c8e34, warp, turn: 0.42, fine: 50 });
+    vessel(m, { outer: [[0.176, 0], [0.198, 0.014], [0.204, 0.05], [0.206, 0.3], [0.206, 0.96], [0.196, 1.05], [0.15, 1.17], [0.095, 1.28], [0.07, 1.38], [0.066, 1.48], [0.066, 1.64]], fill: 1.13, color: 0xbca01a, stuff: 'rich', glass: 0x8c8e34, warp, turn: 0.3, fine: 50 });
+    m.name(flat(place([Math.sin(0.3) * 0.211, 0.53, Math.cos(0.3) * 0.211], [0, 0.3, 0])), 2, 2);
     screw(m, 0.083, 1.5, 0.19, 0x23261c, 'metal', 60);
   },
   // 작고 통통한 병의 짙은 호박색 참기름
   참기름: (m) => {
-    vessel(m, { outer: [[0.19, 0], [0.216, 0.014], [0.224, 0.05], [0.226, 0.2], [0.222, 0.5], [0.2, 0.61], [0.142, 0.7], [0.094, 0.76], [0.078, 0.82], [0.076, 0.96]], fill: 0.67, color: 0xbc7c30, stuff: 'dense' });
+    vessel(m, { name: 0.3, outer: [[0.19, 0], [0.216, 0.014], [0.224, 0.05], [0.226, 0.2], [0.222, 0.5], [0.2, 0.61], [0.142, 0.7], [0.094, 0.76], [0.078, 0.82], [0.076, 0.96]], fill: 0.67, color: 0xbc7c30, stuff: 'dense' });
     screw(m, 0.096, 0.88, 0.13, 0xd2a648, 'metal');
   },
   // 어깨가 길게 흘러내린 날씬한 병의 옅은 노란 맛술
   맛술: (m) => {
-    vessel(m, { outer: [[0.18, 0], [0.206, 0.014], [0.214, 0.05], [0.215, 0.3], [0.21, 0.66], [0.19, 0.84], [0.15, 1.02], [0.11, 1.18], [0.086, 1.3], [0.078, 1.4], [0.077, 1.56]], fill: 1.14, color: 0xf2c850, stuff: 'pale' });
+    vessel(m, { name: 0.7, outer: [[0.18, 0], [0.206, 0.014], [0.214, 0.05], [0.215, 0.3], [0.21, 0.66], [0.19, 0.84], [0.15, 1.02], [0.11, 1.18], [0.086, 1.3], [0.078, 1.4], [0.077, 1.56]], fill: 1.14, color: 0xf2c850, stuff: 'pale' });
     screw(m, 0.096, 1.47, 0.14, 0x274a78, 'gloss');
   },
   // 목이 길고 바닥이 파인 화이트와인. 목은 금빛 포일로 감쌌다
   화이트와인: (m) => {
-    vessel(m, { outer: [[0.2, 0], [0.23, 0.016], [0.24, 0.06], [0.242, 0.3], [0.242, 0.8], [0.232, 0.95], [0.19, 1.12], [0.126, 1.28], [0.09, 1.4], [0.078, 1.54], [0.074, 1.8], [0.084, 1.83], [0.084, 1.89]], fill: 1.24, color: 0xe2c446, stuff: 'pale', glass: 0xa3b465, thick: 0.02, fine: 54 });
+    vessel(m, { name: 0.56, outer: [[0.2, 0], [0.23, 0.016], [0.24, 0.06], [0.242, 0.3], [0.242, 0.8], [0.232, 0.95], [0.19, 1.12], [0.126, 1.28], [0.09, 1.4], [0.078, 1.54], [0.074, 1.8], [0.084, 1.83], [0.084, 1.89]], fill: 1.24, color: 0xe2c446, stuff: 'pale', glass: 0xa3b465, thick: 0.02, fine: 54 });
     const foil = smooth([[0.082, 1.5], [0.0835, 1.503], [0.083, 1.6], [0.081, 1.79], [0.091, 1.825], [0.0915, 1.89], [0.087, 1.91], [0.06, 1.916], [0, 1.914]], 40);
     m.lid('foil').add(turned(foil, 72, (a, y) => 1 + 0.012 * (noise(Math.sin(a) * 4 + 5, y * 9 + Math.cos(a) * 3) - 0.5)), (p) => (p.y < 1.53 || (p.y > 1.775 && p.y < 1.79) ? 0xb08c3c : 0xe0c88c));
     m.lid('foil').add(new THREE.CylinderGeometry(0.045, 0.045, 0.002, 24), 0xc8a860, place([0, 1.916, 0]));
