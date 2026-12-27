@@ -18,7 +18,7 @@ import { FONT, GROW, Plate } from './plate';
 import { LIVES } from './save';
 import { type Choice, type Moment, type Who, createTalk } from './talk';
 import { createVeil } from './veil';
-import { bolt, coin, plain, tone, write } from './skin';
+import { bolt, coin, moon, plain, tone, write } from './skin';
 import { language, tr, wrap } from './words';
 
 const BUTTON = 50;
@@ -155,7 +155,7 @@ function createLoader() {
 export type Spot = 'dock' | 'house' | 'trader';
 interface Actions { shop: () => void; nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void; resort: () => void; map: () => void; talk: (choice: Choice) => void; /** out이면 게임을 끄고, 아니면 시작 화면으로 */ exit: (out: boolean) => void }
 export interface HudState {
-  night: number; date: string; hour: string; fps: string; diving: boolean; /** 리조트 로비에 있는지 */ indoors: boolean; fresh: boolean; lives: number; energy: number; money: number; food: () => boolean;
+  night: number; date: string; hour: string; fps: string; diving: boolean; /** 리조트 로비에 있는지 */ indoors: boolean; fresh: boolean; lives: number; energy: number; /** 에너지가 빨리 닳는 밤바다에 있는지 */ rush: boolean; money: number; food: () => boolean;
   /** 물어보는 버튼이 뜰 자리 */
   spots: Record<Spot, THREE.Vector3>; /** 로비의 매니저 머리 위 */ manager: THREE.Vector3 | null; /** 상인의 배가 와 있는지 */ guest: boolean; view: THREE.PerspectiveCamera; aimed: boolean; far: boolean; wounded: Unit[]; attacker: Unit | null;
 }
@@ -206,7 +206,9 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     return { plate, cap };
   });
   let farAlpha = 0;
-  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, skip.mesh, gear.mesh, sail.mesh, resort.mesh, map.mesh, out.mesh, book.mesh, alert.mesh, sign.mesh, pad.mesh, tooFar.mesh, ...keys.map((o) => o.cap.mesh), guide.group, veil.group, talk.mesh, leave.group, panel.mesh, codex.mesh, market.mesh, shop.mesh, store.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
+  const note = new Plate(460, 38); // 잠깐 알려 주는 말
+  let noteTime = 0;
+  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, skip.mesh, gear.mesh, sail.mesh, resort.mesh, map.mesh, out.mesh, book.mesh, note.mesh, alert.mesh, sign.mesh, pad.mesh, tooFar.mesh, ...keys.map((o) => o.cap.mesh), guide.group, veil.group, talk.mesh, leave.group, panel.mesh, codex.mesh, market.mesh, shop.mesh, store.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
   const asks: { spot: Spot; plate: Plate; grow: number }[] = [{ spot: 'dock', plate: sail, grow: 0 }, { spot: 'house', plate: resort, grow: 0 }];
   const reading = () => codex.open || kitchen.open || market.open || shop.open || store.open; // 도감, 주방, 상인에게 팔기, 상인의 가게, 재고관리를 펼쳤다
   const browsing = () => shop.open && !codex.open; // 가게에서는 도감 버튼을 그대로 둔다
@@ -244,7 +246,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     k = small ? 0.78 : 1;
     pk = small ? 0.86 : 1;
     const edge = small ? 16 : 24, low = edge + 24 * k, high = h - (small ? 12 : 18) - (clock.h / 2) * k;
-    for (const plate of [skip, gear, out, map, book, purse, wheel, clock, hearts, hint]) plate.mesh.scale.setScalar(k);
+    for (const plate of [skip, gear, out, map, book, purse, wheel, clock, hearts, hint, note]) plate.mesh.scale.setScalar(k);
     pad.mesh.scale.setScalar(pk);
     camera.right = w;
     camera.top = h;
@@ -264,6 +266,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     map.mesh.position.set(edge + (map.w / 2) * k, low, 0);
     out.mesh.position.set(w - edge - (BUTTON * 1.5 + 6) * k, high, 0);
     tooFar.mesh.position.set(w / 2, h / 2 + 46, 0);
+    note.mesh.position.set(w / 2, high - (clock.h / 2 + 30) * k, 0);
     for (const { plate, cap } of keys) cap.mesh.position.set(plate.mesh.position.x + plate.w / 2 - 6, plate.mesh.position.y + plate.h / 2 - 4, 0);
     leave.layout(w, h);
     talk.layout(w, h);
@@ -351,7 +354,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       c.lineWidth = 2.2;
       c.lineCap = c.lineJoin = 'round';
       c.beginPath();
-      if (night) { c.arc(0, 0, 10, 0.5, 4.4); c.quadraticCurveTo(-1, 3, 8.8, 4.8); c.fill(); } // 초승달
+      if (night) moon(c, 0, 0, 10, dark ? '#ffe9a8' : '#5a6aa8');
       else if (low) { // 수평선에 걸린 해
         c.arc(0, 5, 7, Math.PI, 0); c.fill();
         for (const a of [-2.7, -2.13, -1.57, -1.01, -0.44]) { c.beginPath(); c.moveTo(Math.cos(a) * 10.5, 5 + Math.sin(a) * 10.5); c.lineTo(Math.cos(a) * 14, 5 + Math.sin(a) * 14); c.stroke(); }
@@ -366,17 +369,17 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     });
   };
 
-  /** 에너지 바퀴: 쓸수록 고리가 줄고 초록에서 노랑, 빨강으로 바뀐다 */
-  const paintWheel = (dark: boolean, value: number) => wheel.draw((c) => {
-    const t = tone(dark), m = wheel.w / 2, part = value / ENERGY, color = part > 0.5 ? '#5cbf5a' : part > 0.2 ? '#f2b02c' : '#ea5a43';
-    plain(c, wheel.w, wheel.h, m - 4, t.paper);
+  /** 에너지 바퀴: 쓸수록 고리가 줄고 초록에서 노랑, 빨강으로 바뀐다. 빨리 닳는 밤바다(fast)에서는 보랏빛이 된다 */
+  const paintWheel = (dark: boolean, value: number, fast: boolean) => wheel.draw((c) => {
+    const t = tone(dark), m = wheel.w / 2, part = value / ENERGY, color = fast && part > 0.2 ? '#a78bff' : part > 0.5 ? '#5cbf5a' : part > 0.2 ? '#f2b02c' : '#ea5a43';
+    plain(c, wheel.w, wheel.h, m - 4, fast ? '#33265e' : t.paper);
     c.lineWidth = 7.5;
     c.lineCap = 'round';
     c.strokeStyle = dark ? 'rgba(255,255,255,0.13)' : 'rgba(70,60,50,0.12)';
     c.beginPath(); c.arc(m, m, 26.5, 0, 7); c.stroke();
     if (part > 0.004) { c.strokeStyle = color; c.beginPath(); c.arc(m, m, 26.5, -Math.PI / 2, -Math.PI / 2 + part * Math.PI * 2); c.stroke(); }
     bolt(c, m, m - 9, 8, color);
-    write(c, String(Math.ceil(value)), m, m + 14.5, 16, t.ink, 'center');
+    write(c, String(Math.ceil(value)), m, m + 14.5, 16, fast ? '#f3eeff' : t.ink, 'center');
   });
   const paintPurse = (dark: boolean, value: number) => purse.draw((c) => {
     const t = tone(dark), text = coins(value);
@@ -521,6 +524,20 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     },
     /** 선착장 위에 '바다로 나가기' 버튼을 띄우거나 감춘다 */
     ask(spot: Spot | null): void { asked = spot; },
+    /** 위쪽에 한마디를 잠깐 띄운다 */
+    notice(text: string): void {
+      noteTime = 5.5;
+      note.resize(Math.min(stage.w - 24, 460), 38);
+      note.draw((c) => {
+        write(c, '', 0, 0, 15.5, '#ffffff');
+        const size = 15.5 * Math.min(1, (note.w - 62) / c.measureText(text).width);
+        write(c, '', 0, 0, size, '#ffffff');
+        const long = c.measureText(text).width + 62, x = (note.w - long) / 2;
+        c.beginPath(); c.roundRect(x, 0, long, 38, 19); c.fillStyle = 'rgba(38,28,78,0.78)'; c.fill();
+        moon(c, x + 25, 19, 8, '#ffe9a8');
+        write(c, text, x + 42, 24.5, size, '#ffffff');
+      });
+    },
     /** 도감 버튼이 살짝 튄다 */
     pop(): void { pop = 1; },
     daze(amount: number): void { power = amount; },
@@ -566,8 +583,8 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       if (lastEnergy - s.energy > 0.4) tired = 1; // 저절로 줄어드는 것은 튀지 않는다
       lastEnergy = s.energy;
       energy = energy < 0 ? s.energy : Math.abs(s.energy - energy) < 0.15 ? s.energy : energy + (s.energy - energy) * (1 - Math.exp(-dt * 7));
-      const nextEnergy = `${dark}${energy.toFixed(1)}`;
-      if (energyKey !== nextEnergy) { energyKey = nextEnergy; paintWheel(dark, energy); }
+      const nextEnergy = `${dark}${s.rush}${energy.toFixed(1)}`;
+      if (energyKey !== nextEnergy) { energyKey = nextEnergy; paintWheel(dark, energy, s.rush); }
       tired = Math.max(0, tired - dt * 3.5);
       wheel.mesh.scale.setScalar(k * (1 + 0.08 * Math.sin(tired * Math.PI) + (s.energy <= 20 ? 0.04 * Math.max(0, Math.sin(clockTime * 6)) : 0)));
       // 번 돈은 차르륵 올라간다
@@ -632,6 +649,9 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
           write(c, text, hint.w / 2, 20, 14, s.diving || dark ? '#ffffff' : tone(false).ink, 'center');
         });
       }
+      noteTime = Math.max(0, noteTime - dt);
+      note.mesh.visible = noteTime > 0 && !clean && !busy();
+      note.mesh.material.opacity = clamp(Math.min((5.5 - noteTime) * 3, noteTime * 2), 0, 1);
       const aim = `${steer.x.toFixed(1)},${steer.y.toFixed(1)}`;
       if (pad.mesh.visible && aim !== padKey) { padKey = aim; paintPad(); }
       pop *= Math.exp(-dt * 7);

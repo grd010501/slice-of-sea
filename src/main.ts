@@ -167,7 +167,7 @@ const openLobby = async () => {
 const newSea = async ({ seabed, life }: NonNullable<typeof sea>) => {
   reef.reset();
   await seabed.renew(Math.floor(Math.random() * 1e9), reef.camera.position);
-  await life.renew(reef.camera.position);
+  await life.renew(reef.camera.position, daylight.label === '밤');
   if (guide.active) life.greet(reef.camera.position, reef.controls.target); // 처음에는 정어리 떼와 조개가 가까이 있다
 };
 
@@ -661,14 +661,16 @@ renderer.setAnimationLoop((now) => {
   if (diving && push.lengthSq() > 0.1 && !hud.busy && (swum += dt) > 1.2) guide.did('swim');
   const paused = title.busy || hud.busy || hud.leaving || hud.talking || panel.open || codex.open || kitchen.open || shop.open || store.open; // 하루가 멈춰 있는 때
   daylight.update(paused ? 0 : dt);
-  if (!paused) spend(dt * (diving ? DRAIN.sea : DRAIN.isle));
+  const rush = diving && daylight.label === '밤'; // 밤바다에서는 에너지가 훨씬 빨리 닳는다
+  if (!paused) spend(dt * (rush ? DRAIN.night : diving ? DRAIN.sea : DRAIN.isle));
+  if (rush && !paused && game.nightSea !== daylight.day) { game.nightSea = daylight.day; hud.notice('밤바다에서는 에너지가 빨리 닳아요'); save(); } // 하루에 한 번
   if (today !== daylight.day) { today = daylight.day; save(); } // 날이 바뀔 때마다 저장한다
   if (!title.busy) { callTrader(); restWhenTired(dt); }
   scene.environmentIntensity = 0.34 - 0.26 * daylight.night;
   sound.update(daylight.night, diving, indoors);
   const aimed = diving && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera);
   hud.update(dt, {
-    night: daylight.night, date: daylight.date, hour: daylight.label, fps: settings.fps ? fps : '', diving, indoors, fresh: game.fresh, lives: lives(), energy: energy(), money: game.money, spots, manager: indoors ? lobby!.manager.top : null, guest: trader.here, view: indoors ? lobby!.camera : view().camera,
+    night: daylight.night, date: daylight.date, hour: daylight.label, fps: settings.fps ? fps : '', diving, indoors, fresh: game.fresh, lives: lives(), energy: energy(), rush, money: game.money, spots, manager: indoors ? lobby!.manager.top : null, guest: trader.here, view: indoors ? lobby!.camera : view().camera,
     aimed, far: diving && !aimed && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera, 20), food: hasFood,
     wounded: diving ? sea!.life.wounded : [], attacker: (diving && /warn|charge/.test(sea!.life.attacker?.phase ?? '') && sea!.life.attacker?.u) || null,
   });
@@ -678,7 +680,7 @@ renderer.setAnimationLoop((now) => {
     if (warmUp?.()) warmUp = null;
   } else if (diving && sea) {
     seaUniforms.uTime.value += dt;
-    if (!reading() && !hud.resting && !hud.leaving) sea.life.update(time, hud.asleep ? dt * 0.35 : dt, reef.camera, reef.controls.target); // 도감을 보는 동안 바다는 멈춘다
+    if (!reading() && !hud.resting && !hud.leaving) sea.life.update(time, hud.asleep ? dt * 0.35 : dt, reef.camera, reef.controls.target, daylight.label === '밤'); // 도감을 보는 동안 바다는 멈춘다
     sea.seabed.update(time, daylight.night, daylight.dusk, reef.camera, reef.controls.target);
     shake = Math.max(0, shake - dt * 1.6);
     const jolt = 0.22 * shake * shake;

@@ -270,6 +270,31 @@ export const SPECS = {
     paint: (s) => (Math.sin(s * 36 - 1.2) > 0.15 && s > 0.14 ? 0x2fa8a0 : mix(0xfffaf0, 0xffc890, band(s, 0.05, 0.1))),
     tail: { h: 0.08, l: 0.12, fork: -0.1, root: 0xfff0d8 }, dorsal: [{ from: 0.36, to: 0.92, h: 0.09, root: 0xffe0b0, edge: 0x2fa8a0 }], anal: [{ from: 0.5, to: 0.92, h: 0.08, root: 0xffe0b0, edge: 0x2fa8a0 }], pectoral: { l: 0.1, root: 0xfff0d8 }, pelvic: { l: 0.1, root: 0xffd0a0 }, eye: { s: 0.21, v: 0.62, r: 0.022 }, gill: 0,
   },
+  // ── 밤에만 나오는 물고기: 어두운 곳을 보느라 눈이 크다
+  stripedRockfish: { // 볼락: 금빛이 도는 갈색 몸에 흐린 세로줄
+    ...deep(0.172, 0.78), width: 0.52,
+    paint: (s, v, p) => { const c = shade(0x5c4a34, 0xb8925c, 0xf6e8cc)(v); if (v > 0.3 && Math.sin(s * 25 + 0.6) > 0.35) c.multiplyScalar(0.68); return c.multiplyScalar(0.92 + 0.16 * blot(p, 50)); },
+    tail: { h: 0.12, l: 0.14, fork: 0.06, root: 0xa07c4c, edge: 0x5c4a34 }, dorsal: [{ from: 0.26, to: 0.62, h: 0.1, kind: 'spiny', root: 0x9a7848, edge: 0xd8b070 }, { from: 0.63, to: 0.85, h: 0.085, kind: 'round', root: 0xa07c4c }],
+    anal: [{ from: 0.65, to: 0.83, h: 0.08, root: 0xb08a54 }], pectoral: { l: 0.16, root: 0xd0a868 }, pelvic: { l: 0.11, root: 0xb08a54 }, eye: { s: 0.135, v: 0.68, r: 0.038, iris: 0xf4c452 },
+  },
+  soldierfish: { // 얼게돔: 붉은 몸에 흰 가로줄
+    ...deep(0.18, 0.82), width: 0.46,
+    paint: (s, v) => { const c = shade(0xd02c34, 0xf4605a, 0xffd4c8)(v); return s > 0.24 && v > 0.12 && Math.sin(v * 34) > 0.45 ? c.lerp(new THREE.Color(0xfff2ea), 0.72) : c; },
+    tail: { h: 0.14, l: 0.17, fork: 0.6, root: 0xf0504e, edge: 0xffb0a4 }, dorsal: [{ from: 0.25, to: 0.62, h: 0.1, kind: 'spiny', root: 0xe8403e, edge: 0xffe8de }, { from: 0.65, to: 0.82, h: 0.1, kind: 'sail', root: 0xf0605a }],
+    anal: [{ from: 0.65, to: 0.82, h: 0.09, kind: 'sail', root: 0xf47068, edge: 0xffe0d8 }], pectoral: { l: 0.14, root: 0xff8a80 }, pelvic: { l: 0.11, root: 0xff8a80, edge: 0xffffff }, eye: { s: 0.135, v: 0.66, r: 0.042, iris: 0xffe2d0 },
+  },
+  alfonsino: { // 금눈돔: 새빨간 몸, 커다란 금빛 눈
+    ...deep(0.182, 0.92), width: 0.44,
+    paint: (s, v, p) => shade(0xd81c26, 0xff5040, 0xffc0ac)(v).multiplyScalar(0.94 + 0.12 * blot(p, 60)),
+    tail: { h: 0.16, l: 0.19, fork: 0.62, root: 0xf03630, edge: 0xc41a24 }, dorsal: [{ from: 0.36, to: 0.6, h: 0.13, kind: 'sail', root: 0xf03c34, edge: 0xff8a70 }],
+    anal: [{ from: 0.56, to: 0.84, h: 0.08, kind: 'sail', root: 0xf4463c }], pectoral: { l: 0.18, root: 0xff6a58 }, pelvic: { l: 0.13, root: 0xff6a58 }, eye: { s: 0.14, v: 0.64, r: 0.048, iris: 0xffd23c },
+  },
+  conger: { // 붕장어: 옆구리에 흰 점이 줄지어 있다
+    top: [[0, 0.004], [0.04, 0.024], [0.13, 0.036], [0.5, 0.037], [0.85, 0.022], [1, 0.008]], bottom: [[0, -0.014], [0.05, -0.026], [0.15, -0.035], [0.5, -0.036], [0.85, -0.02], [1, -0.008]], width: 0.95, wave: 0.18, rows: 64, sides: 16,
+    paint: (s, v) => shade(0x7a6048, 0xb09474, 0xfaf2e2)(v), tail: { h: 0.014, l: 0.05, fork: -0.4, root: 0x8a7058, edge: 0x3a2e28 },
+    dorsal: [{ from: 0.2, to: 1, h: 0.024, root: 0xb89c7c, edge: 0x3a2e28 }], anal: [{ from: 0.42, to: 1, h: 0.021, root: 0xd8c4a4, edge: 0x3a2e28 }], pectoral: { l: 0.05, root: 0xc4a888, s: 0.13 }, eye: { s: 0.05, v: 0.7, r: 0.0125, iris: 0xf6ecd4 }, gill: 0.11,
+    extra: (shape, z) => { for (const x of [-1, 1]) for (let i = 0; i < 22; i++) { const s = 0.14 + i * 0.035, r = 0.034 * (1 - 0.45 * s ** 2) * (s > 0.5 ? 1 - 0.75 * (s - 0.5) : 1); shape.ball([x * r, 0.008, z(s)], [0.0025, 0.004, 0.0045], 0xfffaf0, 6); } },
+  },
 } satisfies Record<string, FishSpec>;
 
 export type FishName = keyof typeof SPECS;
@@ -290,6 +315,20 @@ const sharkFins = (c: Hue, tip: Hue = c) => ({
 const whaleTail = (c: Hue) => ({ h: 0.15, l: 0.13, fork: 0.55, root: c, flat: true });
 
 export const giants = {
+  oarfish: () => { // 산갈치: 은빛 띠 같은 긴 몸, 붉은 볏과 끝까지 이어진 붉은 지느러미
+    const red = 0xf0504a, pink = 0xffa090;
+    const g = fish({ skin: 3,
+      top: [[0, 0.006], [0.02, 0.022], [0.06, 0.034], [0.25, 0.038], [0.65, 0.029], [1, 0.006]], bottom: [[0, -0.012], [0.02, -0.024], [0.07, -0.034], [0.25, -0.036], [0.65, -0.027], [1, -0.006]], width: 0.42, wave: 0, rows: 90, sides: 18, gill: 0.075,
+      paint: (s, v, p) => { const c = mix(0xf4fafc, 0xa8c8dc, step(v, 0.62, 0.98)); return s > 0.09 && blot(p, 70) > 0.74 ? c.lerp(new THREE.Color(0x5f8fb4), 0.55) : c; },
+      tail: { h: 0.012, l: 0.05, fork: -0.3, root: red, edge: pink }, dorsal: [{ from: 0.035, to: 0.99, h: 0.026, kind: 'round', lean: 0.5, root: red, edge: pink }], pectoral: { l: 0.028, root: red, edge: pink, s: 0.085 }, eye: { s: 0.032, v: 0.6, r: 0.0135, iris: 0xf6f0dc },
+      extra: (shape, z) => {
+        for (let i = 0; i < 6; i++) { const a = z(0.028 + i * 0.006), h = 0.115 - i * 0.012; shape.limb([[0, 0.026, a], [0, 0.03 + h * 0.6, a + 0.004 - i * 0.007], [0, 0.03 + h, a - 0.035 - i * 0.012]], [0.0034, 0.0026, 0.0014], red, 5, 10).ball([0, 0.03 + h, a - 0.035 - i * 0.012], [0.003, 0.006, 0.008], pink, 8); }
+        for (const x of [-1, 1]) shape.limb([[x * 0.008, -0.03, z(0.09)], [x * 0.02, -0.085, z(0.13)], [x * 0.022, -0.12, z(0.2)]], [0.003, 0.0022, 0.0014], red, 5, 10).ball([x * 0.022, -0.12, z(0.2)], [0.004, 0.005, 0.011], pink, 8); // 노처럼 끝이 둥근 배지느러미
+      } });
+    const at = g.attributes.position, move = g.attributes.aMove; // 물결이 머리에서 꼬리로 흘러간다
+    for (let i = 0; i < at.count; i++) { const z = at.getZ(i); move.setXYZW(i, 0.012 + 0.05 * step(0.5 - z, 0, 0.8), 0, 0, z * 10); }
+    return g;
+  },
   hammerhead: () => fish({ skin: 3,
     ...sharkBody, ...sharkFins(0x7f93a0), paint: (s, v) => (gills(s, v) ? 0x4a5a66 : mix(0xf2f4f0, 0x7f97a6, step(v, 0.3, 0.55))),
     extra: (g, z) => { g.ball([0, 0.012, z(0.035)], [0.15, 0.022, 0.05], (p) => mix(0xe8ecea, 0x7f97a6, p.y * 3 + 0.5), 28); for (const x of [-1, 1]) g.eye([x * 0.148, 0.014, z(0.02)], 0.013, 0xe8c040); },

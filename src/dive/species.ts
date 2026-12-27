@@ -22,9 +22,9 @@ export const RANKS: Record<Rank, { name: string; chance: number; worth: number; 
 };
 /** 여기에 없는 것은 모두 일반이다 */
 const RANKED: [Rank, string][] = [
-  [2, 'trout salmon yellowtail seabream snapper seabass cod hairtail eel puffer squid snowCrab abalone seahorse stingray'],
-  [3, 'rockbream grouper wahoo mahi barracuda lobster octopus bigJelly turtle dolphin tuna manta blacktip'],
-  [4, 'swordfish marlin hammerhead orca whaleShark whale'],
+  [2, 'trout salmon yellowtail seabream snapper seabass cod hairtail eel puffer squid snowCrab abalone seahorse stingray fireflySquid conger mitraSquid'],
+  [3, 'rockbream grouper wahoo mahi barracuda lobster octopus bigJelly turtle dolphin tuna manta blacktip alfonsino spinyLobster'],
+  [4, 'swordfish marlin hammerhead orca whaleShark whale oarfish'],
 ];
 const rankOf = (id: string): Rank => RANKED.find(([, ids]) => ids.split(' ').includes(id))?.[0] ?? 1;
 
@@ -45,16 +45,18 @@ export interface Species {
   height: number; // 바닥에서 헤엄치는 높이
   clear?: boolean; // 비치는 몸
   strokes?: boolean; // 바다거북: 지느러미를 젓고 미끄러지기를 되풀이한다(turtle.ts의 재질과 움직임)
-  menus: string[];
+  when?: 'night'; // 밤에만 나온다
+  glow?: boolean; // 밤이면 푸르게 빛난다
+  menus: string[]; // 비어 있으면 팔 수만 있다
   make: () => THREE.BufferGeometry[];
 }
 
-type Extra = Partial<Pick<Species, 'hp' | 'speed' | 'dodge' | 'temper' | 'height' | 'clear' | 'strokes'>>;
+type Extra = Partial<Pick<Species, 'hp' | 'speed' | 'dodge' | 'temper' | 'height' | 'clear' | 'strokes' | 'when' | 'glow'>>;
 /** 난이도마다 [작살을 맞아야 하는 횟수, 피할 확률]. 처음 하는 사람에게 쉽지 않아야 한다(사용자 요구) */
 const LEVEL = { 1: [2, 0], 2: [4, 0.05], 3: [6, 0.12], 4: [8, 0.14], 5: [12, 0.16] } as const;
 const add = (id: string, name: string, make: Species['make'], habit: Habit, size: number, [groups, each]: [number, number], zones: Zone[], level: Species['level'], menus: string, extra: Extra = {}): Species => ({
   // 넓은 바다에 드문드문: 자리는 두 배로 넓지만 마릿수는 조금만 늘린다
-  id, name, make, habit, size, groups: habit === 'giant' ? groups : Math.round(groups * (each > 1 ? 1.35 : 1.2)), each: each > 4 ? Math.round(each * 0.85) : each, zones, level, rank: rankOf(id), menus: menus.split(', '),
+  id, name, make, habit, size, groups: habit === 'giant' ? groups : Math.round(groups * (each > 1 ? 1.35 : 1.2)), each: each > 4 ? Math.round(each * 0.85) : each, zones, level, rank: rankOf(id), menus: menus ? menus.split(', ') : [],
   hp: LEVEL[level][0], dodge: LEVEL[level][1], speed: { school: 0.9, swim: 0.75, drift: 0.14, giant: 1.1, crawl: 0.16, bed: 0 }[habit], temper: 'calm', height: habit === 'giant' ? 4.5 : 1.8, ...extra,
 });
 const fish = (id: FishName) => () => [makeFish(id)];
@@ -123,6 +125,15 @@ export const SPECIES: Species[] = [
   add('orca', '범고래', () => [giants.orca()], 'giant', 5.6, [1, 1], ['deep'], 5, '범고래 스테이크, 바다의 왕 연회 코스', { temper: 'hunt', speed: 1.7, height: 3.4, hp: 14 }),
   add('whaleShark', '고래상어', () => [giants.whaleShark()], 'giant', 8, [1, 1], ['sand'], 5, '고래상어 찜, 바다 거인 만찬', { speed: 0.8, height: 3.8, hp: 14 }),
   add('whale', '혹등고래', () => [giants.whale()], 'giant', 10, [1, 1], ['deep'], 5, '고래 수육, 고래 육회', { speed: 0.8, height: 3.7, hp: 16 }),
+  // ── 밤에만 나오는 생물. 요리는 아직 없다
+  add('stripedRockfish', '볼락', fish('stripedRockfish'), 'school', 0.75, [2, 8], ['reef', 'kelp'], 1, '', { when: 'night' }),
+  add('soldierfish', '얼게돔', fish('soldierfish'), 'school', 0.6, [3, 9], ['reef', 'garden'], 1, '', { when: 'night', height: 1.2 }),
+  add('fireflySquid', '매오징어', () => [A.squid({ skin: 0xa8584c, dot: 0x7a3038, edge: 0xc87868, iris: 0xf4e0b0, mantle: 0.12, fin: [0.2, 0.15], arm: 0.32, feeler: 0.5, fine: false, lamps: 0x2a9cff })], 'school', 0.4, [3, 18], ['deep', 'sand'], 1, '', { when: 'night', height: 3, glow: true }),
+  add('conger', '붕장어', fish('conger'), 'swim', 1.45, [6, 1], ['sand', 'kelp'], 2, '', { when: 'night', height: 0.35, speed: 0.6 }),
+  add('mitraSquid', '한치', () => [A.squid({ skin: 0xfbe4dc, dot: 0xd87a6a, edge: 0xffd0c4, iris: 0x7ac8d8, mantle: 0.092, fin: [0.36, 0.2], arm: 0.2, feeler: 0.42 })], 'school', 0.9, [2, 6], ['sand', 'deep'], 2, '', { when: 'night', height: 2.6, speed: 1.2 }),
+  add('alfonsino', '금눈돔', fish('alfonsino'), 'swim', 1.15, [5, 1], ['deep'], 3, '', { when: 'night', height: 2.4 }),
+  add('spinyLobster', '닭새우', () => [A.spinyLobster()], 'crawl', 0.95, [6, 1], ['reef', 'garden'], 3, '', { when: 'night', temper: 'fight' }),
+  add('oarfish', '산갈치', () => [giants.oarfish()], 'giant', 5.4, [1, 1], ['deep'], 5, '', { when: 'night', speed: 0.9, height: 5 }),
 ];
 export const TOTAL = SPECIES.length;
 

@@ -5,7 +5,7 @@ import { Glow } from '../props/glow';
 import { random } from '../world/noise';
 import { createHarpoon } from './harpoon';
 import { ROCKS, SURFACE, seabedHeight, zoneAt } from './land';
-import { seabedLight } from './haze';
+import { nightGlow, seabedLight } from './haze';
 import { isTower } from './stone';
 import { creatureMaterial } from './shape';
 import { turtleMaterial, turtleShadow } from './turtle';
@@ -45,7 +45,7 @@ const AROUND = 46; // 사람 둘레 이 안에 생물이 산다. 멀어진 무�
 export async function createLife(scene: THREE.Scene, on: LifeEvents) {
   const high = random(77);
   const rnd = Math.random, solid = seabedLight(creatureMaterial(), 0.14);
-  const clear = seabedLight(creatureMaterial({ transparent: true, opacity: 0.78, roughness: 0.25 }), 0.32), shelled = seabedLight(turtleMaterial(), 0.12);
+  const clear = seabedLight(creatureMaterial({ transparent: true, opacity: 0.78, roughness: 0.25 }), 0.32), shelled = seabedLight(turtleMaterial(), 0.12), lit = nightGlow(seabedLight(creatureMaterial(), 0.14));
   const units: Unit[] = [], shoals: Shoal[] = [];
   const meshes: { mesh: THREE.InstancedMesh; beat: THREE.InstancedBufferAttribute }[] = [];
 
@@ -63,7 +63,9 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
   };
   const floats = (s: Species) => s.habit !== 'bed' && s.habit !== 'crawl';
   /** 급이 높을수록 드물게 나타난다. 나타나지 않은 무리는 자리만 옮겨 다니다가, 옮길 때마다 다시 정한다 */
-  const absent = (s: Species) => rnd() > RANKS[s.rank].chance;
+  let dark = false; // 밤인지. 밤에만 나오는 생물은 이때만 있다
+  const asleep = (s: Species) => s.when === 'night' && !dark;
+  const absent = (s: Species) => asleep(s) || rnd() > RANKS[s.rank].chance;
   const hide = (u: Unit) => { u.state = 'gone'; u.t = -Infinity; };
   /** 무리를 통째로 새 자리에 놓는다. sure면 반드시 나타난다 */
   const settle = (g: Shoal, time: number, eye: THREE.Vector3, near: number, far: number, heading?: number, sure = false) => {
@@ -84,13 +86,29 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     }
   };
 
+  /** 바다에서 밤을 맞으면 밤 생물이 보이지 않는 먼 곳에서 나타난다. 헤엄치는 것은 가까운 제자리로 헤엄쳐 온다 */
+  const nightfall = (time: number, eye: THREE.Vector3) => {
+    for (const g of shoals) {
+      if (!g.s.when) continue;
+      const edge = SIGHT + g.s.size * 1.5 + 2, swims = floats(g.s) && g.s.habit !== 'drift';
+      settle(g, time, eye, swims ? 12 : edge, Math.max(AROUND, edge + 4));
+      const dx = g.home.x - eye.x, dz = g.home.z - eye.z, d = Math.hypot(dx, dz), start = edge + 0.62 * g.s.size * Math.cbrt(g.s.each) * 1.8; // 무리의 폭까지 화면 밖에
+      if (d < start) for (const u of g.mates) {
+        u.pos.x += (dx / d) * (start - d);
+        u.pos.z += (dz / d) * (start - d);
+        u.pos.y = Math.max(u.pos.y, seabedHeight(u.pos.x, u.pos.z) + 0.3);
+        u.yaw = Math.atan2(-dx, -dz);
+      }
+    }
+  };
+
   for (const s of SPECIES) {
     await breathe();
     const kinds = shapesOf(s).map((shape) => {
       const geo = new THREE.InstancedBufferGeometry().copy(shape as THREE.InstancedBufferGeometry);
       const total = s.groups * s.each, beat = new THREE.InstancedBufferAttribute(new Float32Array(total * 3), 3);
       geo.setAttribute('aBeat', beat);
-      const mesh = new THREE.InstancedMesh(geo, s.strokes ? shelled : s.clear ? clear : solid, total);
+      const mesh = new THREE.InstancedMesh(geo, s.strokes ? shelled : s.clear ? clear : s.glow ? lit : solid, total);
       if (s.strokes) mesh.customDepthMaterial = turtleShadow();
       mesh.frustumCulled = false;
       mesh.castShadow = !s.clear;
@@ -256,8 +274,10 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
 
     u.pos.addScaledVector(u.vel, s.strokes ? dt * (1 - 0.42 * stroke(u, time) * Math.cos(u.phase + 0.4)) : dt); // 거북은 내리칠 때마다 앞으로 나아간다
     for (const [x, z, r, h] of ROCKS) { // 바위를 돌아간다
-      const dx = u.pos.x - x, dz = u.pos.z - z, d = Math.hypot(dx, dz), keep = r * 0.95 + u.size * 0.25;
-      if (d < keep && u.pos.y < seabedHeight(x, z) + h * 0.85 + u.size * 0.2) { const k = ((keep - d) / Math.max(d, 0.05)) * Math.min(1, dt * 6); u.pos.x += dx * k; u.pos.z += dz * k; u.pos.y += dt * 0.8; }
+      const dx = u.pos.x - x, dz = u.pos.z - z, keep = r * 0.95 + u.size * 0.25;
+      if (dx * dx + dz * dz >= keep * keep) continue; // 거의 모두 여기서 끝난다
+      const d = Math.hypot(dx, dz);
+      if (u.pos.y < seabedHeight(x, z) + h * 0.85 + u.size * 0.2) { const k = ((keep - d) / Math.max(d, 0.05)) * Math.min(1, dt * 6); u.pos.x += dx * k; u.pos.z += dz * k; u.pos.y += dt * 0.8; }
     }
     const floor = seabedHeight(u.pos.x, u.pos.z) + 0.12 + u.size * 0.16;
     if (u.pos.y < floor) { u.pos.y = floor; u.vel.y = Math.max(u.vel.y, 0); }
@@ -317,8 +337,9 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
       for (const [id, n, reach] of [['sardine', 1, 2], ['flounder', 3, 5]] as const) for (const g of shoals.filter((o) => o.s.id === id).slice(0, n)) settle(g, 0, b.copy(a), 0, reach, undefined, true);
     },
     /** 새 바다에 생물을 새로 흩어 놓는다 */
-    async renew(eye: THREE.Vector3): Promise<void> {
+    async renew(eye: THREE.Vector3, night: boolean): Promise<void> {
       this.rest();
+      dark = night;
       heading.set(0, 0);
       before.copy(eye);
       for (const g of shoals) { await breathe(); settle(g, 0, eye, g.s.size > 1.2 ? 14 : 3, AROUND); }
@@ -379,12 +400,13 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     },
     /** 다쳐서 체력을 보여 줄 생물 */
     get wounded() { return units.filter((u) => u.state === 'live' && u.hurt < 14 && u.s.hp > 1 && u.hp < u.s.hp); },
-    update(time: number, dt: number, camera: THREE.PerspectiveCamera, target: THREE.Vector3): void {
+    update(time: number, dt: number, camera: THREE.PerspectiveCamera, target: THREE.Vector3, night: boolean): void {
       stun = Math.max(0, stun - dt);
       calm -= dt;
       const eye = camera.position;
       heading.lerp(tmp3.set(eye.x - before.x, eye.z - before.z), 0.05);
       before.copy(eye);
+      if (night !== dark) { dark = night; if (dark) nightfall(time, eye); }
       const ahead = heading.length() > 0.002 ? Math.atan2(heading.x, heading.y) : undefined;
       for (const g of shoals) {
         if (Math.hypot(g.home.x - eye.x, g.home.z - eye.z) > AROUND + 6 && g.mates.every((u) => u !== attack?.u && u.state !== 'hooked' && Math.hypot(u.pos.x - eye.x, u.pos.z - eye.z) > SIGHT + u.size * 1.5)) settle(g, time, eye, AROUND - 8, AROUND, ahead);
@@ -403,7 +425,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
           if (u.t > REGROW) {
             spot(s, tmp, target, 17, AROUND - 4);
             const joined = u.mates.length > 1 && u.mates.some((o) => o.state === 'live');
-            if (!joined && absent(s)) { hide(u); continue; }
+            if (asleep(s) || (!joined && absent(s))) { hide(u); continue; }
             if (joined) tmp.copy(u.shoal.center).add(u.slot); // 무리로 돌아온다
             else { u.shoal.home.copy(tmp); u.shoal.center.copy(tmp); }
             u.pos.copy(tmp).y = seabedHeight(tmp.x, tmp.z) + (s.habit === 'bed' || s.habit === 'crawl' ? 0 : level(s, u.shoal, time));

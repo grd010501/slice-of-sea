@@ -78,6 +78,12 @@ export function coin(c: C, x: number, y: number, r: number): void {
   shell(c, x, y + r * 0.04, r * 0.56, '#b8730f');
 }
 
+/** 초승달. 밤 표시 */
+export function moon(c: C, x: number, y: number, r: number, color: string): void {
+  c.beginPath(); c.arc(x, y, r, 0.5, 4.4); c.quadraticCurveTo(x - r * 0.1, y + r * 0.3, x + r * 0.88, y + r * 0.48);
+  c.fillStyle = color; c.fill();
+}
+
 /** 에너지 번개. r은 키의 절반 */
 export function bolt(c: C, x: number, y: number, r: number, color: string): void {
   c.beginPath();

@@ -77,9 +77,10 @@ export type Vessel = 'board' | 'bowl' | 'pan' | 'pot' | 'grill' | 'steamer' | 't
 export interface Step { kind: Kind; tab: string; say: string; on: Vessel; flip?: boolean; items: string[] }
 
 type Draft = Omit<Step, 'items'>;
+const SQUIDS = new Set(['octopus', 'squid', 'mitraSquid', 'fireflySquid']);
 const GIANT = new Set(['manta', 'stingray', 'turtle', 'dolphin', 'blacktip', 'hammerhead', 'orca', 'whaleShark', 'whale']);
-const SMOOTH = new Set(['eel', 'hairtail', 'puffer', 'tuna', 'swordfish', 'marlin', 'wahoo', 'flounder']); // 비늘을 긁지 않는 물고기
-const OPENED = new Set(['oyster', 'scallop', 'abalone', 'urchin', 'conch']), CRUST = new Set(['shrimp', 'lobster', 'blueCrab', 'snowCrab', 'hermit']);
+const SMOOTH = new Set(['eel', 'hairtail', 'puffer', 'tuna', 'swordfish', 'marlin', 'wahoo', 'flounder', 'conger', 'oarfish']); // 비늘을 긁지 않는 물고기
+const OPENED = new Set(['oyster', 'scallop', 'abalone', 'urchin', 'conch']), CRUST = new Set(['shrimp', 'lobster', 'blueCrab', 'snowCrab', 'hermit', 'spinyLobster']);
 
 /** 메뉴마다 거치는 과정. 재료의 생김새와 요리 이름으로 정한다. all은 드는 양념 */
 function outline(m: Menu, all: string[]): Draft[] {
@@ -90,7 +91,7 @@ function outline(m: Menu, all: string[]): Draft[] {
   const prep = (how: 'score' | 'slice' | 'even', bones = false): Draft[] => {
     const cut = go(how, 'board', how === 'score' ? '칼집' : '썰기');
     if (id === 'wakame' || id === 'kelp') return [go('soak', 'bowl', '불리기', '좌우로 흔들어 물에 불려요'), cut];
-    if (id === 'octopus' || id === 'squid') return [go('knead', 'board', '주무르기', '원이 겹칠 때 눌러 주물러요'), cut];
+    if (SQUIDS.has(id)) return [go('knead', 'board', '주무르기', '원이 겹칠 때 눌러 주물러요'), cut];
     if (id === 'cucumber') return [go('scrub'), cut];
     if (/elly/.test(id)) return [go('wash'), go('soak', 'bowl', '헹구기', '좌우로 흔들어 짠맛을 빼요')];
     if (OPENED.has(id)) return [go('wash'), go('shuck', 'board', id === 'conch' ? '살 빼기' : '껍데기')];

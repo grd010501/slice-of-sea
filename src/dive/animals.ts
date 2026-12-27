@@ -43,6 +43,32 @@ export function lobster(): THREE.BufferGeometry {
   return g.done();
 }
 
+/** 닭새우: 집게 대신 굵고 긴 더듬이, 등에 잔가시 */
+export function spinyLobster(): THREE.BufferGeometry {
+  const red = 0xb0402c, dark = 0x6a2620, cream = 0xffdcae, g = new Shape((p) => [0, p.z < -0.15 ? (p.z + 0.15) ** 2 * 0.25 : 0, 0, 0]);
+  const shell = (p: THREE.Vector3) => mix(red, dark, noise(p.x * 26 + 3, p.z * 26));
+  g.limb([[0, 0.12, 0.3], [0, 0.155, 0.2], [0, 0.16, 0], [0, 0.135, -0.12]], [0.045, 0.092, 0.11, 0.09], shell, 18);
+  for (let i = 0; i < 6; i++) {
+    const w = 0.09 - i * 0.007, y = 0.125 - i * 0.008, z = -0.16 - i * 0.062;
+    g.ball([0, y, z], [w, 0.074 - i * 0.006, 0.045], (p) => mix(red, dark, step(p.z, 0.1, 0.9)), 16);
+    for (const x of [-1, 1]) g.ball([x * w * 0.72, y + 0.05 - i * 0.004, z - 0.008], [0.013, 0.01, 0.013], cream, 8); // 마디마다 크림색 점
+  }
+  for (const a of [-0.8, -0.4, 0, 0.4, 0.8]) g.add(new THREE.SphereGeometry(1, 12, 8), (p) => mix(red, cream, step(-p.z, 0.3, 1) * 0.6), place([Math.sin(a) * 0.1, 0.075, -0.55 - Math.cos(a) * 0.055], [0, a, 0], [0.045, 0.01, 0.085]));
+  for (let i = 0; i < 22; i++) { // 뭉툭한 잔가시
+    const z = -0.06 + 0.3 * ((i * 0.618) % 1), a = (((i * 0.37) % 1) - 0.5) * 2.2, r = 0.1 - 0.12 * Math.max(0, z - 0.1);
+    g.limb([[Math.sin(a) * r, 0.155 + Math.cos(a) * r, z], [Math.sin(a) * (r + 0.024), 0.155 + Math.cos(a) * (r + 0.024), z + 0.012]], [0.011, 0.003], cream, 5, 1);
+  }
+  for (const x of [-1, 1]) {
+    g.limb([[x * 0.04, 0.2, 0.27], [x * 0.055, 0.255, 0.33]], [0.016, 0.004], cream, 6); // 눈 위의 뿔
+    g.eye([x * 0.062, 0.195, 0.31], 0.024, 0x3a2018);
+    g.limb([[x * 0.05, 0.13, 0.3], [x * 0.11, 0.17, 0.4], [x * 0.15, 0.2, 0.47]], [0.032, 0.032, 0.024], red, 9, 8);
+    g.limb([[x * 0.15, 0.2, 0.47], [x * 0.3, 0.38, 0.52], [x * 0.46, 0.46, 0.2], [x * 0.55, 0.38, -0.35]], [0.022, 0.017, 0.011, 0.003], (p) => mix(red, cream, 0.5 + 0.5 * Math.sin(p.z * 60 + p.x * 40)), 7, 34);
+    g.limb([[x * 0.025, 0.14, 0.33], [x * 0.05, 0.2, 0.48], [x * 0.09, 0.22, 0.6]], [0.009, 0.006, 0.002], cream, 5);
+    for (let i = 0; i < 5; i++) g.limb([[x * 0.09, 0.12, 0.2 - i * 0.07], [x * 0.24, 0.2, 0.27 - i * 0.12], [x * 0.33, 0, 0.3 - i * 0.145]], [0.02, 0.015, 0.004], (p) => mix(red, cream, 0.4 + 0.4 * Math.sin(p.x * 75)), 7);
+  }
+  return g.done();
+}
+
 export function shrimp(): THREE.BufferGeometry {
   const g = new Shape((p) => [0, p.z < 0 ? 0.04 * p.z * p.z * 4 : 0, 0, 0]);
   const spine: P3[] = [[0, 0.24, 0.42], [0, 0.3, 0.22], [0, 0.32, 0], [0, 0.26, -0.2], [0, 0.12, -0.34], [0, 0.03, -0.32]];
@@ -167,15 +193,22 @@ export function seahorse(skin: Hue, light: Hue): THREE.BufferGeometry {
 }
 
 // ── 헤엄치는 생물
-export function squid(): THREE.BufferGeometry {
-  const skin = 0xf0c0b8, dot = 0xb0485a, g = new Shape((p) => [0, p.z < -0.05 ? 0.09 * (p.z + 0.05) ** 2 * 3 : Math.abs(p.x) * 0.12, 0, p.z * 7 + p.x * 5]);
-  const tone = (p: THREE.Vector3) => (noise(p.x * 60 + p.y * 40, p.z * 60) > 0.7 ? dot : mix(skin, 0xffffff, 0.3 - p.y));
-  g.limb([[0, 0, 0.5], [0, 0, 0.36], [0, 0, 0.12], [0, 0, 0]], [0.004, 0.07, 0.105, 0.085], tone, 18, 24);
-  for (const x of [-1, 1]) g.fin((u) => V(x * (0.02 + 0.06 * u), 0, 0.47 - u * 0.22), (u) => V(x * (0.05 + 0.17 * Math.sin(Math.PI * (0.1 + 0.85 * u))), 0, 0.46 - u * 0.24), skin, 0xe08a90, 10).eye([x * 0.075, 0.01, -0.05], 0.032, 0x8ad8d0);
-  g.ball([0, 0, -0.04], [0.075, 0.065, 0.075], tone, 16);
+interface SquidLook { skin: Hue; dot: Hue; edge: Hue; iris: Hue; mantle: number; /** 지느러미가 붙은 길이와 폭 */ fin: [number, number]; arm: number; feeler: number; fine: boolean; lamps?: Hue }
+const SQUID: SquidLook = { skin: 0xf0c0b8, dot: 0xb0485a, edge: 0xe08a90, iris: 0x8ad8d0, mantle: 0.105, fin: [0.22, 0.17], arm: 0.36, feeler: 0.62, fine: true };
+export function squid(look: Partial<SquidLook> = {}): THREE.BufferGeometry {
+  const o = { ...SQUID, ...look }, { skin, mantle: w } = o, g = new Shape((p) => [0, p.z < -0.05 ? 0.09 * (p.z + 0.05) ** 2 * 3 : Math.abs(p.x) * 0.12, 0, p.z * 7 + p.x * 5]);
+  const tone = (p: THREE.Vector3) => (noise(p.x * 60 + p.y * 40, p.z * 60) > 0.7 ? o.dot : mix(skin, 0xffffff, 0.3 - p.y));
+  g.limb([[0, 0, 0.5], [0, 0, 0.36], [0, 0, 0.12], [0, 0, 0]], [0.004, w * 0.67, w, w * 0.81], tone, o.fine ? 18 : 12, o.fine ? 24 : 14);
+  for (const x of [-1, 1]) g.fin((u) => V(x * (0.02 + 0.06 * u), 0, 0.47 - u * o.fin[0]), (u) => V(x * (0.05 + o.fin[1] * Math.sin(Math.PI * (0.1 + 0.85 * u))), 0, 0.46 - u * (o.fin[0] + 0.02)), skin, o.edge, 10).eye([x * w * 0.72, 0.01, -0.05], 0.032, o.iris);
+  g.ball([0, 0, -0.04], [w * 0.72, 0.065, 0.075], tone, o.fine ? 16 : 10);
   for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * TAU, long = i % 5 === 0 ? 0.62 : 0.36, c = Math.cos(a), s = Math.sin(a);
-    g.limb([[c * 0.04, s * 0.035, -0.08], [c * 0.09, s * 0.07, -0.2], [c * 0.06, s * 0.06, -0.08 - long * 0.7], [c * 0.09, s * 0.05, -0.08 - long]], [0.018, 0.014, 0.009, long > 0.5 ? 0.02 : 0.002], tone, 6, 12);
+    const a = (i / 10) * TAU, long = i % 5 === 0 ? o.feeler : o.arm, c = Math.cos(a), s = Math.sin(a);
+    g.limb([[c * 0.04, s * 0.035, -0.08], [c * 0.09, s * 0.07, -0.2], [c * 0.06, s * 0.06, -0.08 - long * 0.7], [c * 0.09, s * 0.05, -0.08 - long]], [0.018, 0.014, 0.009, long > 0.5 ? 0.02 : 0.002], tone, o.fine ? 6 : 5, o.fine ? 12 : 7);
+    if (o.lamps && i % 2) g.ball([c * 0.09, s * 0.05, -0.08 - long], [0.016, 0.016, 0.026], o.lamps, 7);
+  }
+  if (o.lamps) for (let i = 0; i < 34; i++) { // 배 쪽에 흩어진 발광점
+    const z = 0.02 + 0.4 * ((i * 0.618) % 1), a = -Math.PI / 2 + (((i * 0.37) % 1) - 0.5) * 3.6, r = w * (z < 0.12 ? 0.84 + 1.4 * z : 1.01 - ((z - 0.12) / 0.38) ** 2.4);
+    g.ball([Math.cos(a) * r, Math.sin(a) * r, z], [0.011, 0.011, 0.013], o.lamps, 6);
   }
   return g.done();
 }

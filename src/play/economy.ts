@@ -4,8 +4,8 @@ import { seasoning, stepsOf } from './recipes';
 
 /** 하루에 쓸 수 있는 에너지. 다 쓰면 저장하고 잠든다 */
 export const ENERGY = 100;
-/** 가만히 있어도 1초마다 줄어드는 양. 섬에서는 1분에 6, 바닷속에서는 두 배인 12 */
-export const DRAIN = { isle: 0.1, sea: 0.2 } as const;
+/** 가만히 있어도 1초마다 줄어드는 양. 섬에서는 1분에 6, 바닷속에서는 두 배인 12, 밤바다에서는 30 */
+export const DRAIN = { isle: 0.1, sea: 0.2, night: 0.5 } as const;
 /** 작살 한 번, 손으로 줍기, 요리 한 접시 */
 export const EFFORT = { shot: 1, pick: 0.5, cook: 2 } as const;
 /** 하루에 받을 수 있는 주문. 접시 하나가 주문 하나다 */
@@ -26,6 +26,7 @@ const CATCH: Record<string, number> = {
   shrimp: 12, lobster: 84, blueCrab: 17, snowCrab: 48, hermit: 10, octopus: 74, squid: 32,
   scallop: 9, oyster: 8, mussel: 6, clam: 6, abalone: 16, conch: 9, urchin: 11, cucumber: 11, starfish: 5, seahorse: 14, wakame: 5, kelp: 5,
   jellyfish: 26, bigJelly: 78, stingray: 82, manta: 175, turtle: 95, dolphin: 170, blacktip: 185, hammerhead: 340, orca: 430, whaleShark: 440, whale: 500,
+  stripedRockfish: 25, soldierfish: 23, fireflySquid: 27, conger: 68, mitraSquid: 60, alfonsino: 125, spinyLobster: 130, oarfish: 450, // 밤바다는 에너지가 더 들어 그만큼 비싸다
 };
 /** 양념과 부재료 하나의 값. 하나로 한 접시를 만든다. 상인에게 사는 값이고, 요리 값에도 들어 있다 */
 export const GOODS: Record<string, number> = {

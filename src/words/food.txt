@@ -55,6 +55,14 @@
 범고래|Orca|シャチ
 고래상어|Whale Shark|ジンベエザメ
 혹등고래|Humpback Whale|ザトウクジラ
+볼락|Dark-Banded Rockfish|メバル
+얼게돔|Soldierfish|イットウダイ
+매오징어|Firefly Squid|ホタルイカ
+붕장어|Conger Eel|アナゴ
+한치|Swordtip Squid|ケンサキイカ
+금눈돔|Alfonsino|キンメダイ
+닭새우|Spiny Lobster|イセエビ
+산갈치|Oarfish|リュウグウノツカイ
 일반|Common|ふつう
 고급|Fine|上級
 희귀|Rare|レア

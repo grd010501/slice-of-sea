@@ -160,6 +160,17 @@ export function seabedLight<T extends THREE.MeshStandardMaterial>(material: T, g
   });
 }
 
+/** 밤이면 파란 점이 빛나는 몸. 점광원 없이 재질의 밝기로만 나타낸다. `seabedLight`를 입힌 재질에 쓴다 */
+export function nightGlow<T extends THREE.MeshStandardMaterial>(material: T): T {
+  return patch(material, 'nightglow', (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+        float lamp = smoothstep(0.3, 0.8, vColor.b - vColor.r);
+        float rim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.16, 0.42, 0.95), uNight);
+        totalEmissiveRadiance += uNight * mix(vec3(0.0, 0.07, 0.3) + rim * vec3(0.02, 0.4, 1.1), vec3(0.35, 2.0, 3.6), lamp);`);
+  });
+}
+
 const TRI = /* glsl */ `
   /** 세 방향에서 비춘 무늬를 섞는다. n은 무늬만큼 기울어진 법선, xy는 높이와 얼룩 */
   vec2 wrapStone(sampler2D map, vec3 q, vec3 w, inout vec3 n, float deep) {

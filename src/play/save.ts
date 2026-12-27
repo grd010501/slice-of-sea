@@ -20,6 +20,7 @@ export interface Game {
   soldDay: number;
   earned: number; // earnedDay에 상인에게 해산물을 팔아 번 돈. 하루 정산에 넣는다
   earnedDay: number;
+  nightSea: number; // 밤바다에서 에너지가 빨리 닳는다고 마지막으로 알려 준 날
   shift: number; // 마지막으로 영업을 시작한 날. 영업이 끝나면 하루가 끝난다
   trader: boolean; // 상인이 온 적이 있는지
   visit: number; // 상인이 마지막으로 배를 댄 날
@@ -28,7 +29,7 @@ export interface Game {
   fresh: boolean; // 아직 확인하지 않은 새 해금
 }
 
-const newGame = (): Game => ({ time: 7, owned: {}, cuts: {}, goods: {}, dishes: {}, seen: new Set(), hits: 0, hitDay: 0, spent: 0, spentDay: 0, money: START, sold: {}, soldDay: 0, earned: 0, earnedDay: 0, shift: 0, trader: false, visit: 0, meet: 0, guide: 0, fresh: false });
+const newGame = (): Game => ({ time: 7, owned: {}, cuts: {}, goods: {}, dishes: {}, seen: new Set(), hits: 0, hitDay: 0, spent: 0, spentDay: 0, money: START, sold: {}, soldDay: 0, earned: 0, earnedDay: 0, nightSea: 0, shift: 0, trader: false, visit: 0, meet: 0, guide: 0, fresh: false });
 
 /** 이어 할 기록이 있는지 */
 export function hasGame(): boolean {
@@ -46,7 +47,7 @@ export function resetGame(g: Game): void {
 export function loadGame(): Game {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    return { time: Number(d.time) || 7, owned: d.owned ?? {}, cuts: d.cuts ?? {}, goods: d.goods ?? {}, dishes: d.dishes ?? {}, seen: new Set<string>(d.seen ?? []), hits: Number(d.hits) || 0, hitDay: Number(d.hitDay) || 0, spent: Number(d.spent) || 0, spentDay: Number(d.spentDay) || 0, money: Number.isFinite(d.money) ? d.money : START, sold: d.sold ?? {}, soldDay: Number(d.soldDay) || 0, earned: Number(d.earned) || 0, earnedDay: Number(d.earnedDay) || 0, shift: Number(d.shift) || 0, trader: !!d.trader, visit: Number(d.visit) || 0, meet: Number(d.meet) || 0, guide: Number.isInteger(d.guide) ? d.guide : d.time ? -1 : 0, fresh: !!d.fresh };
+    return { time: Number(d.time) || 7, owned: d.owned ?? {}, cuts: d.cuts ?? {}, goods: d.goods ?? {}, dishes: d.dishes ?? {}, seen: new Set<string>(d.seen ?? []), hits: Number(d.hits) || 0, hitDay: Number(d.hitDay) || 0, spent: Number(d.spent) || 0, spentDay: Number(d.spentDay) || 0, money: Number.isFinite(d.money) ? d.money : START, sold: d.sold ?? {}, soldDay: Number(d.soldDay) || 0, earned: Number(d.earned) || 0, earnedDay: Number(d.earnedDay) || 0, nightSea: Number(d.nightSea) || 0, shift: Number(d.shift) || 0, trader: !!d.trader, visit: Number(d.visit) || 0, meet: Number(d.meet) || 0, guide: Number.isInteger(d.guide) ? d.guide : d.time ? -1 : 0, fresh: !!d.fresh };
   } catch { // 저장소를 쓸 수 없는 환경이면 새로 시작한다
     return newGame();
   }

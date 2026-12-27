@@ -88,6 +88,10 @@ Esc 맵으로|Esc to map|Escでマップへ
 한 개 #코인|# coins each|1個 #コイン
 한 묶음 #코인|# coins each|1束 #コイン
 아직 잡지 못했어요|Not caught yet|まだ捕まえていません
+밤바다에서 만날 수 있어요|Found in the sea at night|夜の海で会えます
+아직 아는 요리가 없어요|No known dishes yet|まだ知っている料理がありません
+상인에게 팔 수 있어요|You can sell it to the merchant|商人に売れます
+밤바다에서는 에너지가 빨리 닳아요|Energy drains faster in the sea at night|夜の海ではエネルギーが早く減ります
 만들 수 있는 메뉴|Dishes to make|作れる料理
 건드리면 덤벼들 수 있어요|It may attack if provoked|刺激すると襲ってきます
 깨끗해요|All clean|きれいです
