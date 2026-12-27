@@ -140,8 +140,8 @@ export async function createTitle(saved: boolean, on: { start: () => void; press
     for (const m of [shade, night]) m.scale.set(w, h, 1);
     bye.mesh.scale.setScalar(Math.min(1.3, h / 560, (w - 24) / bye.w));
     ask.layout(w, h);
-    const x = Math.max(w * 0.238, wide / 2 + 16); // 사용자가 그린 빨간 상자의 가운데
-    buttons.forEach((b, i) => Object.assign(b, { x, y: h * 0.504 + (i - (buttons.length - 1) / 2) * tall * 1.14, w: wide, h: tall }));
+    const x = Math.max(w * 0.238, wide / 2 + 16); // 사용자가 그린 빨간 상자의 가로 가운데. 높이는 그보다 조금 아래(사용자 요구)
+    buttons.forEach((b, i) => Object.assign(b, { x, y: h * 0.59 + (i - (buttons.length - 1) / 2) * tall * 1.14, w: wide, h: tall }));
   };
   /** 설정 창은 게임의 것을 빌려 화면 한가운데에 크게 띄운다 */
   const borrow = () => { panel!.big = true; scene.add(panel!.mesh); };
