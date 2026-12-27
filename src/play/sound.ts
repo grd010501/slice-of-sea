@@ -1,4 +1,4 @@
-/** 모든 소리를 코드로 만든다. 잔잔한 파도, 밤 풀벌레, 물방울, 조개 종소리 */
+/** 모든 소리를 코드로 만든다. 밤 풀벌레, 물방울, 조개 종소리. 파도 소리는 없다(사용자 요구) */
 
 function noiseBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
   const rate = ctx.sampleRate, n = Math.floor(rate * seconds), fade = Math.floor(rate * 0.5);
@@ -30,14 +30,6 @@ export function buildSound(ctx: BaseAudioContext) {
   limiter.threshold.value = -10;
   master.connect(limiter).connect(ctx.destination);
   const noise = noiseBuffer(ctx, 9);
-  const source = (offset: number, rate = 1) => {
-    const s = ctx.createBufferSource();
-    s.buffer = noise;
-    s.loop = true;
-    s.playbackRate.value = rate;
-    s.start(0, offset);
-    return s;
-  };
   const filter = (type: BiquadFilterType, frequency: number, q = 0.5) => {
     const f = ctx.createBiquadFilter();
     f.type = type;
@@ -51,34 +43,9 @@ export function buildSound(ctx: BaseAudioContext) {
     return g;
   };
 
-  // 먼바다: 낮게 깔리는 소리
-  // 바다 소리만 지나는 막. 물속에서는 높은 소리를 걸러 먹먹하게 한다
+  // 풀벌레가 지나는 막. 실내에서는 높은 소리를 걸러 멀리서 들리게 한다
   const lid = filter('lowpass', 18000, 0.2);
   lid.connect(master);
-  const sea = gain(0.1);
-  source(0, 0.8).connect(filter('lowpass', 420)).connect(sea).connect(lid);
-
-  // 해변으로 밀려왔다 쓸려 나가는 물결
-  const shore = gain(1.1);
-  shore.connect(lid);
-  const wash = (at: number, size: number) => {
-    const rise = 1.6 + Math.random() * 1.2, fall = 3.2 + Math.random() * 2;
-    const s = ctx.createBufferSource();
-    s.buffer = noise;
-    s.loop = true;
-    const f = filter('lowpass', 300, 0.3), high = filter('highpass', 160), g = gain(0), pan = ctx.createStereoPanner();
-    f.frequency.setValueAtTime(350, at);
-    f.frequency.exponentialRampToValueAtTime(1500 + 1900 * size, at + rise);
-    f.frequency.exponentialRampToValueAtTime(500, at + rise + fall);
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(0.32 + 0.4 * size, at + rise);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + rise + fall);
-    pan.pan.setValueAtTime(Math.random() * 1.2 - 0.6, at);
-    pan.pan.linearRampToValueAtTime(Math.random() * 1.2 - 0.6, at + rise + fall);
-    s.connect(high).connect(f).connect(g).connect(pan).connect(shore);
-    s.start(at, Math.random() * 8);
-    s.stop(at + rise + fall + 0.1);
-  };
 
   // 밤 풀벌레: 아주 작게
   const crickets = gain(0);
@@ -147,7 +114,7 @@ export function buildSound(ctx: BaseAudioContext) {
   const note = (i: number) => 392 * 2 ** ((SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12);
 
   return {
-    master, lid, sea, shore, crickets, wash,
+    master, lid, crickets,
     /** 이어서 수확할수록 음이 올라간다 */
     chime(step: number): void {
       const now = ctx.currentTime;
@@ -304,13 +271,11 @@ export class Sound {
   private level = 0.8;
   private ctx: AudioContext | null = null;
   private graph: ReturnType<typeof buildSound> | null = null;
-  private next = 0;
 
   wake(): void {
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.graph = buildSound(this.ctx);
-      this.next = this.ctx.currentTime + 0.3;
       this.fade();
       document.addEventListener('visibilitychange', () => this.fade());
     }
@@ -354,18 +319,12 @@ export class Sound {
   bump(): void { this.graph?.bump(); }
   drop(): void { this.graph?.drop(); }
 
-  /** wave: 파도 세기 0~1, night: 밤의 정도 0~1 */
-  update(wave: number, night: number, diving: boolean, indoors: boolean): void {
+  /** night: 밤의 정도 0~1 */
+  update(night: number, diving: boolean, indoors: boolean): void {
     if (!this.ctx || !this.graph || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime, g = this.graph;
-    g.lid.frequency.setTargetAtTime(diving ? 420 : indoors ? 1100 : 18000, now, 0.35);
+    g.lid.frequency.setTargetAtTime(indoors ? 1100 : 18000, now, 0.35);
     if (diving && Math.random() < 0.006) g.drop(0.25); // 이따금 올라오는 공기 방울
-    g.sea.gain.setTargetAtTime((diving ? 0.14 : 0) + 0.05 + 0.13 * wave, now, 0.6);
-    g.shore.gain.setTargetAtTime(0.75 + 0.75 * wave, now, 0.6);
     g.crickets.gain.setTargetAtTime(diving ? 0 : 0.014 * night, now, 0.8);
-    if (now > this.next) {
-      g.wash(now + 0.05, Math.min(1, wave * (0.6 + Math.random() * 0.7)));
-      this.next = now + 4.6 + Math.random() * 2.6 - wave * 1.6;
-    }
   }
 }

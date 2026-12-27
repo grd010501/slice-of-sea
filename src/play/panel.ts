@@ -29,7 +29,7 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
   const plate = new Plate(W, 300);
   plate.mesh.visible = false;
   plate.mesh.renderOrder = 6;
-  let open = false, slide = 0, dark = false, diving = false, row = 44, focus = -1, dragging = -1, hot = -1;
+  let open = false, tutor = true, slide = 0, dark = false, diving = false, row = 44, focus = -1, dragging = -1, hot = -1;
 
   const color: Row = { label: '물 색', kind: 'color' };
   const wave: Row = { label: '파도', kind: 'slider', get: () => settings.wave, set: (v) => { settings.wave = v; } };
@@ -41,7 +41,7 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
   ];
   const again: Row = { label: '튜토리얼 다시 보기', kind: 'action', run: tutorial };
   // 바닷속에서는 섬의 물 설정이 보이지 않으므로 빼 둔다
-  const rows = () => (diving ? common : [color, wave, ...common, again]);
+  const rows = () => (diving ? common : [color, wave, ...common, ...(tutor ? [again] : [])]);
 
   const TRACK = [104, W - PAD - 10];
   const segment = (i: number, n: number, from: number) => { const w = (W - PAD - from) / n; return [from + i * w, w]; };
@@ -115,6 +115,8 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
   return {
     mesh: plate.mesh,
     get open() { return open; },
+    /** 시작 화면에서는 '튜토리얼 다시 보기'를 뺀다 */
+    set tutor(v: boolean) { tutor = v; },
     get dragging() { return dragging >= 0; },
     layout,
     toggle(on = !open): void {
@@ -141,7 +143,7 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
       focus = -1;
       if (r.kind === 'action') { this.toggle(false); r.run(); return; }
       if (r.kind === 'switch') r.flip();
-      else { const k = Math.floor((px - 84) / ((W - PAD - 84) / 3)); if (k < 0 || k > 2) return; pick(r, k); }
+      else { const n = r.kind === 'color' ? COLORS.length : LEVELS.length, k = Math.floor((px - 84) / ((W - PAD - 84) / n)); if (k < 0 || k >= n) return; pick(r, k); }
       commit();
     },
     hover(x: number, y: number): void {
@@ -158,7 +160,7 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
       else if (r.kind === 'slider' && d) r.set(Math.min(1, Math.max(0, Math.round((r.get() + d * 0.1) * 50) / 50)));
       else if (d && r.kind !== 'slider' && r.kind !== 'switch') {
         const now = r.kind === 'color' ? COLORS.findIndex(([id]) => id === settings.color) : LEVELS.findIndex(([id]) => id === settings.quality);
-        pick(r, Math.min(2, Math.max(0, now + d)));
+        pick(r, Math.min((r.kind === 'color' ? COLORS : LEVELS).length - 1, Math.max(0, now + d)));
       } else return d !== 0;
       commit();
       return true;

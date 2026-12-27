@@ -22,11 +22,12 @@ import { createStore } from './play/store';
 import { createPanel, toggleFullscreen } from './play/panel';
 import { createAlbum } from './play/photo';
 import { isBare, isOpen } from './play/recipes';
-import { LIVES, energyOf, loadGame, saveGame } from './play/save';
+import { LIVES, energyOf, hasGame, loadGame, resetGame, saveGame } from './play/save';
 import { type Level, QUALITY, loadSettings, pixelRatio, saveSettings } from './play/settings';
 import type { Report } from './play/service';
 import { createSettle } from './play/settle';
 import { Sound } from './play/sound';
+import { createTitle } from './play/title';
 import { createBoat } from './props/boat';
 import { createDock } from './props/dock';
 import { createFish } from './props/fish';
@@ -57,6 +58,12 @@ const game = loadGame();
 const settings = loadSettings();
 const daylight = createDaylight(scene, lights.sun, lights.sky, water.sunDirection, game.time);
 const sound = new Sound();
+/** 시작 화면. 입력을 게임보다 먼저 받아야 하므로 가장 먼저 만든다 */
+const title = await createTitle(hasGame(), {
+  start: () => { resetGame(game); daylight.now = game.time; today = daylight.day; codex.refresh(); save(); },
+  press: (x, y) => { sound.wake(); if (!stage.touch) arrow.press(x, y); },
+  sound: () => sound.take(),
+});
 
 /** 수중맵은 처음 나갈 때 만든다 (섬 화면의 시작 시간을 늘리지 않는다) */
 let sea: { seabed: Awaited<ReturnType<typeof createSeabed>>; life: Awaited<ReturnType<typeof createLife>> } | null = null;
@@ -229,7 +236,7 @@ const openSea = async () => {
 const hasFood = () => MENUS.some((m) => isOpen(m, game.goods) && canCook(m, game));
 
 const save = () => { game.time = daylight.now; saveGame(game); };
-window.addEventListener('pagehide', save);
+window.addEventListener('pagehide', () => { if (!title.open) save(); }); // 시작 화면에서 끄면 기록을 만들지 않는다
 const album = createAlbum(renderer);
 const codex = createCodex(album, game.owned, game.seen, game.dishes, game.goods, game.cuts);
 const settle = createSettle(album, sound);
@@ -332,6 +339,7 @@ const hud = createHud({
   },
   shop: meetTrader,
 }, codex, kitchen, market, shop, store, panel, guide, settle);
+title.attach(panel);
 const coral = createReef(), house = createHouse(), foliage = createFoliage();
 scene.add(
   lights.group, createTerrain(), createRocks(), coral.group,
@@ -451,8 +459,8 @@ const pointed = (e: PointerEvent): Spot | null => {
   return trader.here && on(berth) ? 'trader' : harbor.some(on) ? 'dock' : on(home) ? 'house' : null;
 };
 /** 로비의 매니저를 가리켰는지 */
-const greets = (e: PointerEvent): boolean => {
-  raycaster.setFromCamera(pointer.set((e.clientX / stage.w) * 2 - 1, 1 - (e.clientY / stage.h) * 2), lobby!.camera);
+const greets = (x: number, y: number): boolean => {
+  raycaster.setFromCamera(pointer.set((x / stage.w) * 2 - 1, 1 - (y / stage.h) * 2), lobby!.camera);
   return lobby!.manager.on(raycaster.ray);
 };
 /** PC의 바닷속: 커서를 감추고 마우스를 화면에 가둔다. 가둘 수 없는 곳에서는 감추기만 한다 */
@@ -520,7 +528,7 @@ canvas.addEventListener('pointerup', (e) => {
   const quick = diving && e.pointerType === 'mouse' && e.timeStamp - downAt < 250;
   if (multi || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > (e.pointerType === 'touch' ? 10 : quick ? 60 : 5)) return;
   if (!blind(e) && hud.press(e.clientX, e.clientY)) return;
-  if (indoors) { if (greets(e)) { panel.toggle(false); hud.talk('manager', { hour: daylight.label, served: game.shift > 0, first: false, fish: false }); lobby!.manager.greet(); sound.order(); } return; }
+  if (indoors) { if (greets(e.clientX, e.clientY)) { panel.toggle(false); hud.talk('manager', { hour: daylight.label, served: game.shift > 0, first: false, fish: false }); lobby!.manager.greet(); sound.order(); } return; }
   if (diving) {
     if (!energy()) return; // 곧 잠든다
     raycaster.setFromCamera(pointer.set(0, 0), reef.camera); // 어디를 누르든 화면 한가운데로 쏜다
@@ -538,9 +546,11 @@ canvas.addEventListener('pointerup', (e) => {
   water.disturb(hit);
   sound.drop();
 });
-// PC의 바닷속: 마우스를 움직이기만 해도 둘러본다. 버튼이나 설정판 위에서는 멈춘다
+// PC의 바닷속과 로비: 마우스를 움직이기만 해도 둘러본다. 버튼이나 설정판 위에서는 멈춘다
 const mouse = { x: 0, y: 0, inside: false };
 const looking = () => mouse.inside && roaming() && !hud.busy;
+const GLANCE = 1.25; // 로비에서 화면 높이만큼 움직였을 때 도는 각도. 커서가 보이는 곳이라 바닷속보다 천천히 돌아야 매니저를 누르기 쉽다
+const glancing = () => mouse.inside && indoors && !hud.busy && !hud.talking && !reading() && !panel.open && !hud.over(mouse.x, mouse.y);
 window.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse') return;
   if (locked()) { // 가둔 동안에는 움직인 양만 온다. 가끔 튀는 값은 자른다
@@ -552,20 +562,23 @@ window.addEventListener('pointermove', (e) => {
   const dx = mouse.inside ? e.clientX - mouse.x : 0, dy = mouse.inside ? e.clientY - mouse.y : 0;
   Object.assign(mouse, { x: e.clientX, y: e.clientY, inside: true });
   if (!e.buttons && looking()) reef.look(dx * LOOK / stage.h, dy * LOOK / stage.h);
+  else if (glancing()) lobby!.look(-dx * GLANCE / stage.h, dy * GLANCE / stage.h);
 }, true);
 document.documentElement.addEventListener('pointerleave', () => { mouse.inside = false; });
 window.addEventListener('blur', () => { mouse.inside = false; });
 /** 커서가 화면 끝에 닿아 있으면 그쪽으로 계속 돈다 */
 const lookOn = (dt: number) => {
-  if (touches || locked() || !looking()) return;
-  const zone = Math.min(stage.w, stage.h) * 0.08;
+  const inside = glancing();
+  if (touches || locked() || !(inside || looking())) return;
+  const zone = Math.min(stage.w, stage.h) * (inside ? 0.16 : 0.08);
   const pull = (at: number, size: number) => { const k = Math.max(0, 1 - at / zone) - Math.max(0, 1 - (size - 1 - at) / zone); return -Math.sign(k) * Math.min(1, Math.abs(k)) ** 1.5; };
-  reef.look(pull(mouse.x, stage.w) * 1.6 * dt, pull(mouse.y, stage.h) * 1.1 * dt);
+  const x = pull(mouse.x, stage.w) * 1.6 * dt, y = pull(mouse.y, stage.h) * 1.1 * dt;
+  if (inside) lobby!.look(-x, y); else reef.look(x, y);
 };
-// 로비: 끌면 고개를 돌리고, 휠이나 두 손가락으로 몇 걸음 다가간다
+// 로비: 손가락으로 끌면 고개를 돌리고, 휠이나 두 손가락으로 몇 걸음 다가간다
 const fingers = new Map<number, { x: number; y: number }>();
 const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-canvas.addEventListener('pointerdown', (e) => { if (!indoors || hud.busy) return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerdown', (e) => { if (!indoors || hud.busy || e.pointerType === 'mouse') return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); });
 window.addEventListener('pointermove', (e) => {
   const last = fingers.get(e.pointerId);
   if (!last) return;
@@ -577,11 +590,13 @@ window.addEventListener('pointermove', (e) => {
 for (const name of ['pointerup', 'pointercancel'] as const) window.addEventListener(name, (e) => fingers.delete(e.pointerId));
 canvas.addEventListener('wheel', (e) => { if (indoors && !hud.busy) lobby!.step(-THREE.MathUtils.clamp(e.deltaY, -240, 240) / 1200); });
 let over = false, cursor = '';
+/** 로비의 커서가 매니저 위에 있는지. 화면이 도는 동안에도 맞도록 매 프레임 다시 본다 */
+const eyed = () => (lobby!.manager.hot = mouse.inside && !hud.over(mouse.x, mouse.y) && greets(mouse.x, mouse.y));
 const arrow = createCursor();
 /** 바닷속을 다니는 동안에는 커서를 감춘다. 알림창이나 도감을 펼치면 다시 보인다. */
 const showCursor = (dt: number) => {
   const shape = arrow.style(dt, over, mouse.x, mouse.y); // 감춘 동안에도 물결의 시간은 흐른다
-  const now = roaming() ? 'none' : shape ?? (over ? 'pointer' : diving ? 'default' : 'grab');
+  const now = !title.open && roaming() ? 'none' : shape ?? (over ? 'pointer' : diving || indoors ? 'default' : 'grab');
   if (now !== cursor) canvas.style.cursor = cursor = now;
   if (locked() && !roaming()) document.exitPointerLock();
 };
@@ -590,8 +605,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (blind(e)) return hud.hover(-1, -1);
   hud.hover(e.clientX, e.clientY);
   const onUi = hud.over(e.clientX, e.clientY);
-  if (indoors) lobby!.manager.hot = !onUi && greets(e);
-  over = onUi || (indoors ? lobby!.manager.hot : !diving && !hud.talking && !!pointed(e));
+  over = onUi || (indoors ? eyed() : !diving && !hud.talking && !!pointed(e));
   showCursor(0);
 });
 
@@ -613,25 +627,30 @@ renderer.setAnimationLoop((now) => {
   measureSpeed(now);
   const dt = THREE.MathUtils.clamp(timer.getDelta(), 0, 0.1);
   const time = timer.getElapsed();
+  if (title.busy) { // 시작 화면이 떠 있는 동안 게임은 멈춰 있다
+    title.update(dt);
+    if (title.open) { over = title.over; Object.assign(mouse, title.mouse); }
+    if (title.hides) { showCursor(dt); title.render(renderer); arrow.render(renderer); return; }
+  }
   showCursor(dt);
   lookOn(dt);
   if (indoors) { // 로비: WASD는 걷기, 방향키는 고개 돌리기
     const free = !reading() && !hud.busy && !hud.talking;
     axis(push, 'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'); axis(stroll, 'KeyD', 'KeyA', 'KeyW', 'KeyS').add(hud.steer);
+    if (mouse.inside && !hud.busy) over = hud.over(mouse.x, mouse.y) || eyed();
     if (free) lobby!.look(-push.x * dt * 1.6, -push.y * dt * 0.9); else stroll.set(0, 0);
   } else {
     if (!diving) island.controls.enabled = !hud.talking;
     view().update(dt, steer());
   }
   if (diving && push.lengthSq() > 0.1 && !hud.busy && (swum += dt) > 1.2) guide.did('swim');
-  const paused = hud.busy || hud.leaving || hud.talking || panel.open || codex.open || kitchen.open || shop.open || store.open; // 하루가 멈춰 있는 때
+  const paused = title.busy || hud.busy || hud.leaving || hud.talking || panel.open || codex.open || kitchen.open || shop.open || store.open; // 하루가 멈춰 있는 때
   daylight.update(paused ? 0 : dt);
   if (!paused) spend(dt * (diving ? DRAIN.sea : DRAIN.isle));
   if (today !== daylight.day) { today = daylight.day; save(); } // 날이 바뀔 때마다 저장한다
-  callTrader();
-  restWhenTired(dt);
+  if (!title.busy) { callTrader(); restWhenTired(dt); }
   scene.environmentIntensity = 0.34 - 0.26 * daylight.night;
-  sound.update(water.wave, daylight.night, diving, indoors);
+  sound.update(daylight.night, diving, indoors);
   const aimed = diving && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera);
   hud.update(dt, {
     night: daylight.night, date: daylight.date, hour: daylight.label, fps: settings.fps ? fps : '', diving, indoors, fresh: game.fresh, lives: lives(), energy: energy(), money: game.money, spots, manager: indoors ? lobby!.manager.top : null, guest: trader.here, view: indoors ? lobby!.camera : view().camera,
@@ -671,5 +690,6 @@ renderer.setAnimationLoop((now) => {
     });
   }
   hud.render(renderer);
+  title.render(renderer);
   if (!roaming()) arrow.render(renderer);
 });

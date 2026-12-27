@@ -28,7 +28,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const WALL = -2.6, FRONT = 2.1, FLOOR = -6;
 const CREAM = 0xf0e9db, SEA = 0x5b7f86, OAK = 0xd9b483, BRASS = 0xc99f56, STEEL = 0xc4c9cc;
 /** 조리하는 자리. 인덕션에서는 그릇 바닥(0.46)이 유리판에 닿도록 내린다 */
-export const SPOT = { board: V(0.75, 0, 0.55), bowl: V(3.32, 0, 0.7), hob: V(6.62, -0.435, 0.25) };
+export const SPOT = { board: V(0.75, 0, 0.55), bowl: V(3.94, 0, 0.7), hob: V(6.62, -0.435, 0.25) };
 
 const paint = (extra: THREE.MeshPhysicalMaterialParameters = {}) => new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide, ...extra });
 

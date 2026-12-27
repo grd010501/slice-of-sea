@@ -28,12 +28,27 @@ export interface Game {
   fresh: boolean; // 아직 확인하지 않은 새 해금
 }
 
+const newGame = (): Game => ({ time: 7, owned: {}, cuts: {}, goods: {}, dishes: {}, seen: new Set(), hits: 0, hitDay: 0, spent: 0, spentDay: 0, money: START, sold: {}, soldDay: 0, earned: 0, earnedDay: 0, shift: 0, trader: false, visit: 0, meet: 0, guide: 0, fresh: false });
+
+/** 이어 할 기록이 있는지 */
+export function hasGame(): boolean {
+  try { return localStorage.getItem(KEY) !== null; } catch { return false; }
+}
+
+/** 처음으로 되돌린다. 다른 곳에서 같은 물건을 함께 쓰므로 속만 비운다 */
+export function resetGame(g: Game): void {
+  for (const box of [g.owned, g.cuts, g.goods, g.dishes, g.sold]) for (const k of Object.keys(box)) delete box[k];
+  g.seen.clear();
+  const { owned, cuts, goods, dishes, sold, seen, ...rest } = newGame();
+  Object.assign(g, rest);
+}
+
 export function loadGame(): Game {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     return { time: Number(d.time) || 7, owned: d.owned ?? {}, cuts: d.cuts ?? {}, goods: d.goods ?? {}, dishes: d.dishes ?? {}, seen: new Set<string>(d.seen ?? []), hits: Number(d.hits) || 0, hitDay: Number(d.hitDay) || 0, spent: Number(d.spent) || 0, spentDay: Number(d.spentDay) || 0, money: Number.isFinite(d.money) ? d.money : START, sold: d.sold ?? {}, soldDay: Number(d.soldDay) || 0, earned: Number(d.earned) || 0, earnedDay: Number(d.earnedDay) || 0, shift: Number(d.shift) || 0, trader: !!d.trader, visit: Number(d.visit) || 0, meet: Number(d.meet) || 0, guide: Number.isInteger(d.guide) ? d.guide : d.time ? -1 : 0, fresh: !!d.fresh };
   } catch { // 저장소를 쓸 수 없는 환경이면 새로 시작한다
-    return { time: 7, owned: {}, cuts: {}, goods: {}, dishes: {}, seen: new Set(), hits: 0, hitDay: 0, spent: 0, spentDay: 0, money: START, sold: {}, soldDay: 0, earned: 0, earnedDay: 0, shift: 0, trader: false, visit: 0, meet: 0, guide: 0, fresh: false };
+    return newGame();
   }
 }
 

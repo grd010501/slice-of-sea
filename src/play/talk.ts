@@ -75,6 +75,9 @@ export type Who = keyof typeof PEOPLE;
 const PAD = 14, BAR = 148, TAG = 24, PILL = 62, STEP = 72, PICK = 296;
 interface Area { x: number; y: number; w: number; h: number }
 
+/** 빠르게 두 번 눌러도 막 뜬 단추가 함께 눌리지 않게, 잠깐 누르기를 받지 않는다(초) */
+const QUIET = 0.35;
+
 /** 매니저나 상인을 눌렀을 때(사용자가 고른 구성): 왼쪽에 배경 없이 크게 선 그림, 아래에 긴 대화창, 그 위 오른쪽에 고를 버튼 둘 */
 export function createTalk() {
   const shade = new Plate(8, 340), figure = new Plate(100, 100), bar = new Plate(400, BAR + PAD * 2 + TAG), picks = new Plate(PICK + PAD * 2, STEP + PILL + PAD * 2), group = new THREE.Group();
@@ -83,7 +86,7 @@ export function createTalk() {
   parts.forEach(({ mesh }, i) => { mesh.renderOrder = 4 + i * 0.1; group.add(mesh); });
   group.visible = false;
   shade.draw((c) => { const g = c.createLinearGradient(0, 0, 0, 340); g.addColorStop(0, 'rgba(18,12,8,0)'); g.addColorStop(1, 'rgba(18,12,8,0.5)'); c.fillStyle = g; c.fillRect(0, 0, 8, 340); });
-  let who: Who = 'manager', me: Person = PEOPLE.manager, open = false, dark = false, show = 0, small = 1, hot: Choice | null = null, held: Choice | null = null, say: string[] = [], typed = 0, last = -1, barKey = '', pickKey = '', posed = false;
+  let fresh = 0, who: Who = 'manager', me: Person = PEOPLE.manager, open = false, dark = false, show = 0, small = 1, hot: Choice | null = null, held: Choice | null = null, say: string[] = [], typed = 0, last = -1, barKey = '', pickKey = '', posed = false;
   let left = 0, low = 0, wide = 400; // 대화창의 왼쪽, 아래, 너비
   for (const face of Object.values(faces)) void face.decode().then(() => { posed = false; }, () => undefined);
   const pose = () => figure.draw((c) => {
@@ -146,6 +149,7 @@ export function createTalk() {
       const { line, i } = pool[Math.floor(Math.random() * pool.length)];
       last = i;
       open = true;
+      fresh = QUIET;
       hot = held = null;
       say = [...line.say];
       typed = 0;
@@ -153,10 +157,10 @@ export function createTalk() {
     close(): void { open = false; },
     contains(x: number, y: number): boolean { return open && (inside({ x: left, y: low, w: wide, h: BAR }, x, y) || !!at(x, y)); },
     hover(x: number, y: number): void { hot = at(x, y); },
-    hold(x: number, y: number): void { held = at(x, y); },
+    hold(x: number, y: number): void { held = fresh > 0 ? null : at(x, y); },
     release(): void { held = null; },
     /** 누른 버튼. 글씨가 나오는 중에 상자를 누르면 한 번에 다 보여 준다 */
-    press(x: number, y: number): Choice | null { const on = at(x, y); if (!on) typed = 99; return on; },
+    press(x: number, y: number): Choice | null { if (fresh > 0) return null; const on = at(x, y); if (!on) typed = 99; return on; },
     layout(w: number, h: number): void {
       const phone = h < 600;
       small = phone ? h / 460 : Math.min(1.15, h / 720, w / 1040);
@@ -172,6 +176,7 @@ export function createTalk() {
       group.userData.rest = parts.map(({ mesh }) => mesh.position.clone());
     },
     update(dt: number, night: boolean): void {
+      fresh -= dt;
       show += ((open ? 1 : 0) - show) * (1 - Math.exp(-dt * 12));
       group.visible = open || show > 0.02;
       if (!group.visible) return;

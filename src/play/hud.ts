@@ -616,7 +616,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         hint.resize(byKey ? 412 : Math.min(620, stage.w - 40), byKey ? 58 : 30);
         const text = s.diving
           ? '방향키로 이동   드래그로 가운데에 맞추고   화면을 눌러 작살'
-          : s.indoors ? (stage.touch ? '방향키로 걷기   드래그로 둘러보기   매니저를 눌러 대화' : 'WASD로 걷기   드래그로 둘러보기   매니저를 눌러 대화   Esc 맵으로')
+          : s.indoors ? (stage.touch ? '방향키로 걷기   드래그로 둘러보기   매니저를 눌러 대화' : 'WASD로 걷기   마우스로 둘러보기   매니저를 눌러 대화   Esc 맵으로')
           : (stage.touch ? '한 손가락 이동   두 손가락 회전과 확대   선착장을 눌러 바다로   집을 눌러 리조트로' : '드래그 이동   오른쪽 드래그 회전   휠 확대   선착장을 눌러 바다로   집을 눌러 리조트로');
         if (byKey) hint.draw((c) => paintKeys(c, dark)); else hint.draw((c) => {
           c.font = `700 ${14 * GROW}px ${FONT}`;

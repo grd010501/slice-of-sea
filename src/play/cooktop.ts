@@ -104,9 +104,9 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
     k.add(new THREE.ExtrudeGeometry(blade, { depth: 0.022, bevelEnabled: false }), 0xdfe8ec, place([0, 0, 0], [0, -Math.PI / 2, 0], 1.25));
     slab(k, 0.09, 0.15, 0.62, [0, 0.24, 0.82], 0x3a2418, 0, 0.04); for (const z of [0.66, 0.84, 1.02]) k.add(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 12), 0xf0e8d8, place([0, 0.24, z], [0, 0, Math.PI / 2]));
   });
-  const resting = new THREE.Mesh(knife.geometry, steel); // 쉬는 칼은 도마 옆에 눕혀 둔다
+  const resting = new THREE.Mesh(knife.geometry, steel); // 쉬는 칼은 도마 오른쪽에 눕혀 둔다. 왼쪽은 양념 트레이와 겹친다
   resting.castShadow = resting.receiveShadow = true;
-  resting.position.set(SPOT.board.x - 1.98, 0.05, SPOT.board.z - 0.1); resting.rotation.set(0, 0.12, Math.PI / 2);
+  resting.position.set(SPOT.board.x + 1.99, 0.05, SPOT.board.z - 0.2); resting.rotation.set(0, 0.04, Math.PI / 2);
   scene.add(resting);
   const ladle = tool(stone, (k) => { k.rod([0, 0.06, 0], [0.32, 1.5, 0.12], 0.032, 0.04, 0xb98a56, 0, 10); k.add(new THREE.SphereGeometry(0.17, 20, 10, 0, 6.3, 1.4, 1.75), 0xb98a56, place([0, 0.14, 0])); });
 

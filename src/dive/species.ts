@@ -50,7 +50,8 @@ export interface Species {
 }
 
 type Extra = Partial<Pick<Species, 'hp' | 'speed' | 'dodge' | 'temper' | 'height' | 'clear' | 'strokes'>>;
-const LEVEL = { 1: [1, 0], 2: [2, 0.05], 3: [3, 0.12], 4: [4, 0.14], 5: [6, 0.16] } as const;
+/** 난이도마다 [작살을 맞아야 하는 횟수, 피할 확률]. 처음 하는 사람에게 쉽지 않아야 한다(사용자 요구) */
+const LEVEL = { 1: [2, 0], 2: [4, 0.05], 3: [6, 0.12], 4: [8, 0.14], 5: [12, 0.16] } as const;
 const add = (id: string, name: string, make: Species['make'], habit: Habit, size: number, [groups, each]: [number, number], zones: Zone[], level: Species['level'], menus: string, extra: Extra = {}): Species => ({
   // 넓은 바다에 드문드문: 자리는 두 배로 넓지만 마릿수는 조금만 늘린다
   id, name, make, habit, size, groups: habit === 'giant' ? groups : Math.round(groups * (each > 1 ? 1.35 : 1.2)), each: each > 4 ? Math.round(each * 0.85) : each, zones, level, rank: rankOf(id), menus: menus.split(', '),
@@ -111,7 +112,7 @@ export const SPECIES: Species[] = [
   add('wakame', '미역', () => [A.weed('wakame')], 'bed', 1.0, [16, 1], ['kelp', 'reef'], 1, '미역국, 미역 초무침, 해초 샐러드'),
   add('kelp', '다시마', () => [A.weed('kelp')], 'bed', 1.05, [12, 1], ['kelp', 'deep'], 1, '다시마 육수, 다시마 쌈, 다시마 튀각'),
   // ── 떠다니거나 나는 듯 헤엄치는 생물
-  add('jellyfish', '해파리', () => [A.jellyfish(0x6a8ae0, 0xd8508a, 0x8ab8f0, false)], 'drift', 1.1, [9, 1], ['deep', 'garden', 'sand'], 1, '해파리냉채, 해파리 샐러드', { height: 3, clear: true, temper: 'fight', hp: 2 }),
+  add('jellyfish', '해파리', () => [A.jellyfish(0x6a8ae0, 0xd8508a, 0x8ab8f0, false)], 'drift', 1.1, [9, 1], ['deep', 'garden', 'sand'], 1, '해파리냉채, 해파리 샐러드', { height: 3, clear: true, temper: 'fight', hp: 3 }),
   add('bigJelly', '보라해파리', () => [A.jellyfish(0xa03a90, 0x6a2a9a, 0x9a6ad8, true)], 'drift', 2.0, [4, 1], ['deep'], 3, '해파리 콩국수, 해파리 무침', { height: 3.4, clear: true, temper: 'fight' }),
   add('stingray', '가오리', () => [A.ray({ span: 0.42, nose: 0.36, back: 0x9a7a52, spot: 0xd8b880, belly: 0xf8f0e0, tail: 0.65 })], 'swim', 1.6, [6, 1], ['sand', 'deep'], 3, '가오리찜, 가오리 회무침, 홍어 삼합', { temper: 'fight', height: 0.5, speed: 0.7 }),
   add('manta', '만타가오리', () => [A.ray({ span: 0.72, nose: 0.3, back: 0x1c2c48, spot: 0x4f7090, belly: 0xf4f8fa, horns: true, tail: 0.5 })], 'giant', 3.4, [2, 1], ['sand', 'garden'], 4, '만타 스테이크, 가오리 날개 튀김', { speed: 0.9, height: 3.6 }),
@@ -119,9 +120,9 @@ export const SPECIES: Species[] = [
   add('dolphin', '돌고래', () => [giants.dolphin()], 'giant', 3, [2, 3], ['sand', 'deep'], 4, '돌고래 스튜, 돌고래 육포', { speed: 2.2 }),
   add('blacktip', '흑기흉상어', () => [giants.blacktip()], 'giant', 3.1, [3, 1], ['reef', 'deep', 'sand'], 4, '상어 스테이크, 상어 꼬치구이', { temper: 'hunt', speed: 1.5, height: 3 }),
   add('hammerhead', '귀상어', () => [giants.hammerhead()], 'giant', 4, [2, 1], ['deep', 'sand'], 5, '귀상어 스테이크, 상어 어묵', { temper: 'hunt', speed: 1.5, height: 3.6 }),
-  add('orca', '범고래', () => [giants.orca()], 'giant', 5.6, [1, 1], ['deep'], 5, '범고래 스테이크, 바다의 왕 연회 코스', { temper: 'hunt', speed: 1.7, height: 3.4, hp: 7 }),
-  add('whaleShark', '고래상어', () => [giants.whaleShark()], 'giant', 8, [1, 1], ['sand'], 5, '고래상어 찜, 바다 거인 만찬', { speed: 0.8, height: 3.8, hp: 7 }),
-  add('whale', '혹등고래', () => [giants.whale()], 'giant', 10, [1, 1], ['deep'], 5, '고래 수육, 고래 육회', { speed: 0.8, height: 3.7, hp: 8 }),
+  add('orca', '범고래', () => [giants.orca()], 'giant', 5.6, [1, 1], ['deep'], 5, '범고래 스테이크, 바다의 왕 연회 코스', { temper: 'hunt', speed: 1.7, height: 3.4, hp: 14 }),
+  add('whaleShark', '고래상어', () => [giants.whaleShark()], 'giant', 8, [1, 1], ['sand'], 5, '고래상어 찜, 바다 거인 만찬', { speed: 0.8, height: 3.8, hp: 14 }),
+  add('whale', '혹등고래', () => [giants.whale()], 'giant', 10, [1, 1], ['deep'], 5, '고래 수육, 고래 육회', { speed: 0.8, height: 3.7, hp: 16 }),
 ];
 export const TOTAL = SPECIES.length;
 
