@@ -4,12 +4,12 @@ import { stage } from '../core/stage';
 import { Glow } from '../props/glow';
 import { random } from '../world/noise';
 import { createHarpoon } from './harpoon';
-import { ROCKS, SURFACE, seabedHeight, zoneAt } from './land';
-import { nightGlow, seabedLight } from './haze';
-import { isTower } from './stone';
+import { ROCKS, SURFACE, isColumn, seabedHeight, zoneAt } from './land';
+import { caveFloor, confine, hollow, roomFor } from './grotto';
+import { lampLight, nightGlow, seabedLight } from './haze';
 import { creatureMaterial } from './shape';
 import { turtleMaterial, turtleShadow } from './turtle';
-import { RANKS, SPECIES, type Species, shapesOf } from './species';
+import { RANKS, SPECIES, type Species, inCave, shapesOf } from './species';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -40,18 +40,34 @@ export interface LifeEvents {
 /** 무리가 바닥에서 떠 있는 높이. 일부는 수면 쪽까지 천천히 오르내린다 */
 const level = (s: Species, g: Shoal, time: number) => s.height + g.lift * (0.65 + 0.35 * Math.sin(time * 0.06 + g.seed * 3));
 
+/** 손전등고기는 저마다 다른 때에 눈 밑의 불을 깜빡이고, 진주는 천천히 밝아졌다 어두워진다 */
+const lampOf = (u: Unit, time: number) => {
+  if (u.s.lamp === 'pearl') return 0.62 + 0.3 * Math.sin(time * 0.9 + u.seed);
+  const t = (time * 0.42 + u.seed) % 1;
+  return 1.35 * smoothstep(t, 0.12, 0.17) * (1 - smoothstep(t, 0.86, 0.91)) + 0.05;
+};
+
+const caveHollow = (p: THREE.Vector3, lift: number) => hollow(p.x, caveFloor(p.x, p.z) + lift, p.z);
+
 const AROUND = 46; // 사람 둘레 이 안에 생물이 산다. 멀어진 무리는 앞쪽에서 다시 나타난다
 
 export async function createLife(scene: THREE.Scene, on: LifeEvents) {
   const high = random(77);
   const rnd = Math.random, solid = seabedLight(creatureMaterial(), 0.14);
-  const clear = seabedLight(creatureMaterial({ transparent: true, opacity: 0.78, roughness: 0.25 }), 0.32), shelled = seabedLight(turtleMaterial(), 0.12), lit = nightGlow(seabedLight(creatureMaterial(), 0.14));
-  const units: Unit[] = [], shoals: Shoal[] = [];
+  const clear = seabedLight(creatureMaterial({ transparent: true, opacity: 0.78, roughness: 0.25 }), 0.32), shelled = seabedLight(turtleMaterial(), 0.12), lit = nightGlow(seabedLight(creatureMaterial(), 0.14)), dim = seabedLight(creatureMaterial(), 0.42), lamped = lampLight(seabedLight(creatureMaterial(), 0.42)); // 동굴은 어두워 몸이 스스로 조금 밝다
+  // 바깥 바다와 해저동굴의 생물은 따로 산다. 지금 있는 곳의 것만 움직이고, 다른 쪽은 그대로 멈춰 있다
+  const sea = { units: [] as Unit[], shoals: [] as Shoal[] }, cave: typeof sea = { units: [], shoals: [] };
+  let here = sea;
   const meshes: { mesh: THREE.InstancedMesh; beat: THREE.InstancedBufferAttribute }[] = [];
 
   /** 눈에서 near~far 떨어진, 습성에 맞는 구역의 바위에 묻히지 않는 자리. heading이 있으면 그 방향 쪽에서 찾는다 */
   const spot = (s: Species, out: THREE.Vector3, eye: THREE.Vector3, near: number, far: number, heading?: number) => {
     const swims = s.habit === 'school' || s.habit === 'swim' || s.habit === 'giant';
+    if (here === cave) { // 동굴의 생물은 동굴 안에만. 알맞은 자리가 없으면 있던 자리에 둔다
+      const lift = floats(s) ? s.height : 0.4, room = floats(s) ? 0.9 + s.size * 0.45 : 0.7 + s.size * 0.4;
+      if (!roomFor(out, eye, near, far, lift, room, rnd) && caveHollow(out, lift) > -room) roomFor(out, eye, 5, 999, lift, room, rnd);
+      return out;
+    }
     for (let i = 0; i < 40; i++) {
       const a = heading === undefined ? rnd() * 6.28 : heading + (rnd() - 0.5) * 3.4, d = Math.sqrt(near * near + (far * far - near * near) * rnd());
       out.set(eye.x + Math.sin(a) * d, 0, eye.z + Math.cos(a) * d);
@@ -88,7 +104,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
 
   /** 바다에서 밤을 맞으면 밤 생물이 보이지 않는 먼 곳에서 나타난다. 헤엄치는 것은 가까운 제자리로 헤엄쳐 온다 */
   const nightfall = (time: number, eye: THREE.Vector3) => {
-    for (const g of shoals) {
+    for (const g of sea.shoals) {
       if (!g.s.when) continue;
       const edge = SIGHT + g.s.size * 1.5 + 2, swims = floats(g.s) && g.s.habit !== 'drift';
       settle(g, time, eye, swims ? 12 : edge, Math.max(AROUND, edge + 4));
@@ -104,11 +120,12 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
 
   for (const s of SPECIES) {
     await breathe();
+    const { units, shoals } = inCave(s) ? cave : sea;
     const kinds = shapesOf(s).map((shape) => {
       const geo = new THREE.InstancedBufferGeometry().copy(shape as THREE.InstancedBufferGeometry);
       const total = s.groups * s.each, beat = new THREE.InstancedBufferAttribute(new Float32Array(total * 3), 3);
       geo.setAttribute('aBeat', beat);
-      const mesh = new THREE.InstancedMesh(geo, s.strokes ? shelled : s.clear ? clear : s.glow ? lit : solid, total);
+      const mesh = new THREE.InstancedMesh(geo, s.strokes ? shelled : s.clear ? clear : s.glow ? lit : s.lamp ? lamped : inCave(s) ? dim : solid, total);
       if (s.strokes) mesh.customDepthMaterial = turtleShadow();
       mesh.frustumCulled = false;
       mesh.castShadow = !s.clear;
@@ -119,8 +136,8 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     });
     for (let g = 0; g < s.groups; g++) {
       const mates: Unit[] = [];
-      const shoal: Shoal = { s, mates, home: V(), center: V(), drift: V(), seed: rnd() * 6.28, roam: s.habit === 'giant' ? 15 : s.habit === 'school' ? 6 : 4,
-        lift: s.height >= 1.8 && s.habit !== 'crawl' && s.habit !== 'bed' && (g % 3 || s.groups === 1) ? 5 + (s.groups === 1 ? 4 : 13) * high() : 0 };
+      const shoal: Shoal = { s, mates, home: V(), center: V(), drift: V(), seed: rnd() * 6.28, roam: inCave(s) ? 5 : s.habit === 'giant' ? 15 : s.habit === 'school' ? 6 : 4,
+        lift: !inCave(s) && s.height >= 1.8 && s.habit !== 'crawl' && s.habit !== 'bed' && (g % 3 || s.groups === 1) ? 5 + (s.groups === 1 ? 4 : 13) * high() : 0 };
       shoals.push(shoal);
       const spread = 0.62 * s.size * Math.cbrt(s.each);
       for (let i = 0; i < s.each; i++) {
@@ -138,7 +155,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
 
   // ── 놀람: 작살이 꽂힌 자리에서 가까운 물고기부터 차례로 퍼진다
   const frighten = (at: THREE.Vector3, reach: number, victim?: Unit) => {
-    for (const u of units) {
+    for (const u of here.units) {
       if (u.state !== 'live' || u.s.habit === 'bed' || u.s.habit === 'drift' || u === attack?.u) continue;
       if (u.s.habit === 'giant' && u !== victim) continue;
       const d = u.pos.distanceTo(at), kin = victim && u.mates === victim.mates;
@@ -203,7 +220,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
   const dummy = new THREE.Object3D(), color = new THREE.Color(), NONE = new THREE.Color(0);
   dummy.rotation.order = 'YXZ';
   const rayHit = (ray: THREE.Ray) => {
-    for (let d = 1; d <= REACH; d += 0.25) { ray.at(d, a); if (a.y < seabedHeight(a.x, a.z)) break; }
+    for (let d = 1; d <= REACH; d += 0.25) { ray.at(d, a); if (a.y < seabedHeight(a.x, a.z) || (here === cave && hollow(a.x, a.y, a.z) > 0)) break; }
     return a.clone();
   };
   /** 눈과 생물 사이를 바위가 가리는지 */
@@ -211,7 +228,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     const w = r * 0.85, t = h * 0.85, y = seabedHeight(x, z);
     a.set((eye.x - x) / w, (eye.y - y) / t, (eye.z - z) / w);
     b.set((u.pos.x - x) / w, (u.pos.y - y) / t, (u.pos.z - z) / w).sub(a); // 바위를 둥근 공으로 펴서 잰다
-    if (isTower(kind)) { // 기둥은 곧게 선 통이다
+    if (isColumn(kind)) { // 기둥은 곧게 선 통이다
       const k = -(a.x * b.x + a.z * b.z) / Math.max(b.x * b.x + b.z * b.z, 1e-6);
       return k > 0 && k < 1 && Math.hypot(a.x + b.x * k, a.z + b.z * k) < 1 && a.y + b.y * k < 1.1;
     }
@@ -279,6 +296,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
       const d = Math.hypot(dx, dz);
       if (u.pos.y < seabedHeight(x, z) + h * 0.85 + u.size * 0.2) { const k = ((keep - d) / Math.max(d, 0.05)) * Math.min(1, dt * 6); u.pos.x += dx * k; u.pos.z += dz * k; u.pos.y += dt * 0.8; }
     }
+    if (here === cave) confine(u.pos, 0.7 + u.size * 0.3); // 벽과 천장
     const floor = seabedHeight(u.pos.x, u.pos.z) + 0.12 + u.size * 0.16;
     if (u.pos.y < floor) { u.pos.y = floor; u.vel.y = Math.max(u.vel.y, 0); }
     const roof = SURFACE - 0.5 - u.size * 0.2;
@@ -300,9 +318,10 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     else u.phase += dt * (2.5 + pace * 4.2 / Math.sqrt(u.size)) * (s.habit === 'giant' ? 0.55 : 1);
   };
 
+  const HOPS = new Set(['shrimp', 'caveShrimp']);
   const crawl = (u: Unit, time: number, dt: number) => {
     const { s } = u, scared = u.panic > 0.1, walking = scared || Math.sin(time * 0.35 + u.seed) > 0.1;
-    if (scared) u.yaw = Math.atan2(u.flee.x, u.flee.z) + (s.id === 'shrimp' ? Math.PI : 0); // 새우는 뒤로 튄다
+    if (scared) u.yaw = Math.atan2(u.flee.x, u.flee.z) + (HOPS.has(s.id) ? Math.PI : 0); // 새우는 뒤로 튄다
     else u.yaw += Math.sin(time * 0.23 + u.seed * 2) * dt * 0.5;
     const sideways = s.id === 'blueCrab' || s.id === 'snowCrab' ? Math.PI / 2 : 0;
     if (walking) {
@@ -317,13 +336,24 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
       if (d < r * 1.1 + 0.15) { const k = (r * 1.1 + 0.15) / Math.max(d, 0.05); u.pos.x = x + dx * k; u.pos.z = z + dz * k; }
     }
     if (u.pos.distanceTo(u.shoal.home) > 6 && !scared) u.yaw = Math.atan2(u.shoal.home.x - u.pos.x, u.shoal.home.z - u.pos.z) - sideways;
-    const hop = s.id === 'shrimp' ? (scared ? 0.35 * u.panic : 0.12 * Math.max(0, Math.sin(time * 1.3 + u.seed)) ** 6) : 0;
+    if (here === cave) { u.pos.y = caveFloor(u.pos.x, u.pos.z) + 0.4; confine(u.pos, 0.7 + u.size * 0.3); }
+    const hop = HOPS.has(s.id) ? (scared ? 0.35 * u.panic : 0.12 * Math.max(0, Math.sin(time * 1.3 + u.seed)) ** 6) : 0;
     u.pos.y = seabedHeight(u.pos.x, u.pos.z) + hop + (s.id === 'flounder' ? 0.06 : 0);
     u.phase += dt * 1.4;
   };
 
   return {
-    units,
+    units: sea.units, cave: cave.units,
+    /** 동굴로 들어가거나 바다로 나온다. 동굴의 생물은 들어갈 때마다 새로 놓고, 바다의 생물은 나올 때까지 그대로 있다. `goInside`를 먼저 부른다 */
+    visit(into: boolean, eye: THREE.Vector3): void {
+      attack = null;
+      stun = 0;
+      calm = Math.max(calm, 10);
+      here = into ? cave : sea;
+      before.copy(eye);
+      heading.set(0, 0);
+      if (into) for (const g of cave.shoals) settle(g, 0, eye, 9, 60);
+    },
     get stunned() { return stun > 0; },
     get attacker() { return attack; },
     /** 작살이 날아가거나 감겨 오는 중 */
@@ -334,15 +364,16 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     greet(eye: THREE.Vector3, target: THREE.Vector3): void {
       const ahead = Math.atan2(target.x - eye.x, target.z - eye.z), dir = [Math.sin(ahead), Math.cos(ahead)];
       a.set(eye.x + dir[0] * 13, 0, eye.z + dir[1] * 13);
-      for (const [id, n, reach] of [['sardine', 1, 2], ['flounder', 3, 5]] as const) for (const g of shoals.filter((o) => o.s.id === id).slice(0, n)) settle(g, 0, b.copy(a), 0, reach, undefined, true);
+      for (const [id, n, reach] of [['sardine', 1, 2], ['flounder', 3, 5]] as const) for (const g of sea.shoals.filter((o) => o.s.id === id).slice(0, n)) settle(g, 0, b.copy(a), 0, reach, undefined, true);
     },
     /** 새 바다에 생물을 새로 흩어 놓는다 */
     async renew(eye: THREE.Vector3, night: boolean): Promise<void> {
       this.rest();
+      here = sea;
       dark = night;
       heading.set(0, 0);
       before.copy(eye);
-      for (const g of shoals) { await breathe(); settle(g, 0, eye, g.s.size > 1.2 ? 14 : 3, AROUND); }
+      for (const g of sea.shoals) { await breathe(); settle(g, 0, eye, g.s.size > 1.2 ? 14 : 3, AROUND); }
     },
     /** 화면 좌표 근처에서 잡을 수 있는 생물. reach를 늘리면 작살이 닿지 않는 먼 생물도 찾는다 */
     pick(x: number, y: number, camera: THREE.PerspectiveCamera, reach = REACH): Unit | null {
@@ -399,20 +430,22 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
       });
     },
     /** 다쳐서 체력을 보여 줄 생물 */
-    get wounded() { return units.filter((u) => u.state === 'live' && u.hurt < 14 && u.s.hp > 1 && u.hp < u.s.hp); },
+    get wounded() { return here.units.filter((u) => u.state === 'live' && u.hurt < 14 && u.s.hp > 1 && u.hp < u.s.hp); },
     update(time: number, dt: number, camera: THREE.PerspectiveCamera, target: THREE.Vector3, night: boolean): void {
       stun = Math.max(0, stun - dt);
       calm -= dt;
       const eye = camera.position;
       heading.lerp(tmp3.set(eye.x - before.x, eye.z - before.z), 0.05);
       before.copy(eye);
-      if (night !== dark) { dark = night; if (dark) nightfall(time, eye); }
+      const { units, shoals } = here;
+      if (here === sea && night !== dark) { dark = night; if (dark) nightfall(time, eye); } // 동굴에 있는 동안 밤이 되었으면 바다로 나왔을 때 나타난다
       const ahead = heading.length() > 0.002 ? Math.atan2(heading.x, heading.y) : undefined;
       for (const g of shoals) {
         if (Math.hypot(g.home.x - eye.x, g.home.z - eye.z) > AROUND + 6 && g.mates.every((u) => u !== attack?.u && u.state !== 'hooked' && Math.hypot(u.pos.x - eye.x, u.pos.z - eye.z) > SIGHT + u.size * 1.5)) settle(g, time, eye, AROUND - 8, AROUND, ahead);
         const t = time * (0.9 / g.roam) + g.seed;
         b.copy(g.center);
         g.center.set(g.home.x + g.roam * Math.sin(t), 0, g.home.z + g.roam * Math.sin(t * 1.37 + g.seed));
+        if (here === cave) { g.center.y = caveFloor(g.center.x, g.center.z) + Math.max(0.5, g.s.height); confine(g.center, 1.4 + g.s.size * 0.5); g.center.y = 0; }
         g.drift.copy(g.center).sub(b).setY(0).divideScalar(Math.max(dt, 0.001)).clampLength(0, 2);
       }
       harpoon.update(dt, camera);
@@ -460,6 +493,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
           u.phase += dt * 2.1;
           u.pos.set(u.shoal.center.x, 0, u.shoal.center.z).lerp(u.shoal.home, 0.6);
           u.pos.y = seabedHeight(u.pos.x, u.pos.z) + level(s, u.shoal, time) + 0.35 * Math.sin(time * 0.5 + u.seed);
+          if (here === cave) confine(u.pos, 0.6 + u.size * 0.4);
           u.yaw += dt * 0.15;
         } else if (s.habit === 'bed') {
           u.phase += dt * 1.2;
@@ -493,7 +527,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
         if (u.s.strokes) beat.setXYZ(i, u.phase, stroke(u, time), clamp(-u.roll * 1.4, -0.6, 0.6)); // 도는 쪽도 함께
-        else beat.setXY(i, u.phase, u.s.habit === 'bed' || u.s.habit === 'drift' ? 1 : 0.55 + Math.min(1.1, u.vel.length() * 0.2) + u.panic * 0.4);
+        else beat.setXYZ(i, u.phase, u.s.habit === 'bed' || u.s.habit === 'drift' ? 1 : 0.55 + Math.min(1.1, u.vel.length() * 0.2) + u.panic * 0.4, u.s.lamp ? lampOf(u, time) : 0);
       }
       for (const { mesh, beat } of meshes) {
         mesh.visible = mesh.count > 0;

@@ -79,8 +79,8 @@ export interface Step { kind: Kind; tab: string; say: string; on: Vessel; flip?:
 type Draft = Omit<Step, 'items'>;
 const SQUIDS = new Set(['octopus', 'squid', 'mitraSquid', 'fireflySquid']);
 const GIANT = new Set(['manta', 'stingray', 'turtle', 'dolphin', 'blacktip', 'hammerhead', 'orca', 'whaleShark', 'whale']);
-const SMOOTH = new Set(['eel', 'hairtail', 'puffer', 'tuna', 'swordfish', 'marlin', 'wahoo', 'flounder', 'conger', 'oarfish']); // 비늘을 긁지 않는 물고기
-const OPENED = new Set(['oyster', 'scallop', 'abalone', 'urchin', 'conch']), CRUST = new Set(['shrimp', 'lobster', 'blueCrab', 'snowCrab', 'hermit', 'spinyLobster']);
+const SMOOTH = new Set(['eel', 'hairtail', 'puffer', 'tuna', 'swordfish', 'marlin', 'wahoo', 'flounder', 'conger', 'oarfish', 'moray']); // 비늘을 긁지 않는 물고기
+const OPENED = new Set(['oyster', 'scallop', 'abalone', 'urchin', 'conch', 'pearlOyster', 'nautilus']), CRUST = new Set(['shrimp', 'lobster', 'blueCrab', 'snowCrab', 'hermit', 'spinyLobster', 'caveShrimp']);
 
 /** 메뉴마다 거치는 과정. 재료의 생김새와 요리 이름으로 정한다. all은 드는 양념 */
 function outline(m: Menu, all: string[]): Draft[] {

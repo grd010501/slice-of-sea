@@ -84,6 +84,12 @@ export function moon(c: C, x: number, y: number, r: number, color: string): void
   c.fillStyle = color; c.fill();
 }
 
+/** 동굴 입구: 둥근 아치 */
+export function cavern(c: C, x: number, y: number, r: number, color: string): void {
+  c.beginPath(); c.moveTo(x - r, y + r * 0.8); c.lineTo(x - r, y); c.arc(x, y, r, Math.PI, 0); c.lineTo(x + r, y + r * 0.8); c.lineTo(x + r * 0.46, y + r * 0.8); c.lineTo(x + r * 0.46, y + r * 0.12); c.arc(x, y + r * 0.12, r * 0.46, 0, Math.PI, true); c.lineTo(x - r * 0.46, y + r * 0.8); c.closePath();
+  c.fillStyle = color; c.fill();
+}
+
 /** 에너지 번개. r은 키의 절반 */
 export function bolt(c: C, x: number, y: number, r: number, color: string): void {
   c.beginPath();

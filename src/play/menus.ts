@@ -24,7 +24,7 @@ const MIXED: Record<string, string[]> = {
   '전복죽': ['kelp'], '바지락 칼국수': ['kelp'], '해삼 물회': ['wakame'], '게살 볶음밥': ['shrimp'], '랍스터 비스크': ['shrimp'], '훈제 송어 샐러드': ['wakame'],
   '바다의 왕 연회 코스': ['lobster', 'abalone', 'oyster'], '바다 거인 만찬': ['tuna', 'snowCrab', 'scallop'],
 };
-const SMALL = new Set(['sardine', 'clown', 'yellowTang', 'blueTang', 'butterfly', 'shrimp', 'scallop', 'oyster', 'mussel', 'clam', 'urchin', 'fireflySquid']);
+const SMALL = new Set(['sardine', 'clown', 'yellowTang', 'blueTang', 'butterfly', 'shrimp', 'scallop', 'oyster', 'mussel', 'clam', 'urchin', 'fireflySquid', 'caveShrimp', 'pearlOyster']);
 
 /** 메뉴는 `species.ts`의 이름에서 나온다. 거기에 한 줄 더하면 주방에도 생긴다 */
 export const MENUS: Menu[] = [];

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { stage } from '../core/stage';
-import { RANKS, SPECIES, type Species, TOTAL } from '../dive/species';
+import { RANKS, SPECIES, type Species, TOTAL, inCave } from '../dive/species';
 import { coins, dishPrice, effortOf, fishPrice } from './economy';
 import type { Album } from './photo';
 import { FONT, GROW, Plate } from './plate';
 import { MENUS, canCook } from './menus';
 import { type Stock, isBare, isOpen, seasoning } from './recipes';
-import { caption, cross, lock, moon, pager, sheet, shell, tone, write } from './skin';
+import { caption, cavern, cross, lock, moon, pager, sheet, shell, tone, write } from './skin';
 import { language } from './words';
 
 export const UNIT = (s: Species) => (s.id === 'wakame' || s.id === 'kelp' ? '묶음' : s.habit === 'bed' ? '개' : '마리');
@@ -27,7 +27,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
 
   const draw = () => {
     const W = plate.w, H = plate.h, wide = W > 640, tall = wide && H > 520; // 휴대폰 가로 화면은 넓지만 낮다
-    const look = tone(dark), { ink, soft, card, accent } = look, night = dark ? '#a9b6ff' : '#5a6aa8';
+    const look = tone(dark), { ink, soft, card, accent } = look, night = dark ? '#a9b6ff' : '#5a6aa8', grotto = dark ? '#7fdcc8' : '#2f8a7c';
     const side = wide ? (tall ? 316 : 290) : W - 40, below = wide ? 0 : 236;
     const gx = 20, gy = H < 520 ? 58 : 68, gw = wide ? W - side - 60 : W - 40, gh = H - gy - below - (H < 520 ? 44 : 54);
     const count = mode === 'fish' ? TOTAL : MENUS.length, cols = Math.max(3, Math.floor(gw / (mode === 'dish' && !tall ? 88 : 96))), rows = Math.max(1, Math.floor(gh / (mode === 'dish' && !tall ? 84 : 104))), cw = gw / cols, ch = gh / rows, per = cols * rows;
@@ -108,7 +108,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
         box(x, y, w, h, 14, card);
         if (i === chosen) { c.strokeStyle = accent; c.lineWidth = 2; c.stroke(); }
         album.creature(c, i, x + (w - size) / 2, y + 3, size, known);
-        if (s.when) moon(c, x + 15, y + 15, 6.5, night);
+        if (s.when) moon(c, x + 15, y + 15, 6.5, night); else if (inCave(s)) cavern(c, x + 15, y + 15, 6.5, grotto);
         caption(c, known ? s.name : '???', x + w / 2, y + h - 9, 13, w - 6, known ? ink : soft, 'center');
         if (known) {
           const n = String(owned[s.id] ?? 0), bw = 14 + n.length * 7;
@@ -123,22 +123,22 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       box(dx, dy, side, dh, 18, card);
       if (mode === 'dish') return recipe(dx, dy);
       // 고른 해산물의 자세한 내용
-      const s = SPECIES[chosen], known = seen.has(s.id);
+      const s = SPECIES[chosen], known = seen.has(s.id), mark = s.when ? '밤' : inCave(s) ? '동굴' : ''; // 밤바다나 해저동굴에만 있는 것
       const art = tall ? 200 : wide ? 92 : 112, tx = tall ? dx + side / 2 : dx + art + 26, align = tall ? 'center' : 'left';
       album.creature(c, chosen, tall ? dx + (side - art) / 2 : dx + 10, dy + (tall ? 8 : 6), art, known);
       let y = tall ? dy + art + 36 : dy + 38;
       fit(known ? s.name : '???', tx, y, 23, tall ? side - 24 : side - art - 36, ink, align);
       const rank = RANKS[s.rank], tag = rank.name, stars = `난이도 ${'★'.repeat(s.level)}${'☆'.repeat(5 - s.level)}`, roomy = tall ? 14 : 13;
       write(c, '', 0, 0, roomy, ink);
-      const size = roomy * Math.min(1, ((tall ? side - 20 : side - art - 34) - 26 - (s.when ? 22 : 0)) / (c.measureText(tag).width + c.measureText(stars).width + (s.when ? c.measureText('밤').width : 0))); // 급은 색 이름표로
+      const size = roomy * Math.min(1, ((tall ? side - 20 : side - art - 34) - 26 - (mark ? 22 : 0)) / (c.measureText(tag).width + c.measureText(stars).width + (mark ? c.measureText(mark).width : 0))); // 급은 색 이름표로
       write(c, '', 0, 0, size, ink);
-      const tw = c.measureText(tag).width + 16, nw = s.when ? c.measureText('밤').width + 22 : 0, from = align === 'center' ? tx - (tw + nw + 10 + c.measureText(stars).width) / 2 : tx; // 밤에만 나오면 '밤' 이름표도
+      const tw = c.measureText(tag).width + 16, nw = mark ? c.measureText(mark).width + 22 : 0, from = align === 'center' ? tx - (tw + nw + 10 + c.measureText(stars).width) / 2 : tx;
       y += 26;
       box(from, y - size - 2, tw, size + 8, (size + 8) / 2, rank.color[+dark]);
       write(c, tag, from + tw / 2, y, size, dark ? '#16203c' : '#ffffff', 'center');
-      if (nw) { box(from + tw + 6, y - size - 2, nw - 6, size + 8, (size + 8) / 2, night); write(c, '밤', from + tw + 6 + (nw - 6) / 2, y, size, dark ? '#16203c' : '#ffffff', 'center'); }
+      if (nw) { box(from + tw + 6, y - size - 2, nw - 6, size + 8, (size + 8) / 2, s.when ? night : grotto); write(c, mark, from + tw + 6 + (nw - 6) / 2, y, size, dark ? '#16203c' : '#ffffff', 'center'); }
       write(c, stars, from + tw + nw + 10, y, size, soft);
-      fit(known ? `보유 ${owned[s.id] ?? 0}${UNIT(s)}${cuts[s.id] ? '와 남은 조각' : ''}   한 ${UNIT(s)} ${coins(fishPrice(s))}코인` : s.when ? '밤바다에서 만날 수 있어요' : '아직 잡지 못했어요', tx, (y += 26), 16, tall ? side - 24 : side - art - 36, known ? accent : soft, align);
+      fit(known ? `보유 ${owned[s.id] ?? 0}${UNIT(s)}${cuts[s.id] ? '와 남은 조각' : ''}   한 ${UNIT(s)} ${coins(fishPrice(s))}코인` : s.when ? '밤바다에서 만날 수 있어요' : mark ? '깊은 바다의 동굴에서 만날 수 있어요' : '아직 잡지 못했어요', tx, (y += 26), 16, tall ? side - 24 : side - art - 36, known ? accent : soft, align);
       if (known) {
         y = tall ? y + 42 : dy + art + 26;
         text('만들 수 있는 메뉴', dx + 20, y, 14, soft);

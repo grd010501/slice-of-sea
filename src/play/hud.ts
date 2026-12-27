@@ -18,7 +18,7 @@ import { FONT, GROW, Plate } from './plate';
 import { LIVES } from './save';
 import { type Choice, type Moment, type Who, createTalk } from './talk';
 import { createVeil } from './veil';
-import { bolt, coin, moon, plain, tone, write } from './skin';
+import { bolt, cavern, coin, moon, plain, tone, write } from './skin';
 import { language, tr, wrap } from './words';
 
 const BUTTON = 50;
@@ -153,11 +153,11 @@ function createLoader() {
 }
 
 export type Spot = 'dock' | 'house' | 'trader';
-interface Actions { shop: () => void; nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void; resort: () => void; map: () => void; talk: (choice: Choice) => void; /** out이면 게임을 끄고, 아니면 시작 화면으로 */ exit: (out: boolean) => void }
+interface Actions { /** 해저동굴에 드나든다 */ gate: () => void; shop: () => void; nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void; resort: () => void; map: () => void; talk: (choice: Choice) => void; /** out이면 게임을 끄고, 아니면 시작 화면으로 */ exit: (out: boolean) => void }
 export interface HudState {
   night: number; date: string; hour: string; fps: string; diving: boolean; /** 리조트 로비에 있는지 */ indoors: boolean; fresh: boolean; lives: number; energy: number; /** 에너지가 빨리 닳는 밤바다에 있는지 */ rush: boolean; money: number; food: () => boolean;
   /** 물어보는 버튼이 뜰 자리 */
-  spots: Record<Spot, THREE.Vector3>; /** 로비의 매니저 머리 위 */ manager: THREE.Vector3 | null; /** 상인의 배가 와 있는지 */ guest: boolean; view: THREE.PerspectiveCamera; aimed: boolean; far: boolean; wounded: Unit[]; attacker: Unit | null;
+  spots: Record<Spot, THREE.Vector3>; /** 로비의 매니저 머리 위 */ manager: THREE.Vector3 | null; /** 상인의 배가 와 있는지 */ guest: boolean; view: THREE.PerspectiveCamera; aimed: boolean; far: boolean; /** 지금 해저동굴 안인지 */ cave: boolean; /** 가까이 있는 동굴 입구(동굴에서는 바깥으로 난 구멍). on이면 가운데로 겨누어 드나들 수 있다 */ gate: { at: THREE.Vector3; on: boolean } | null; /** 멀리 있는 동굴 입구. 그 위에 작은 표지를 띄운다 */ beacon: THREE.Vector3 | null; wounded: Unit[]; attacker: Unit | null;
 }
 
 /**
@@ -196,7 +196,8 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   const curtain = createCurtain(), daze = createDaze(), veil = createVeil(), loader = createLoader();
   const pad = new Plate(PAD, PAD), steer = new THREE.Vector2();
   let padKey = '';
-  const keys = ([[book, 'B'], [skip, 'N'], [gear, 'O']] as const).map(([plate, letter]) => { // 누를 키
+  const gates = [new Plate(214, 52), new Plate(172, 52)]; // 동굴로 들어가기, 바다로 나가기
+  const keys = ([[book, 'B'], [skip, 'N'], [gear, 'O'], [gates[0], 'E'], [gates[1], 'E']] as const).map(([plate, letter]) => { // 누를 키
     const cap = new Plate(28, 28);
     cap.mesh.visible = false;
     cap.draw((c) => {
@@ -208,14 +209,19 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   let farAlpha = 0;
   const note = new Plate(460, 38); // 잠깐 알려 주는 말
   let noteTime = 0;
-  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, skip.mesh, gear.mesh, sail.mesh, resort.mesh, map.mesh, out.mesh, book.mesh, note.mesh, alert.mesh, sign.mesh, pad.mesh, tooFar.mesh, ...keys.map((o) => o.cap.mesh), guide.group, veil.group, talk.mesh, leave.group, panel.mesh, codex.mesh, market.mesh, shop.mesh, store.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
+  scene.add(daze.mesh, ...sights.map((s) => s.mesh), hearts.mesh, meter.mesh, hint.mesh, clock.mesh, wheel.mesh, purse.mesh, skip.mesh, gear.mesh, sail.mesh, resort.mesh, map.mesh, out.mesh, book.mesh, note.mesh, alert.mesh, sign.mesh, pad.mesh, tooFar.mesh, ...gates.map((g) => g.mesh), ...keys.map((o) => o.cap.mesh), guide.group, veil.group, talk.mesh, leave.group, panel.mesh, codex.mesh, market.mesh, shop.mesh, store.mesh, ...kitchen.meshes, curtain.mesh, loader.group, rest.group);
+  const beacon = new Plate(92, 40); // 멀리 있는 동굴 입구를 알리는 표지
+  beacon.mesh.visible = false;
+  scene.add(beacon.mesh);
+  let gateGrow = 0, beaconGrow = 0, beaconFar = -1, inCave = false;
+  for (const g of gates) g.mesh.visible = false;
   const asks: { spot: Spot; plate: Plate; grow: number }[] = [{ spot: 'dock', plate: sail, grow: 0 }, { spot: 'house', plate: resort, grow: 0 }];
   const reading = () => codex.open || kitchen.open || market.open || shop.open || store.open; // 도감, 주방, 상인에게 팔기, 상인의 가게, 재고관리를 펼쳤다
   const browsing = () => shop.open && !codex.open; // 가게에서는 도감 버튼을 그대로 둔다
   sail.mesh.visible = resort.mesh.visible = map.mesh.visible = out.mesh.visible = alert.mesh.visible = sign.mesh.visible = false;
   const buttons = [
     { plate: skip, act: actions.nextDay }, { plate: gear, act: actions.settings },
-    { plate: sail, act: actions.sail }, { plate: resort, act: actions.resort }, { plate: map, act: actions.map }, { plate: out, act: () => leave.toggle('leave', lastDark) }, { plate: book, act: actions.codex },
+    { plate: sail, act: actions.sail }, { plate: resort, act: actions.resort }, { plate: map, act: actions.map }, { plate: out, act: () => (inCave ? actions.gate() : leave.toggle('leave', lastDark)) }, ...gates.map((plate) => ({ plate, act: actions.gate })), { plate: book, act: actions.codex },
     { plate: sign, act: actions.shop },
   ];
   // 맞힌 생물의 남은 기운
@@ -303,6 +309,8 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     });
     pill(sail, '바다로 나가기', undefined, dark ? '#2f7f95' : '#1f7f8c', '#ffffff');
     pill(resort, '리조트로 가기', undefined, dark ? '#2f7f95' : '#1f7f8c', '#ffffff');
+    pill(gates[0], '해저동굴로 들어가기', undefined, dark ? '#2f7f95' : '#1f7f8c', '#ffffff');
+    pill(gates[1], '바다로 나가기', undefined, dark ? '#2f7f95' : '#1f7f8c', '#ffffff');
     pill(map, '맵으로 돌아가기', (c) => { // 왼쪽 화살표
       c.lineWidth = 2.2;
       c.beginPath(); c.moveTo(7, 0); c.lineTo(-6, 0); c.moveTo(-1, -6); c.lineTo(-7, 0); c.lineTo(-1, 6); c.stroke();
@@ -315,12 +323,13 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       coin(c, 24, 20, 9.5);
       write(c, '상인', 36 + (sign.w - 48) / 2, 26, 16, '#ffffff', 'center');
     });
-    out.draw((c) => { // 터치 화면에서 섬으로 돌아가는 버튼: 작은 집
+    out.draw((c) => { // 터치 화면에서 섬으로 돌아가는 버튼: 작은 집. 동굴에서는 바다로 돌아가는 화살표
       plain(c, BUTTON, BUTTON, BUTTON / 2 - 4, t.paper);
       c.translate(BUTTON / 2, BUTTON / 2);
       c.strokeStyle = t.ink;
       c.lineWidth = 1.9;
       c.lineCap = c.lineJoin = 'round';
+      if (s.cave) { c.lineWidth = 2.2; c.beginPath(); c.moveTo(10, 0); c.lineTo(-9, 0); c.moveTo(-3, -7); c.lineTo(-10, 0); c.lineTo(-3, 7); c.stroke(); return; }
       c.beginPath(); c.moveTo(-11, 0); c.lineTo(0, -10); c.lineTo(11, 0); c.moveTo(-7.5, -2.5); c.lineTo(-7.5, 9); c.lineTo(7.5, 9); c.lineTo(7.5, -2.5); c.moveTo(-2.4, 9); c.lineTo(-2.4, 2.5); c.lineTo(2.4, 2.5); c.lineTo(2.4, 9); c.stroke();
     });
     pill(book, '도감', (c) => { // 펼친 책
@@ -452,7 +461,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
 
   const at = (x: number, y: number) => buttons.find(({ plate: { mesh, w, h } }) => !hidden && mesh.visible
     && Math.abs(x - mesh.position.x) < (w / 2) * k + 4 && Math.abs(stage.h - y - mesh.position.y) < (h / 2) * k + 4);
-  const p = new THREE.Vector3();
+  const p = new THREE.Vector3(), lifted = new THREE.Vector3();
   const overHint = (x: number, y: number) => hint.mesh.visible && Math.abs(x - hint.mesh.position.x) < (hint.w / 2) * k && Math.abs(stage.h - y - hint.mesh.position.y) < 22;
   const { clamp } = THREE.MathUtils;
 
@@ -525,7 +534,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     /** 선착장 위에 '바다로 나가기' 버튼을 띄우거나 감춘다 */
     ask(spot: Spot | null): void { asked = spot; },
     /** 위쪽에 한마디를 잠깐 띄운다 */
-    notice(text: string): void {
+    notice(text: string, lunar = true): void {
       noteTime = 5.5;
       note.resize(Math.min(stage.w - 24, 460), 38);
       note.draw((c) => {
@@ -534,7 +543,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         write(c, '', 0, 0, size, '#ffffff');
         const long = c.measureText(text).width + 62, x = (note.w - long) / 2;
         c.beginPath(); c.roundRect(x, 0, long, 38, 19); c.fillStyle = 'rgba(38,28,78,0.78)'; c.fill();
-        moon(c, x + 25, 19, 8, '#ffe9a8');
+        if (lunar) moon(c, x + 25, 19, 8, '#ffe9a8'); else cavern(c, x + 25, 18.5, 8, '#9ff0dc');
         write(c, text, x + 42, 24.5, size, '#ffffff');
       });
     },
@@ -544,11 +553,12 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     update(dt: number, s: HudState): void {
       const w = stage.w, h = stage.h;
       const project = (at: THREE.Vector3) => p.copy(at).project(s.view).set((p.x + 1) / 2 * w, (p.y + 1) / 2 * h, p.z);
-      const dark = s.night > 0.5, next = [dark, s.date, s.hour, s.diving, s.fresh].join();
+      const dark = s.night > 0.5, next = [dark, s.date, s.hour, s.diving, s.cave, s.fresh].join();
       if (next !== key) paint(dark, s);
       key = next;
       clockTime += dt;
       lastDark = dark;
+      inCave = s.cave;
       eyes.update(dt);
       leave.update(dt);
       rest.update(dt);
@@ -564,7 +574,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       loader.update(dt, curtain.waiting);
       panel.update(dt, dark, s.diving || s.indoors);
       kitchen.update(dt);
-      for (const { plate } of buttons) if (plate !== sail && plate !== resort) {
+      for (const { plate } of buttons) if (plate !== sail && plate !== resort && !gates.includes(plate)) {
         const goal = k * (plate === held ? 0.94 : plate === hot ? 1.06 : 1), now = plate.mesh.scale.x;
         plate.mesh.scale.setScalar(now + (goal - now) * (1 - Math.exp(-dt * 18)));
       }
@@ -591,7 +601,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       if (money < 0 || purse.mesh.visible) money = money < 0 || Math.abs(s.money - money) < 1 ? s.money : money + (s.money - money) * (1 - Math.exp(-dt * 6));
       const nextMoney = `${dark}${Math.round(money)}`;
       if (moneyKey !== nextMoney) { moneyKey = nextMoney; paintPurse(dark, Math.round(money)); }
-      for (const { plate, cap } of keys) cap.mesh.visible = s.diving && !stage.touch && plate.mesh.visible;
+      for (const { plate, cap } of keys) if (!gates.includes(plate)) cap.mesh.visible = s.diving && !stage.touch && plate.mesh.visible;
       farAlpha += ((s.far && s.diving && !clean && !panel.open && !leave.open && !busy() ? 1 : 0) - farAlpha) * (1 - Math.exp(-dt * 12));
       tooFar.mesh.visible = farAlpha > 0.03;
       tooFar.mesh.material.opacity = farAlpha;
@@ -685,6 +695,29 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
         sign.mesh.position.set(clamp(p.x, 56, w - 56), clamp(p.y + 22 * k + 3 * Math.sin(clockTime * 2.2), 60, h - 40), 0);
       }
 
+      const calm = s.diving && !clean && !panel.open && !leave.open && !reading() && !busy();
+      beaconGrow += ((s.beacon && calm ? 1 : 0) - beaconGrow) * (1 - Math.exp(-dt * 8));
+      beacon.mesh.visible = !!s.beacon && beaconGrow > 0.02;
+      if (beacon.mesh.visible) {
+        const far = Math.round(s.beacon!.distanceTo(s.view.position)), ahead = project(lifted.copy(s.beacon!).setY(s.beacon!.y + 8)).z < 1;
+        if (far !== beaconFar) { beaconFar = far; beacon.draw((c) => { c.beginPath(); c.roundRect(0, 0, 92, 40, 20); c.fillStyle = 'rgba(12,58,68,0.74)'; c.fill(); cavern(c, 24, 21, 9.5, '#9ff0dc'); write(c, `${far}m`, 62, 25.5, 15, '#ffffff', 'center'); }); }
+        beacon.mesh.scale.setScalar(k * 0.9 * beaconGrow);
+        beacon.mesh.material.opacity = 0.92 * beaconGrow;
+        beacon.mesh.position.set(ahead ? clamp(p.x, 56 * k, w - 56 * k) : p.x < w / 2 ? w - 56 * k : 56 * k, ahead ? clamp(p.y, h * 0.3, h - 120 * k) : h * 0.55, 0); // 화면 밖에 있으면 가장자리에서 쪽을 알린다
+      }
+      gateGrow += ((s.gate && s.diving && !clean && !panel.open && !leave.open && !busy() ? 1 : 0) - gateGrow) * (1 - Math.exp(-dt * 10));
+      gates.forEach((plate, i) => { // 입구에 다가가면 저절로 뜬다. 입구가 화면 밖이면 아래쪽 가운데에 둔다
+        const { mesh } = plate, { cap } = keys[3 + i];
+        mesh.visible = !!s.gate && s.cave === !!i && gateGrow > 0.02;
+        cap.mesh.visible = mesh.visible && !stage.touch;
+        if (!mesh.visible) return;
+        const seen = project(s.gate!.at).z < 1 && p.x > 0 && p.x < w, size = k * gateGrow * (plate === held ? 0.95 : plate === hot || s.gate!.on ? 1.08 : 1), low = 128 * k;
+        mesh.scale.setScalar(size);
+        mesh.material.opacity = cap.mesh.material.opacity = Math.min(1, gateGrow * 1.2);
+        mesh.position.set(seen ? clamp(p.x, (plate.w / 2) * k + 8, w - (plate.w / 2) * k - 8) : w / 2, seen ? clamp(p.y + 64 * k, low, h - 110 * k) : low, 0);
+        cap.mesh.scale.setScalar(size);
+        cap.mesh.position.set(mesh.position.x + (plate.w / 2 - 8) * size, mesh.position.y + (plate.h / 2 - 4) * size, 0);
+      });
       for (const ask of asks) {
         const { mesh, w: wide } = ask.plate;
         ask.grow += ((asked === ask.spot && !s.diving && !s.indoors && !hidden ? 1 : 0) - ask.grow) * (1 - Math.exp(-dt * 14));

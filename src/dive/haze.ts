@@ -171,6 +171,41 @@ export function nightGlow<T extends THREE.MeshStandardMaterial>(material: T): T 
   });
 }
 
+/** 동굴 안의 빛: 천장 틈과 입구에서 번지는 빛, 은은하게 빛나는 이끼(정점 색의 파랑). 점광원을 쓰지 않고 재질이 스스로 계산한다. spots는 [x, y, z, 번지는 거리, 색] */
+export function grottoLight<T extends THREE.MeshStandardMaterial>(material: T, spots: [number, number, number, number, number][], moss: boolean): T {
+  const c = new THREE.Color(), f = (v: number) => v.toFixed(3);
+  return patch(material, `grotto${moss}${spots.length}`, (shader) => {
+    Object.assign(shader.uniforms, { uStone: stone, uTime: seaUniforms.uTime });
+    if (!shader.fragmentShader.includes('uniform sampler2D uStone') && !shader.fragmentShader.includes('uSand, uStone')) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uStone;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+        {
+          vec3 n = inverseTransformDirection(normal, viewMatrix), sum = vec3(0.0), d;
+          ${spots.map(([x, y, z, r, color]) => { c.set(color); return `d = vec3(${f(x)}, ${f(y)}, ${f(z)}) - vBed; sum += vec3(${f(c.r)}, ${f(c.g)}, ${f(c.b)}) * (0.3 + 0.7 * max(dot(n, normalize(d)), 0.0)) / (1.0 + dot(d, d) / ${f(r * r)});`; }).join('\n')}
+          totalEmissiveRadiance += diffuseColor.rgb * sum * mix(vec3(1.0), vec3(0.24, 0.36, 0.6), uNight);
+          ${moss ? /* glsl */ `
+          vec2 q = vBed.xz + vBed.y * vec2(0.7, -0.6);
+          vec4 wide = texture2D(uStone, q * 0.063), fine = texture2D(uStone, q * 0.46 + 0.2);
+          float some = vColor.b * smoothstep(0.5, 0.6, wide.w + 0.2 * (fine.w - 0.5) + 0.05 * n.y), bead = smoothstep(0.3, 0.75, texture2D(uStone, q * 1.7).z);
+          vec3 shine = mix(vec3(0.05, 0.62, 0.42), vec3(0.12, 0.42, 0.95), smoothstep(0.35, 0.65, texture2D(uStone, q * 0.021 + 0.5).w));
+          totalEmissiveRadiance += shine * some * (0.1 + 0.75 * bead * bead) * (0.82 + 0.18 * sin(uTime * 0.7 + vBed.x * 0.4 + vBed.z * 0.3));` : ''}
+        }`);
+  });
+}
+
+/** 스스로 빛나는 부분이 있는 몸(손전등고기의 눈 밑, 진주). 질감 번호(aSkin) 5가 빛나는 곳이고, 밝기는 aBeat.z로 받는다 */
+export function lampLight<T extends THREE.MeshStandardMaterial>(material: T): T {
+  return patch(material, 'lamp', (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('attribute vec2 aBeat;', 'attribute vec3 aBeat;\nvarying float vLamp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLamp = step(4.5, aSkin) * aBeat.z;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vLamp;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vLamp * 1.9;');
+  });
+}
+
 const TRI = /* glsl */ `
   /** 세 방향에서 비춘 무늬를 섞는다. n은 무늬만큼 기울어진 법선, xy는 높이와 얼룩 */
   vec2 wrapStone(sampler2D map, vec3 q, vec3 w, inout vec3 n, float deep) {
@@ -201,7 +236,7 @@ export function stoneMaterial(cut: boolean): THREE.MeshStandardMaterial {
           vec3 shade = mix(mix(vec3(0.23, 0.25, 0.47), vec3(0.46, 0.29, 0.3), smoothstep(0.36, 0.62, broad.w)), vec3(0.62, 0.56, 0.7), pale);
           shade *= 0.74 + 0.75 * smoothstep(0.2, 0.6, band);
           vec3 c = mix(shade, cream, lit * mix(0.92, 1.0, pale));
-          float moss = kind.b * smoothstep(0.5, 0.64, broad.w + 0.3 * (d.y - 0.5) + 0.07 * up) * smoothstep(-0.1, 0.55, up);
+          float moss = min(kind.b, 1.0) * smoothstep(0.5, 0.64, broad.w + 0.3 * (d.y - 0.5) + 0.07 * up) * smoothstep(-0.1, 0.55, up);
           c = mix(c, mix(vec3(0.13, 0.38, 0.24), vec3(0.5, 0.68, 0.27), smoothstep(0.3, 0.7, d.y + 0.35 * lit - 0.1)), moss * 0.88);
           c *= mix(0.42, 1.12, smoothstep(0.12, 0.5, high)) * (0.86 + 0.28 * d.y);
           diffuseColor.rgb = c * kind.g;

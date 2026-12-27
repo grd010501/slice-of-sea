@@ -56,12 +56,22 @@ export function createCamera(dom: HTMLElement, view: View) {
   let base = fitDistance(camera.aspect);
   const eye = new THREE.Vector3(); // 헤엄치는 사람의 눈이 있던 자리
   let length = 0;
-  const turn = new THREE.Vector2(), ball = new THREE.Spherical();
+  const turn = new THREE.Vector2(), speed = new THREE.Vector2(), ball = new THREE.Spherical();
   const settle = () => { eye.copy(camera.position); length = eye.distanceTo(controls.target); };
   const reset = () => {
     turn.set(0, 0);
     controls.target.copy(TARGET);
     camera.position.setFromSphericalCoords(base, POLAR, AZIMUTH).add(TARGET);
+    controls.update();
+    settle();
+    camera.updateMatrixWorld();
+  };
+  /** 헤엄치는 사람을 at에 세우고 look을 바라보게 한다 */
+  const stand = (at: THREE.Vector3, look: THREE.Vector3) => {
+    turn.set(0, 0);
+    speed.set(0, 0);
+    camera.position.copy(at);
+    controls.target.copy(look).sub(at).setLength(base).add(at);
     controls.update();
     settle();
     camera.updateMatrixWorld();
@@ -85,7 +95,7 @@ export function createCamera(dom: HTMLElement, view: View) {
   };
 
   /** 시선이 장면 밖으로 벗어나지 않게 붙잡는다 */
-  const offset = new THREE.Vector3(), shift = new THREE.Vector3(), speed = new THREE.Vector2(), ahead = new THREE.Vector3();
+  const offset = new THREE.Vector3(), shift = new THREE.Vector3(), ahead = new THREE.Vector3();
   /** 고개를 돌린다 (라디안, x 오른쪽, y 아래). 아주 짧게 나누어 끊기지 않게 돈다 */
   const look = (x: number, y: number) => { turn.x += x; turn.y += y; };
   const applyLook = (dt: number) => {
@@ -140,5 +150,5 @@ export function createCamera(dom: HTMLElement, view: View) {
     camera.updateMatrixWorld(); // 다음 휠 입력이 현재 시점을 기준으로 계산되게 한다
   };
 
-  return { camera, controls, look, reset, settle, resize, update };
+  return { camera, controls, look, reset, stand, settle, resize, update };
 }

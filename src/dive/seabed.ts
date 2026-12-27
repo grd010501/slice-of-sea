@@ -1,15 +1,19 @@
 import * as THREE from 'three';
+import { hurry } from '../core/breathe';
 import { random } from '../world/noise';
 import { seaUniforms } from '../world/underwater';
 import { SUN, TINT, caustics, createPatterns } from './haze';
-import { SURFACE, type Zone, seabedHeight, zoneAt } from './land';
+import { type Open, SURFACE, goInside, openAt, seabedHeight } from './land';
+import { createCave } from './cave';
 import { createScatter } from './scatter';
 
 const HORIZON = new THREE.Color(), GLSL_SUN = `vec3(${SUN.toArray().map((n) => n.toFixed(4)).join(', ')})`;
 const shared = { uTime: seaUniforms.uTime, uNight: seaUniforms.uNight, uHorizon: { value: HORIZON }, uNet: caustics };
 /** 구역마다 다른 물빛. 옮겨 가면 서서히 바뀐다 */
-const WATER: Record<Zone, number> = { reef: 0x3fb2dc, garden: 0x6cb4e4, kelp: 0x5cc4b4, sand: 0x74cccf, deep: 0x2a84cc };
+const WATER: Record<Open, number> = { reef: 0x3fb2dc, garden: 0x6cb4e4, kelp: 0x5cc4b4, sand: 0x74cccf, deep: 0x2a84cc };
 const NIGHT = new THREE.Color(0x0c2c5a);
+/** 동굴 안의 물빛: 어둡지만 무섭지 않은 짙은 청록 */
+const CAVE = { day: new THREE.Color(0x17586f), dusk: new THREE.Color(0x3c4672), night: new THREE.Color(0x0c2348) };
 
 /** 멀리까지 이어지는 물빛 배경 */
 function water(): THREE.Mesh {
@@ -302,22 +306,42 @@ export async function createSeabed(renderer: THREE.WebGLRenderer) {
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.09;
   const REACH = 25; // 그림자가 드리우는 거리
-  Object.assign(sun.shadow.camera, { left: -REACH, right: REACH, top: REACH, bottom: -REACH, near: 1, far: 90 });
   const shafts = rays(), far = water(), top = surface(), air = bubbles(), drift = petals();
   top.position.y = SURFACE;
-  scene.add(sky, sun, sun.target, far, top, shafts, air, drift);
-  const scatter = await createScatter(scene), floor = plain(scatter.sand);
-  scene.add(floor.mesh);
+  const world = new THREE.Group(); // 바깥 바다. 동굴에 들어가면 통째로 감춘다
+  world.add(far, top, shafts, drift);
+  scene.add(sky, sun, sun.target, air, world);
+  const scatter = await createScatter(world), floor = plain(scatter.sand);
+  world.add(floor.mesh);
+  let cave: Awaited<ReturnType<typeof createCave>> | null = null, inside = false;
+  const reach = (r: number, end: number) => { Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: end }); sun.shadow.camera.updateProjectionMatrix(); };
 
   const day = new THREE.Color(WATER.reef), wish = new THREE.Color(), c = new THREE.Color();
   let before = 0;
+  reach(REACH, 90);
+  /** 바다와 동굴을 바꾼다. 화면이 가려져 있을 때 부른다 */
+  const change = (into: boolean) => {
+    inside = into;
+    goInside(into);
+    world.visible = !into;
+    if (cave) cave.group.visible = into;
+    if (into) reach(82, 230); else reach(REACH, 90);
+  };
   return {
     scene,
+    get inside() { return inside; },
+    get cave() { return !!cave; },
+    leave: () => change(false),
+    async enter(): Promise<void> {
+      if (!cave) { cave = await hurry(createCave); scene.add(cave.group); }
+      change(true);
+    },
     /** 새로 무작위 바다를 펼친다 */
     async renew(seed: number, eye: THREE.Vector3): Promise<void> {
+      change(false);
       await scatter.renew(seed, eye);
       floor.reset();
-      day.set(WATER[zoneAt(eye.x, eye.z)]);
+      day.set(WATER[openAt(eye.x, eye.z)]);
     },
     setRange: scatter.setRange,
     tiles: scatter.tiles,
@@ -330,7 +354,23 @@ export async function createSeabed(renderer: THREE.WebGLRenderer) {
     update(time: number, night: number, dusk: number, camera: THREE.PerspectiveCamera, focus: THREE.Vector3): void {
       const eye = camera.position, dt = Math.min(0.1, Math.max(0, time - before));
       before = time;
-      day.lerp(wish.set(WATER[zoneAt(eye.x, eye.z)]), 1 - Math.exp(-dt * 0.45));
+      air.material.uniforms.uCenter.value.copy(eye);
+      patterns.update();
+      if (inside) { // 동굴: 빛은 천장 틈으로만 든다
+        HORIZON.copy(CAVE.day).lerp(CAVE.dusk, dusk * 0.6).lerp(CAVE.night, night);
+        (scene.fog as THREE.FogExp2).color.copy(HORIZON);
+        sky.color.setHex(0x8cd0e4).lerp(c.setHex(0x5f86d0), night);
+        sky.groundColor.setHex(0x3f7c94).lerp(c.setHex(0x2c4a84), night);
+        sky.intensity = THREE.MathUtils.lerp(0.46, 0.42, night);
+        scene.environmentIntensity = 0.13;
+        sun.intensity = THREE.MathUtils.lerp(4.4, 1.5, night);
+        sun.color.setHex(0xfff4dc).lerp(c.setHex(0xffa468), dusk * 0.75).lerp(c.setHex(0x9db8ff), night);
+        sun.target.position.set(-5, 2, -13);
+        sun.position.copy(SUN).multiplyScalar(115).add(sun.target.position);
+        cave!.update(night, dusk);
+        return;
+      }
+      day.lerp(wish.set(WATER[openAt(eye.x, eye.z)]), 1 - Math.exp(-dt * 0.45));
       HORIZON.copy(day).lerp(c.setHex(0xc87fa6), dusk * 0.62).lerp(NIGHT, night);
       (scene.fog as THREE.FogExp2).color.copy(HORIZON);
       sky.color.setHex(0xd4f2fa).lerp(c.setHex(0xffd0b8), dusk * 0.5).lerp(c.setHex(0x5b86d8), night);
@@ -347,8 +387,7 @@ export async function createSeabed(renderer: THREE.WebGLRenderer) {
       top.position.set(eye.x, SURFACE, eye.z);
       floor.follow(eye);
       scatter.update(camera);
-      for (const m of [shafts, air, drift]) (m.material as THREE.ShaderMaterial).uniforms.uCenter.value.copy(eye);
-      patterns.update();
+      for (const m of [shafts, drift]) m.material.uniforms.uCenter.value.copy(eye);
     },
   };
 }

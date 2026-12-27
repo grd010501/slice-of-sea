@@ -27,6 +27,7 @@ const CATCH: Record<string, number> = {
   scallop: 9, oyster: 8, mussel: 6, clam: 6, abalone: 16, conch: 9, urchin: 11, cucumber: 11, starfish: 5, seahorse: 14, wakame: 5, kelp: 5,
   jellyfish: 26, bigJelly: 78, stingray: 82, manta: 175, turtle: 95, dolphin: 170, blacktip: 185, hammerhead: 340, orca: 430, whaleShark: 440, whale: 500,
   stripedRockfish: 25, soldierfish: 23, fireflySquid: 27, conger: 68, mitraSquid: 60, alfonsino: 125, spinyLobster: 130, oarfish: 450, // 밤바다는 에너지가 더 들어 그만큼 비싸다
+  caveShrimp: 16, blindFish: 50, flashlight: 48, pearlOyster: 26, moray: 98, nautilus: 90, coelacanth: 230,
 };
 /** 양념과 부재료 하나의 값. 하나로 한 접시를 만든다. 상인에게 사는 값이고, 요리 값에도 들어 있다 */
 export const GOODS: Record<string, number> = {

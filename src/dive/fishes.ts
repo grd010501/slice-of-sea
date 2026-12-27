@@ -295,6 +295,44 @@ export const SPECS = {
     dorsal: [{ from: 0.2, to: 1, h: 0.024, root: 0xb89c7c, edge: 0x3a2e28 }], anal: [{ from: 0.42, to: 1, h: 0.021, root: 0xd8c4a4, edge: 0x3a2e28 }], pectoral: { l: 0.05, root: 0xc4a888, s: 0.13 }, eye: { s: 0.05, v: 0.7, r: 0.0125, iris: 0xf6ecd4 }, gill: 0.11,
     extra: (shape, z) => { for (const x of [-1, 1]) for (let i = 0; i < 22; i++) { const s = 0.14 + i * 0.035, r = 0.034 * (1 - 0.45 * s ** 2) * (s > 0.5 ? 1 - 0.75 * (s - 0.5) : 1); shape.ball([x * r, 0.008, z(s)], [0.0025, 0.004, 0.0045], 0xfffaf0, 6); } },
   },
+  // ── 해저동굴의 물고기
+  blindFish: { // 눈먼동굴고기: 연분홍 진줏빛 몸. 눈 대신 감은 눈꺼풀이 살짝 웃는다
+    top: [[0, 0.004], [0.06, 0.062], [0.18, 0.108], [0.36, 0.122], [0.7, 0.072], [1, 0.026]], bottom: [[0, -0.024], [0.07, -0.07], [0.2, -0.108], [0.4, -0.112], [0.72, -0.058], [1, -0.024]], width: 0.72, skin: 3, gill: 0.25,
+    paint: (s, v, p) => { const c = shade(0xf6b4b8, 0xffdcd8, 0xfff8f2)(v); return c.lerp(new THREE.Color(0xe8c8f4), 0.35 * step(blot(p, 14), 0.45, 0.75)).lerp(new THREE.Color(0xff9aa4), 0.45 * Math.max(0, 1 - Math.hypot((s - 0.13) / 0.05, (v - 0.36) / 0.16))); }, // 발그레한 볼
+    tail: { h: 0.12, l: 0.17, fork: 0.35, root: 0xffc4c4, edge: 0xfff4f0 }, dorsal: [{ from: 0.42, to: 0.62, h: 0.1, kind: 'sail', root: 0xffc0c4, edge: 0xfff4f0 }],
+    anal: [{ from: 0.62, to: 0.8, h: 0.07, root: 0xffc8c8, edge: 0xfff4f0 }], pectoral: { l: 0.13, root: 0xffc4c4, edge: 0xfff4f0 }, pelvic: { l: 0.09, root: 0xffd0d0, edge: 0xfff4f0 },
+    extra: (shape, z) => { for (const x of [-1, 1]) shape.limb([[x * 0.052, 0.034, z(0.072)], [x * 0.064, 0.022, z(0.1)], [x * 0.07, 0.034, z(0.13)]], [0.003, 0.0042, 0.003], 0xb86a7c, 6, 10); },
+  },
+  flashlight: { // 손전등고기: 짙은 남색 몸, 눈 밑에서 깜빡이는 빛
+    ...deep(0.172, 0.9), width: 0.52,
+    paint: (s, v, p) => shade(0x2a3660, 0x465690, 0x7484b4)(v).multiplyScalar(0.9 + 0.2 * blot(p, 55)),
+    tail: { h: 0.14, l: 0.17, fork: 0.5, root: 0x3a4878, edge: 0x7c90c8 }, dorsal: [{ from: 0.3, to: 0.46, h: 0.075, kind: 'spiny', root: 0x3a4878 }, { from: 0.5, to: 0.78, h: 0.11, kind: 'sail', root: 0x3f4e84, edge: 0x8ca4dc }],
+    anal: [{ from: 0.6, to: 0.8, h: 0.09, kind: 'sail', root: 0x3f4e84, edge: 0x8ca4dc }], pectoral: { l: 0.13, root: 0x4a5a90, edge: 0x8ca4dc }, pelvic: { l: 0.1, root: 0x4a5a90 }, eye: { s: 0.14, v: 0.66, r: 0.036, iris: 0xc8d8f0 },
+    extra: (shape, z) => shape.as(5, () => { for (const x of [-1, 1]) shape.ball([x * 0.074, -0.022, z(0.15)], [0.016, 0.026, 0.05], (p) => mix(0x5cf0d8, 0xe8fff8, step(1 - Math.abs(p.z), 0.2, 0.9)), 14); }),
+  },
+  moray: { // 곰치: 통통하고 둥근 얼굴, 겨자색 몸에 크림색 점
+    top: [[0, 0.01], [0.03, 0.03], [0.09, 0.05], [0.18, 0.058], [0.5, 0.052], [0.85, 0.032], [1, 0.008]], bottom: [[0, -0.02], [0.03, -0.036], [0.1, -0.05], [0.2, -0.055], [0.5, -0.05], [0.85, -0.03], [1, -0.008]], width: 0.86, wave: 0.2, rows: 120, sides: 36, skin: 3, gill: 0,
+    paint: (s, v, p) => { const c = shade(0x9a7a34, 0xd0a850, 0xf8e8b8)(v); return mix(c.multiplyScalar(0.9 + 0.2 * blot(p, 16)), 0xfff4d4, 0.85 * step(blot(p, 26, 3), 0.56, 0.7)); },
+    tail: { h: 0.012, l: 0.04, fork: -0.4, root: 0xc09a48, edge: 0xfff0c8 }, dorsal: [{ from: 0.1, to: 1, h: 0.036, root: 0xc8a04c, edge: 0xfff0c8 }], anal: [{ from: 0.5, to: 1, h: 0.022, root: 0xd8b868, edge: 0xfff0c8 }], eye: { s: 0.05, v: 0.7, r: 0.0125, iris: 0xfff2c8 },
+    extra: (shape, z) => { for (const x of [-1, 1]) shape.limb([[x * 0.006, -0.014, z(-0.002)], [x * 0.029, -0.012, z(0.03)], [x * 0.041, -0.003, z(0.068)]], [0.0016, 0.0024, 0.0014], 0x6a4c24, 5, 10); }, // 웃는 입
+  },
+  coelacanth: { // 실러캔스: 짙은 푸른 몸에 흰 반점, 살이 도톰한 지느러미
+    top: [[0, 0.01], [0.05, 0.07], [0.16, 0.12], [0.36, 0.142], [0.68, 0.112], [0.9, 0.072], [1, 0.05]], bottom: [[0, -0.034], [0.06, -0.085], [0.2, -0.122], [0.42, -0.13], [0.7, -0.1], [0.9, -0.066], [1, -0.05]], width: 0.62, wave: 0.07, rows: 96, sides: 44, gill: 0.26,
+    paint: (s, v, p) => { const c = shade(0x24406a, 0x3f6a98, 0x7c9cb8)(v); return mix(c.multiplyScalar(0.88 + 0.24 * blot(p, 60)), 0xe4f0f4, 0.8 * step(s, 0.1, 0.16) * step(blot(p, 26, 7), 0.6, 0.74)); },
+    tail: { h: 0.115, l: 0.15, fork: -0.35, root: 0x35598a, edge: 0x7ca4c8 }, dorsal: [{ from: 0.36, to: 0.5, h: 0.11, kind: 'sail', lean: 0.3, root: 0x35598a, edge: 0x7ca4c8 }], eye: { s: 0.1, v: 0.66, r: 0.03, iris: 0xbfe8c8 },
+    extra: (shape, z) => {
+      const flesh = (p: THREE.Vector3) => mix(0x2c4c7a, 0x4a78a8, step(blot(p, 40), 0.3, 0.7)), root = 0x3f6a98, edge = 0x8cb4d4;
+      const lobe = (x: number, y: number, s: number, out: number, down: number, back: number, size: number) => { // 팔처럼 도톰한 자루 끝에 부채꼴 지느러미
+        const a = V(x, y, z(s)), dir = V(out, down, -back).normalize(), b = a.clone().addScaledVector(dir, size), side = V(0, -dir.z, dir.y).lengthSq() > 0.01 ? V(0, -dir.z, dir.y).normalize() : V(0, 0, 1);
+        shape.limb([a.toArray(), a.clone().addScaledVector(dir, size * 0.55).toArray(), b.toArray()] as [number, number, number][], [size * 0.3, size * 0.3, size * 0.2], flesh, 12, 8);
+        shape.fin((u) => b.clone().addScaledVector(side, (u - 0.5) * size * 0.4).addScaledVector(dir, -size * 0.2), (u) => b.clone().addScaledVector(side, (u - 0.5) * size * 1.5).addScaledVector(dir, size * (0.35 + 0.55 * Math.sin(Math.PI * u))), root, edge, 12);
+      };
+      for (const x of [-1, 1]) { lobe(x * 0.07, -0.03, 0.3, x * 0.8, -0.45, 0.5, 0.1); lobe(x * 0.03, -0.11, 0.5, x * 0.45, -0.7, 0.6, 0.08); }
+      lobe(0, 0.09, 0.68, 0, 0.8, 0.6, 0.085); lobe(0, -0.085, 0.72, 0, -0.8, 0.6, 0.085);
+      shape.limb([[0, 0, z(0.98)], [0, 0, z(1.1)], [0, 0, z(1.2)]], [0.045, 0.03, 0.014], flesh, 10, 8); // 꼬리 가운데의 작은 지느러미
+      shape.fin((u) => V(0, (u - 0.5) * 0.03, z(1.17)), (u) => V(0, (u - 0.5) * 0.1, z(1.17) - 0.05 - 0.03 * Math.sin(Math.PI * u)), root, edge, 8);
+    },
+  },
 } satisfies Record<string, FishSpec>;
 
 export type FishName = keyof typeof SPECS;

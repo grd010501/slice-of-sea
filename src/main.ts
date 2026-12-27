@@ -7,6 +7,9 @@ import { createLights } from './core/lights';
 import { createRenderer } from './core/renderer';
 import { surroundings } from './core/surface';
 import { createLife } from './dive/life';
+import { DOOR } from './dive/den';
+import { ENTRY } from './dive/grotto';
+import { gateNear } from './dive/land';
 import { createSeabed } from './dive/seabed';
 import { createCodex } from './play/codex';
 import { createCursor } from './play/cursor';
@@ -81,7 +84,46 @@ const moveTo = (dive: boolean) => {
   indoors = false;
   island.controls.enabled = !dive;
   reef.controls.enabled = dive;
-  if (dive) { reef.reset(); grab(); }
+  if (dive) { reef.reset(); grab(); } else if (sea?.seabed.inside) { sea.seabed.leave(); sea.life.visit(false, reef.camera.position); }
+};
+
+/** 해저동굴로 들어가거나 바다로 돌아온다. 하루의 흐름, 목숨, 에너지는 바다와 같다 */
+const den = { at: new THREE.Vector3(), out: new THREE.Vector3(), front: new THREE.Vector3(), eye: new THREE.Vector3() };
+let toldCave = false;
+const venture = () => {
+  if (!diving || !sea || hud.busy || reading() || sea.life.reeling || energy() <= 0) return;
+  const { seabed, life } = sea;
+  if (!seabed.inside && !gateNear(reef.camera.position, den.at, den.out)) return;
+  if (!seabed.inside) { den.eye.copy(den.at).addScaledVector(den.out, 12); den.front.copy(den.eye).add(den.out); } // 나오면 입구를 등지고 선다
+  hud.ask(null);
+  panel.toggle(false);
+  sound.plunge();
+  hud.veil.start(async () => {
+    try {
+      if (seabed.inside) { seabed.leave(); reef.stand(den.eye, den.front); life.visit(false, den.eye); }
+      else {
+        await new Promise((done) => setTimeout(done, 60)); // 도는 고리가 먼저 그려지게 한다
+        const first = !seabed.cave;
+        await seabed.enter();
+        reef.stand(ENTRY.eye, ENTRY.look);
+        life.visit(true, ENTRY.eye);
+        seabed.update(timer.getElapsed(), daylight.night, daylight.dusk, reef.camera, reef.controls.target);
+        if (first) await renderer.compileAsync(seabed.scene, reef.camera);
+        if (!toldCave) { toldCave = true; hud.notice(stage.touch ? '오른쪽 위 화살표를 누르면 바다로 돌아가요' : 'Esc 키를 누르면 바다로 돌아가요', false); }
+      }
+      grab();
+    } catch (error) { console.error('동굴을 준비하지 못했습니다', error); } // 실패하면 바다에 남는다
+  });
+};
+/** 가까이 있는 동굴 입구. on이면 가운데로 겨누고 있어 누르면 드나든다 */
+const gate = () => {
+  const eye = reef.camera.position;
+  if (!diving || !gateNear(eye, den.at, den.out)) return null;
+  const far = eye.distanceTo(den.at), dot = hit.copy(eye).sub(den.at).dot(den.out);
+  if (far > 26 || dot < 0.5) return null;
+  raycaster.setFromCamera(pointer.set(0, 0), reef.camera);
+  if (sea!.seabed.inside && raycaster.ray.direction.dot(den.out) > -0.3) return null; // 동굴에서는 구멍 쪽을 볼 때만
+  return { at: den.at, on: far < 19 && raycaster.ray.distanceToPoint(den.at) < DOOR.r };
 };
 
 /** 하루에 세 번 공격당하면 눈이 감기고, 다음 날 아침 메인섬에서 깨어난다 */
@@ -351,7 +393,7 @@ const hud = createHud({
     else if (choice === 'close') { sound.tick(); hud.endTalk(); }
     else { sound.tick(); ({ stock: openStore, buy: openShop, sell: openStall })[choice](); }
   },
-  shop: meetTrader, exit,
+  shop: meetTrader, exit, gate: venture,
 }, codex, kitchen, market, shop, store, panel, guide, settle);
 title.attach(panel);
 const coral = createReef(), house = createHouse(), foliage = createFoliage();
@@ -402,7 +444,7 @@ window.addEventListener('wheel', (e) => {
   e.stopPropagation(); // 도감을 보는 동안에는 확대 대신 책장을 넘긴다
   if (Math.abs(e.deltaY) > 20) (codex.open ? codex : market.open ? market : shop.open ? shop : store.open ? store : kitchen).turn(Math.sign(e.deltaY));
 }, true);
-/** Esc: 펼친 것을 닫는다. 바닷속에서는 섬으로 돌아갈지 묻고, 로비에서는 맵으로 돌아가고, 섬에서는 설정을 연다 */
+/** Esc: 펼친 것을 닫는다. 바닷속에서는 섬으로 돌아갈지 묻고, 해저동굴에서는 바다로 돌아가고, 로비에서는 맵으로 돌아가고, 섬에서는 설정을 연다 */
 const escape = () => {
   if (hud.leaving) hud.question(null);
   else if (codex.open) openCodex();
@@ -414,6 +456,7 @@ const escape = () => {
   else if (hud.busy) return;
   else if (panel.open) panel.toggle(false);
   else if (hud.talking) hud.endTalk();
+  else if (diving && sea?.seabed.inside) venture();
   else if (diving) hud.question('leave');
   else if (indoors) visit(false);
   else { hud.ask(null); panel.toggle(true); }
@@ -432,10 +475,11 @@ window.addEventListener('keydown', (e) => {
   held.add(e.code);
   if (e.repeat) return;
   if (hud.talking && !indoors && /^Key[BCTNR]$/.test(e.code)) return; // 상인과 이야기하는 동안
-  if (e.code === 'KeyR') { if (indoors) lobby!.home(); else view().reset(); }
+  if (e.code === 'KeyR') { if (indoors) lobby!.home(); else if (diving && sea?.seabed.inside) reef.stand(ENTRY.eye, ENTRY.look); else view().reset(); }
   if (e.code === 'Escape' && performance.now() - unlocked > 250) escape();
   if ((e.code === 'Space' || e.code === 'Enter') && !reading() && guide.key()) return;
   if (e.code === 'KeyO' && !hud.busy && !reading()) { hud.endTalk(); panel.toggle(); }
+  if (e.code === 'KeyE' && !hud.leaving && gate()) venture(); // 입구 앞에 뜬 버튼의 키
   if (e.code === 'KeyB' && !hud.busy) openCodex();
   if (e.code === 'KeyC') openKitchen();
   if (e.code === 'KeyT') meetTrader();
@@ -546,6 +590,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (indoors) { if (greets(e.clientX, e.clientY)) { panel.toggle(false); hud.talk('manager', { hour: daylight.label, served: game.shift > 0, first: false, fish: false }); lobby!.manager.greet(); sound.order(); } return; }
   if (diving) {
     if (!energy()) return; // 곧 잠든다
+    if (gate()?.on && !sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera)) return venture();
     raycaster.setFromCamera(pointer.set(0, 0), reef.camera); // 어디를 누르든 화면 한가운데로 쏜다
     sea!.life.strike(stage.w / 2, stage.h / 2, reef.camera, raycaster.ray);
     return;
@@ -668,10 +713,10 @@ renderer.setAnimationLoop((now) => {
   if (!title.busy) { callTrader(); restWhenTired(dt); }
   scene.environmentIntensity = 0.34 - 0.26 * daylight.night;
   sound.update(daylight.night, diving, indoors);
-  const aimed = diving && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera);
+  const door = gate(), aimed = diving && (!!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera) || !!door?.on);
   hud.update(dt, {
     night: daylight.night, date: daylight.date, hour: daylight.label, fps: settings.fps ? fps : '', diving, indoors, fresh: game.fresh, lives: lives(), energy: energy(), rush, money: game.money, spots, manager: indoors ? lobby!.manager.top : null, guest: trader.here, view: indoors ? lobby!.camera : view().camera,
-    aimed, far: diving && !aimed && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera, 20), food: hasFood,
+    cave: diving && !!sea?.seabed.inside, gate: door, beacon: diving && !sea?.seabed.inside && !door && gateNear(reef.camera.position, den.at, den.out) ? den.at : null, aimed, far: diving && !aimed && !!sea!.life.pick(stage.w / 2, stage.h / 2, reef.camera, 20), food: hasFood,
     wounded: diving ? sea!.life.wounded : [], attacker: (diving && /warn|charge/.test(sea!.life.attacker?.phase ?? '') && sea!.life.attacker?.u) || null,
   });
   renderer.shadowMap.needsUpdate = frame++ % QUALITY[settings.quality].every === 0;

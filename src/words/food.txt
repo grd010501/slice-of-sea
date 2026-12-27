@@ -261,3 +261,10 @@
 그릴팬|Grill Pan|グリルパン
 그라탱 그릇|Gratin Dish|グラタン皿
 튀김 냄비|Deep Fryer|揚げ鍋
+동굴새우|Cave Shrimp|ドウクツエビ
+눈먼동굴고기|Blind Cavefish|ドウクツウオ
+손전등고기|Flashlight Fish|ヒカリキンメダイ
+진주조개|Pearl Oyster|アコヤガイ
+곰치|Moray Eel|ウツボ
+앵무조개|Nautilus|オウムガイ
+실러캔스|Coelacanth|シーラカンス

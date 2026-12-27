@@ -69,16 +69,17 @@ export function spinyLobster(): THREE.BufferGeometry {
   return g.done();
 }
 
-export function shrimp(): THREE.BufferGeometry {
+interface ShrimpLook { body: Hue; band: Hue; limb: Hue; eye: Hue }
+export function shrimp(o: ShrimpLook = { body: 0xff8a5a, band: 0xfff0e2, limb: 0xffa47c, eye: 0x15100f }): THREE.BufferGeometry {
   const g = new Shape((p) => [0, p.z < 0 ? 0.04 * p.z * p.z * 4 : 0, 0, 0]);
   const spine: P3[] = [[0, 0.24, 0.42], [0, 0.3, 0.22], [0, 0.32, 0], [0, 0.26, -0.2], [0, 0.12, -0.34], [0, 0.03, -0.32]];
-  g.limb(spine, [0.02, 0.085, 0.1, 0.08, 0.055, 0.025], (p) => mix(0xff8a5a, 0xfff0e2, 0.5 + 0.5 * Math.sin(Math.atan2(p.z, p.y - 0.05) * 13)), 14, 44);
-  g.limb([[0, 0.3, 0.34], [0, 0.33, 0.52]], [0.016, 0.002], 0xff7040, 6);
+  g.limb(spine, [0.02, 0.085, 0.1, 0.08, 0.055, 0.025], (p) => mix(o.body, o.band, 0.5 + 0.5 * Math.sin(Math.atan2(p.z, p.y - 0.05) * 13)), 14, 44);
+  g.limb([[0, 0.3, 0.34], [0, 0.33, 0.52]], [0.016, 0.002], mix(o.body, 0xff5a28, 0.4), 6);
   for (const x of [-1, 1]) {
-    g.ball([x * 0.06, 0.3, 0.37], [0.022, 0.024, 0.024], 0x15100f, 10);
-    g.limb([[x * 0.03, 0.27, 0.42], [x * 0.14, 0.42, 0.62], [x * 0.3, 0.36, 0.4], [x * 0.36, 0.28, -0.05]], [0.007, 0.005, 0.004, 0.001], 0xff9a70, 5, 18);
-    for (let i = 0; i < 5; i++) g.limb([[x * 0.05, 0.24, 0.26 - i * 0.07], [x * 0.11, 0.14, 0.3 - i * 0.08], [x * 0.12, 0.01, 0.25 - i * 0.09]], [0.011, 0.009, 0.003], 0xffa47c, 5);
-    g.add(new THREE.SphereGeometry(1, 10, 6), 0xff6a3e, place([x * 0.05, 0.02, -0.26], [0.2, x * 0.5, 0], [0.04, 0.009, 0.08]));
+    g.ball([x * 0.06, 0.3, 0.37], [0.022, 0.024, 0.024], o.eye, 10);
+    g.limb([[x * 0.03, 0.27, 0.42], [x * 0.14, 0.42, 0.62], [x * 0.3, 0.36, 0.4], [x * 0.36, 0.28, -0.05]], [0.007, 0.005, 0.004, 0.001], o.limb, 5, 18);
+    for (let i = 0; i < 5; i++) g.limb([[x * 0.05, 0.24, 0.26 - i * 0.07], [x * 0.11, 0.14, 0.3 - i * 0.08], [x * 0.12, 0.01, 0.25 - i * 0.09]], [0.011, 0.009, 0.003], o.limb, 5);
+    g.add(new THREE.SphereGeometry(1, 10, 6), mix(o.body, 0xff5a28, 0.4), place([x * 0.05, 0.02, -0.26], [0.2, x * 0.5, 0], [0.04, 0.009, 0.08]));
   }
   return g.done();
 }
@@ -107,6 +108,45 @@ export function bivalve(kind: 'scallop' | 'oyster' | 'mussel' | 'clam'): THREE.B
   g.ball([0, 0.13, 0.02], [look[kind].width * 0.8, 0.035, look[kind].length * 0.8], kind === 'mussel' ? 0xf29a4a : 0xfff0e0, 18);
   if (kind === 'oyster') g.ball([0.08, 0.17, 0.3], [0.035, 0.035, 0.035], 0xffffff, 14); // 진주
   if (kind === 'scallop') g.add(new THREE.BoxGeometry(0.3, 0.03, 0.1), 0xf6b8a0, new THREE.Matrix4().setPosition(0, 0.12, -0.37));
+  return g.done();
+}
+/** 진주조개: 활짝 벌어진 자개 껍데기 안에 빛나는 진주 하나 */
+export function pearlOyster(): THREE.BufferGeometry {
+  const g = new Shape(), rows = 14, cols = 60;
+  const nacre = (r: number, a: number) => { const t = r * 7 + noise(a * 2 + 3, r * 5) * 3; return mix(mix(0xfff4f0, 0xf6c8e4, 0.5 + 0.5 * Math.sin(t)), 0xb4f0ec, 0.4 + 0.4 * Math.sin(t * 1.4 + 2)); };
+  const half = (lid: number, m: THREE.Matrix4) => { for (const face of [0, 1]) g.as(face ? 3 : 2, () => g.add(loft(Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: cols + 1 }, (_, j) => {
+    const r = i / rows, a = (j / cols) * TAU, e = r * (1 + 0.035 * Math.sin(a * 9) * r + 0.03 * (noise(a * 3 + 9, r * 6) - 0.5)), y = lid * (0.13 * (1 - r * r) ** 0.6 - face * 0.022 * (1 - r ** 6));
+    return V(Math.sin(a) * 0.4 * e, y + (face ? 0 : lid * 0.014 * Math.abs(Math.sin(r * 26)) * r), (Math.cos(a) * e + 1) * 0.39);
+  })), false), (_, i) => { const r = Math.floor(i / (cols + 1)) / rows, a = ((i % (cols + 1)) / cols) * TAU; return face ? (r > 0.9 ? mix(nacre(r, a), 0x4c5868, (r - 0.9) * 8) : nacre(r, a)) : mix(0x66708a, 0xc4b2ae, 0.35 + 0.5 * Math.sin(r * 24) * noise(a * 4, r * 9)); }, m)); };
+  half(-1, place([0, 0.13, -0.38]));
+  half(1, place([0, 0.13, -0.38], [-0.86, 0, 0]));
+  g.as(3, () => g.ball([0, 0.075, 0.03], [0.3, 0.045, 0.27], (p) => mix(0xf6d4d8, 0xffffff, step(noise(p.x * 9, p.z * 9), 0.3, 0.8)), 20)); // 폭신한 속살
+  g.as(5, () => g.ball([0, 0.185, 0.06], [0.085, 0.085, 0.085], (p) => mix(0xffe6ee, 0xd4f6ff, step(p.y, -0.5, 0.8)), 24));
+  return g.done();
+}
+/** 앵무조개: 크림색에 붉은 줄이 진 둥근 소용돌이 껍데기와 짧은 촉수 */
+export function nautilus(): THREE.BufferGeometry {
+  const wiggle: Move = (p) => { const w = step(p.z, 0.2, 0.5); return [0.02 * w, 0.03 * w, 0, p.x * 22 + p.z * 9]; };
+  const g = new Shape(() => [0, 0.012, 0, 0]), n = 120, sides = 26, end = TAU * 2.05, k = 0.155;
+  const at = (a: number) => { const r = 0.265 * Math.exp(k * (a - end)), t = a - end - 1.15; return { c: V(0, 0.4 + Math.sin(t) * r, 0.02 + Math.cos(t) * r), out: V(0, Math.sin(t), Math.cos(t)), w: r * 0.72 }; };
+  g.add(loft(Array.from({ length: n + 1 }, (_, i) => {
+    const { c, out, w } = at((i / n) * end);
+    return Array.from({ length: sides }, (_, j) => { const b = (j / sides) * TAU; return c.clone().addScaledVector(out, Math.cos(b) * w).add(V(Math.sin(b) * w * 0.98, 0, 0)); });
+  })), (p, i) => {
+    const ring = Math.floor(i / sides), b = ((i % sides) / sides) * TAU, u = ring / n, stripe = Math.sin(ring * 0.8 + 1.2 * Math.cos(b * 2) + 0.7 * noise(b * 2, u * 9));
+    return mix(0xfff6e6, 0xc8643c, step(stripe, 0.15, 0.55) * step(Math.cos(b), -0.75, 0.1) * (1 - step(u, 0.86, 0.95)) * 0.9);
+  });
+  const { c, out, w } = at(end), ahead = V(0, Math.cos(-1.15), -Math.sin(-1.15)).normalize(); // 입구가 바라보는 쪽
+  const q = (f: number, o: number, x: number): P3 => c.clone().addScaledVector(ahead, f).addScaledVector(out, o).add(V(x, 0, 0)).toArray() as P3;
+  g.as(3, () => {
+    g.ball(q(0, 0, 0), [w * 0.9, w * 0.86, w * 0.86], (p) => mix(0xf4c4a4, 0xfff0e0, step(p.y, -0.6, 0.6)), 20);
+    g.ball(q(0.05, -0.09, 0), [w * 0.86, 0.075, 0.12], (p) => mix(0xd07a50, 0xffd8b8, step(noise(p.x * 9 + 2, p.z * 9), 0.35, 0.7)), 18); // 이마를 덮는 두건
+  });
+  for (const x of [-1, 1]) g.eye(q(0.05, 0.015, x * w * 0.86), 0.046, 0xf0dcb0);
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * TAU, ring = i % 2 ? 0.095 : 0.05, x = Math.cos(a) * ring, o = 0.055 + Math.sin(a) * ring * 0.8, long = 0.15 + 0.07 * ((i * 0.37) % 1);
+    g.limb([q(0.1, o, x), q(0.1 + long * 0.55, o * 1.15 + 0.01, x * 1.35), q(0.1 + long, o * 1.2 + 0.03, x * 1.7)], [0.017, 0.014, 0.006], (p) => mix(0xf0b08c, 0xffe8d6, step(p.z, 0.3, 0.55)), 7, 8, wiggle);
+  }
   return g.done();
 }
 export function abalone(): THREE.BufferGeometry {

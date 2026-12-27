@@ -3,7 +3,8 @@ import { breathe } from '../core/breathe';
 import { leafMaterial } from '../props/materials';
 import { CORALS, GOLD, GREEN, KIND, LEAFY, SHRUB, WEEDS, coralShape, grassShape, weedShape } from './flora';
 import { coralMaterial, sandMaterial, seabedLight, stoneMaterial } from './haze';
-import { ROCKS, type Rock, TILE, type Whale, type Zone, grassy, onBones, onWhale, reseed, rocksOf, seabedHeight, tileRandom, towerOf, whaleOf, within, zoneAt } from './land';
+import { type Den, type Open, ROCKS, type Rock, TILE, type Whale, denOf, grassy, onDen, onWhale, openAt, reseed, rocksOf, seabedHeight, taken, tileRandom, towerOf, whaleOf, within } from './land';
+import { denGlow, denGlowMaterial, denLightMaterial, denLights, denMaterial, denShape } from './den';
 import { STONES, type Seats, isTower, stoneShape } from './stone';
 import { opalMaterial, whaleShape } from './whale';
 
@@ -50,7 +51,7 @@ interface Tile { i: number; j: number; ground: THREE.Mesh; items: Item[]; rocks:
 const KELP: [number, number, number, number][] = [[-6.6, -9.4, 1.25, GOLD[0]], [6.2, -10.6, 1.3, GOLD[1]], [12.4, -3.4, 1.2, GREEN[0]], [-13, -3.6, 1.3, LEAFY], [-7.2, 2.2, 0.9, SHRUB], [7.4, 2.8, 0.85, SHRUB], [3.4, -7.6, 0.8, SHRUB], [-12, 8, 1.2, GOLD[1]], [15, 6, 1.2, LEAFY]];
 /** 구역마다 자라는 산호. 뒤에 여러 번 적은 것이 더 흔하다 */
 const { finger, bush, agave, shelf, lily, brain, fan } = KIND;
-const GROWS: Record<Zone, number[]> = {
+const GROWS: Record<Open, number[]> = {
   reef: [...finger, finger[0], finger[0], finger[1], finger[1], bush[0], bush[1], ...agave, agave[0], brain[0], fan[0]],
   garden: [finger[3], finger[2], bush[1], bush[0], ...lily, ...lily, ...brain, fan[1], agave[2]],
   kelp: [...agave, ...lily, bush[1], brain[0], finger[3]],
@@ -59,7 +60,7 @@ const GROWS: Record<Zone, number[]> = {
 };
 
 /** 사람 둘레의 칸만 만들고, 멀어진 칸은 버린다 */
-export async function createScatter(scene: THREE.Scene) {
+export async function createScatter(scene: THREE.Object3D) {
   // [자세한 모양, 먼 모양, 재질, 비치는 재질, 한꺼번에 그릴 수 있는 수, 그림자, 자세히 그리는 거리]
   const kinds: { close: Batch; near: Batch; far: Batch; reach: number }[] = [];
   const add = (geo: THREE.BufferGeometry, low: THREE.BufferGeometry, [solid, faded]: readonly [THREE.Material, THREE.Material], size: number, casts: boolean, reach = NEAR) => {
@@ -71,13 +72,16 @@ export async function createScatter(scene: THREE.Scene) {
   const stone = [stoneMaterial(false), stoneMaterial(true)] as const, opal = [opalMaterial(false), opalMaterial(true)] as const, sand = sandMaterial();
   const hard = [coralMaterial(false), coralMaterial(true)] as const;
   const leaf = pair(() => leafMaterial(), 0.16);
-  const CORAL = STONES, WEED = CORAL + CORALS, GRASS = 3, LAWN = WEED + WEEDS, WHALE = LAWN + GRASS, seats: Seats[] = [];
+  const CORAL = STONES, WEED = CORAL + CORALS, GRASS = 3, LAWN = WEED + WEEDS, WHALE = LAWN + GRASS, DEN = WHALE + 1, seats: Seats[] = [];
   for (let i = 0; i < STONES; i++) { await breathe(); const s = stoneShape(i); seats.push(s.seats); add(s.fine, s.plain, stone, isTower(i) ? 90 : 60, true, isTower(i) ? 22 : 15); }
   for (let i = 0; i < CORALS; i++) { await breathe(); add(coralShape(i), coralShape(i, true), hard, 240, true, 7.5); }
   for (let i = 0; i < WEEDS; i++) { await breathe(); const geo = weedShape(i); add(geo, geo, leaf, 200, false); }
   for (let i = 0; i < GRASS; i++) { const geo = grassShape(i); add(geo, geo, leaf, 200, false); }
   await breathe();
   { const geo = whaleShape(); add(geo, geo, opal, 4, true, 30); }
+  { const geo = await denShape(); add(geo, geo, [denMaterial(false), denMaterial(true)], 4, true, 40); }
+  { const geo = denLights(), m = denLightMaterial(); add(geo, geo, [m, m], 4, false, 40); }
+  { const geo = denGlow(), m = denGlowMaterial(); add(geo, geo, [m, m], 4, false, 40); }
 
   // ── 바닥: 칸마다 같은 격자를 쓰고 높이만 바꾼다. 버린 칸의 것을 다시 쓴다
   const SEG = 28, SIDE = SEG + 1, STEP = TILE / SEG, index: number[] = [], heights = new Float32Array((SIDE + 2) ** 2);
@@ -124,14 +128,14 @@ export async function createScatter(scene: THREE.Scene) {
     o.updateMatrix();
     return { kind, m: new Float32Array(o.matrix.elements), x, y: foot, z, r: Math.max(r, h), tall: isTower(kind) };
   };
-  /** 고래 뼈가 눕는 모습 */
-  const lay = ([x, z, a]: Whale): Item => {
+  /** 고래 뼈가 눕는 모습. DEN이면 동굴 입구의 아치가 선 모습 */
+  const lay = ([x, z, a]: Whale | Den, kind = WHALE): Item => {
     const y = seabedHeight(x, z) - 0.05;
     o.position.set(x, y, z);
     o.quaternion.setFromAxisAngle(up, a);
     o.scale.setScalar(1);
     o.updateMatrix();
-    return { kind: WHALE, m: new Float32Array(o.matrix.elements), x, y, z, r: 11, tall: true };
+    return { kind, m: new Float32Array(o.matrix.elements), x, y, z, r: kind >= DEN ? 17 : 11, tall: true };
   };
   const spin = new THREE.Quaternion(), face = V();
   const build = (i: number, j: number): Tile => {
@@ -165,7 +169,7 @@ export async function createScatter(scene: THREE.Scene) {
     for (const r of rocks) {
       const [x, z, wide, high, kind] = r;
       if (kind < 0) continue;
-      const rock = stand(r), zone = zoneAt(x, z), rich = zone === 'reef' || zone === 'garden' || Math.hypot(x, z) < 14, tall = isTower(kind), { top, wall } = seats[kind], main = any(GROWS[zone]), next = any(GROWS[zone]);
+      const rock = stand(r), zone = openAt(x, z), rich = zone === 'reef' || zone === 'garden' || Math.hypot(x, z) < 14, tall = isTower(kind), { top, wall } = seats[kind], main = any(GROWS[zone]), next = any(GROWS[zone]);
       items.push(rock);
       const kindOf = () => { const k = rnd(); return k < 0.42 ? main : k < 0.7 ? next : any(GROWS[zone]); }; // 같은 산호가 무리 지어 난다
       if (kind >= 4) for (let k = Math.round((rich ? 5 : 2.4) + wide * (rich ? 3 : 1.6)); k > 0; k--) cling(rock, any(top), kindOf(), (0.75 + rnd() * 0.75) * (tall ? 1.1 : 0.85), false);
@@ -185,22 +189,30 @@ export async function createScatter(scene: THREE.Scene) {
         put(CORAL + k, gx, seabedHeight(gx, gz) - 0.04, gz, s, s, s);
       }
     }
+    const den = denOf(i, j);
+    if (den) {
+      for (const part of [0, 1, 2]) items.push(lay(den, DEN + part)); // 바위, 빛나는 수정, 새어 나오는 빛
+      for (const [px, pz, k, s] of [[-8.4, 5.2, bush[0], 1.6], [8.6, 5.4, fan[1], 1.8], [-6.6, 7, lily[1], 1.3], [6.4, 7.4, agave[1], 1.3], [12, 3.4, agave[1], 1.5], [-12.6, 3.2, finger[2], 1.6], [-7.6, 9.6, brain[1], 1], [7.4, 10, lily[1], 1], [-10.6, 6.8, fan[1], 1.4], [10.4, 7.6, bush[0], 1.3]]) {
+        const [gx, gz] = onDen(den, px, pz);
+        put(CORAL + k, gx, seabedHeight(gx, gz) - 0.04, gz, s, s, s);
+      }
+    }
     const grove = (x: number, z: number, tall: number, kind: number) => {
       for (let k = 0; k < (kind === SHRUB ? 3 : 4); k++) {
         const a = k * 1.57 + rnd(), d = 0.5 + 0.7 * rnd(), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
         put(WEED + kind, px, seabedHeight(px, pz) - 0.12, pz, kind === SHRUB ? tall : 1, tall * (0.85 + 0.3 * rnd()), 2.2 * tall);
       }
     };
-    for (const [x, z, tall, kind] of KELP) if (Math.round(x / TILE) === i && Math.round(z / TILE) === j) grove(x, z, tall, kind);
-    const zone = zoneAt(cx, cz), forest = within(cx, cz, 'kelp') < 1.05, groves = forest ? 5 : rnd() < 0.55 ? 1 + Math.floor(rnd() * 2) : 0;
+    for (const [x, z, tall, kind] of KELP) if (Math.round(x / TILE) === i && Math.round(z / TILE) === j && !taken(x, z, 2)) grove(x, z, tall, kind);
+    const zone = openAt(cx, cz), forest = within(cx, cz, 'kelp') < 1.05, groves = forest ? 5 : rnd() < 0.55 ? 1 + Math.floor(rnd() * 2) : 0;
     for (let k = 0; k < groves; k++) {
       const x = cx + (rnd() - 0.5) * TILE, z = cz + (rnd() - 0.5) * TILE, pick = rnd();
       const kind = forest ? (pick < 0.42 ? any(GOLD) : pick < 0.66 ? any(GREEN) : pick < 0.86 ? LEAFY : SHRUB) : pick < 0.62 ? SHRUB : pick < 0.8 ? any(GOLD) : LEAFY;
-      if (Math.hypot(x, z) > 14 && !onBones(x, z, 0.6) && !rocks.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 0.8)) grove(x, z, forest ? 1.5 : 1.05, kind);
+      if (Math.hypot(x, z) > 14 && !taken(x, z, 2) && !rocks.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 0.8)) grove(x, z, forest ? 1.5 : 1.05, kind);
     }
     for (let k = 0; k < (zone === 'garden' || zone === 'sand' ? 4 : 1); k++) { // 모래밭의 연잎 산호
       const x = cx + (rnd() - 0.5) * TILE, z = cz + (rnd() - 0.5) * TILE, s = 0.8 + 0.7 * rnd();
-      if (rnd() < 0.6 && Math.hypot(x, z) > 5 && !onBones(x, z, 0.4) && !rocks.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 0.6)) put(CORAL + any(lily), x, seabedHeight(x, z) - 0.04, z, s, s, s);
+      if (rnd() < 0.6 && Math.hypot(x, z) > 5 && !taken(x, z, 0.4) && !rocks.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 0.6)) put(CORAL + any(lily), x, seabedHeight(x, z) - 0.04, z, s, s, s);
     }
     for (let k = 0; k < 30; k++) {
       const x = cx + (rnd() - 0.5) * TILE, z = cz + (rnd() - 0.5) * TILE;
@@ -237,7 +249,7 @@ export async function createScatter(scene: THREE.Scene) {
     if (spot === `${ci},${cj}`) return;
     spot = `${ci},${cj}`;
     away = [];
-    for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const t = towerOf(i, j), w = whaleOf(i, j); if (t) away.push(stand(t)); if (w) away.push(lay(w)); }
+    for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const t = towerOf(i, j), w = whaleOf(i, j), d = denOf(i, j); if (t) away.push(stand(t)); if (w) away.push(lay(w)); if (d) for (const part of [0, 1, 2]) away.push(lay(d, DEN + part)); }
   };
 
   let range = 40, stale = true;

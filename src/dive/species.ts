@@ -22,9 +22,9 @@ export const RANKS: Record<Rank, { name: string; chance: number; worth: number; 
 };
 /** 여기에 없는 것은 모두 일반이다 */
 const RANKED: [Rank, string][] = [
-  [2, 'trout salmon yellowtail seabream snapper seabass cod hairtail eel puffer squid snowCrab abalone seahorse stingray fireflySquid conger mitraSquid'],
-  [3, 'rockbream grouper wahoo mahi barracuda lobster octopus bigJelly turtle dolphin tuna manta blacktip alfonsino spinyLobster'],
-  [4, 'swordfish marlin hammerhead orca whaleShark whale oarfish'],
+  [2, 'trout salmon yellowtail seabream snapper seabass cod hairtail eel puffer squid snowCrab abalone seahorse stingray fireflySquid conger mitraSquid blindFish flashlight pearlOyster'],
+  [3, 'rockbream grouper wahoo mahi barracuda lobster octopus bigJelly turtle dolphin tuna manta blacktip alfonsino spinyLobster moray nautilus'],
+  [4, 'swordfish marlin hammerhead orca whaleShark whale oarfish coelacanth'],
 ];
 const rankOf = (id: string): Rank => RANKED.find(([, ids]) => ids.split(' ').includes(id))?.[0] ?? 1;
 
@@ -47,11 +47,12 @@ export interface Species {
   strokes?: boolean; // 바다거북: 지느러미를 젓고 미끄러지기를 되풀이한다(turtle.ts의 재질과 움직임)
   when?: 'night'; // 밤에만 나온다
   glow?: boolean; // 밤이면 푸르게 빛난다
+  lamp?: 'blink' | 'pearl'; // 스스로 빛나는 부분이 깜빡이거나 숨 쉬듯 밝아진다
   menus: string[]; // 비어 있으면 팔 수만 있다
   make: () => THREE.BufferGeometry[];
 }
 
-type Extra = Partial<Pick<Species, 'hp' | 'speed' | 'dodge' | 'temper' | 'height' | 'clear' | 'strokes' | 'when' | 'glow'>>;
+type Extra = Partial<Pick<Species, 'hp' | 'speed' | 'dodge' | 'temper' | 'height' | 'clear' | 'strokes' | 'when' | 'glow' | 'lamp'>>;
 /** 난이도마다 [작살을 맞아야 하는 횟수, 피할 확률]. 처음 하는 사람에게 쉽지 않아야 한다(사용자 요구) */
 const LEVEL = { 1: [2, 0], 2: [4, 0.05], 3: [6, 0.12], 4: [8, 0.14], 5: [12, 0.16] } as const;
 const add = (id: string, name: string, make: Species['make'], habit: Habit, size: number, [groups, each]: [number, number], zones: Zone[], level: Species['level'], menus: string, extra: Extra = {}): Species => ({
@@ -134,8 +135,18 @@ export const SPECIES: Species[] = [
   add('alfonsino', '금눈돔', fish('alfonsino'), 'swim', 1.15, [5, 1], ['deep'], 3, '', { when: 'night', height: 2.4 }),
   add('spinyLobster', '닭새우', () => [A.spinyLobster()], 'crawl', 0.95, [6, 1], ['reef', 'garden'], 3, '', { when: 'night', temper: 'fight' }),
   add('oarfish', '산갈치', () => [giants.oarfish()], 'giant', 5.4, [1, 1], ['deep'], 5, '', { when: 'night', speed: 0.9, height: 5 }),
+  // ── 해저동굴에만 사는 생물. 바깥 바다에는 나오지 않는다. 요리는 아직 없다
+  add('caveShrimp', '동굴새우', () => [A.shrimp({ body: 0xffc8c0, band: 0xfffaf4, limb: 0xffd8d0, eye: 0x5a3440 })], 'crawl', 0.45, [14, 1], ['cave'], 1, ''),
+  add('blindFish', '눈먼동굴고기', fish('blindFish'), 'school', 0.7, [2, 7], ['cave'], 2, '', { speed: 0.7 }),
+  add('flashlight', '손전등고기', fish('flashlight'), 'school', 0.6, [3, 10], ['cave'], 2, '', { lamp: 'blink' }),
+  add('pearlOyster', '진주조개', () => [A.pearlOyster()], 'bed', 0.7, [8, 1], ['cave'], 1, '', { lamp: 'pearl' }),
+  add('moray', '곰치', fish('moray'), 'swim', 1.9, [4, 1], ['cave'], 3, '', { temper: 'fight', height: 0.4 }),
+  add('nautilus', '앵무조개', () => [A.nautilus()], 'drift', 0.9, [5, 1], ['cave'], 3, '', { height: 2 }),
+  add('coelacanth', '실러캔스', fish('coelacanth'), 'swim', 2.2, [2, 1], ['cave'], 4, '', { speed: 0.4, height: 1.4 }),
 ];
 export const TOTAL = SPECIES.length;
+/** 해저동굴에만 사는지 */
+export const inCave = (s: Species): boolean => s.zones.includes('cave');
 
 const cache = new Map<string, THREE.BufferGeometry[]>();
 /** 모양은 한 번만 만들어 바닷속과 도감에서 함께 쓴다 */
