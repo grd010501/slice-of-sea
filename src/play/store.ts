@@ -6,7 +6,7 @@ import { GOODS, coins } from './economy';
 import type { Album } from './photo';
 import { Plate } from './plate';
 import type { Game } from './save';
-import { cross, pager, sheet, tone, write } from './skin';
+import { caption, cross, pager, sheet, tone, write } from './skin';
 
 type Kind = 'fish' | 'goods';
 /** have: 화면에 적는 수량. 비어 있으면 '없음' */
@@ -69,7 +69,7 @@ export function createStore(album: Album, game: Game) {
         if (!o.have) c.globalAlpha = 0.32;
         o.art(c, x + (w - art) / 2, y + 4, art);
         c.globalAlpha = o.have ? 1 : 0.78;
-        fit(o.name, x + w / 2, y + h - foot + (tall ? 17 : 14), type, w - 12, o.have ? ink : soft);
+        caption(c, o.name, x + w / 2, y + h - foot + (tall ? 17 : 14), type, w - 12, o.have ? ink : soft, 'center');
         fit(o.have || '없음', x + w / 2, y + h - (tall ? 12 : 10), type, w - 12, o.have ? accent : soft);
         c.restore();
       });

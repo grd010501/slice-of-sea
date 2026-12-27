@@ -7,6 +7,7 @@ import { Plate } from './plate';
 import { stepsOf } from './recipes';
 import { CRAFT } from './techniques';
 import { coin, tone, write } from './skin';
+import { language, tr, halve } from './words';
 import type { Sound } from './sound';
 
 /** 만들기로 한 한 접시. plain은 양념 없이 */
@@ -74,7 +75,10 @@ export function createService(album: Album, sound: Sound) {
     const photo = album.photo(o.menu.name);
     c.globalAlpha = o.state === 'gone' ? 0.45 : 1;
     if (photo) { c.imageSmoothingQuality = 'high'; c.drawImage(photo, x - 2, y - 2, i + 4, i + 4); }
-    const words = o.menu.name.split(' '), half = Math.ceil(words.length / 2), lines = words.length > 1 && o.menu.name.length > 5 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : [o.menu.name], size = s ? 12.5 : 16.5;
+    const name = tr(o.menu.name), words = name.split(' '), half = Math.ceil(words.length / 2), size = s ? 12.5 : 16.5;
+    write(c, '', 0, 0, size, ink);
+    const long = (t: string) => c.measureText(t).width;
+    const lines = language() !== 'ko' ? (long(name) > room ? halve(name, long) : [name]) : words.length > 1 && name.length > 5 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : [name];
     lines.forEach((line, k) => fit(line, tx, y + (s ? 13 : 18) + k * (s ? 14 : 19), size, room, ink));
     const py = y + (s ? 13 : 18) + lines.length * (s ? 14 : 20);
     if (o.plain) fit('양념 없이', tx, py, s ? 11 : 13.5, room, soft);

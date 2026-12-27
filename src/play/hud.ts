@@ -12,13 +12,14 @@ import { FACTS } from './facts';
 import { createEyes } from './eyes';
 import type { createSettle } from './settle';
 import type { Guide, Mark } from './guide';
-import { createLeave } from './leave';
+import { type Ask, createAsk } from './ask';
 import type { createPanel } from './panel';
 import { FONT, GROW, Plate } from './plate';
 import { LIVES } from './save';
 import { type Choice, type Moment, type Who, createTalk } from './talk';
 import { createVeil } from './veil';
 import { bolt, coin, plain, tone, write } from './skin';
+import { language, tr, wrap } from './words';
 
 const BUTTON = 50;
 const PAD = 148;
@@ -126,11 +127,7 @@ function createLoader() {
     c.textAlign = 'center';
     c.fillStyle = '#ffffff';
     halo(c);
-    const lines = [''];
-    for (const word of FACTS[index].split(' ')) {
-      const longer = `${lines[lines.length - 1]} ${word}`.trim();
-      if (c.measureText(longer).width > fact.w - 16) lines.push(word); else lines[lines.length - 1] = longer;
-    }
+    const lines = wrap(tr(FACTS[index]), fact.w - 16, (t) => c.measureText(t).width);
     lines.forEach((line, i) => c.fillText(line, fact.w / 2, 22 + i * 24));
   });
   return {
@@ -156,7 +153,7 @@ function createLoader() {
 }
 
 export type Spot = 'dock' | 'house' | 'trader';
-interface Actions { shop: () => void; nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void; resort: () => void; map: () => void; talk: (choice: Choice) => void }
+interface Actions { shop: () => void; nextDay: () => void; settings: () => void; sail: () => void; home: () => void; codex: () => void; resort: () => void; map: () => void; talk: (choice: Choice) => void; /** out이면 게임을 끄고, 아니면 시작 화면으로 */ exit: (out: boolean) => void }
 export interface HudState {
   night: number; date: string; hour: string; fps: string; diving: boolean; /** 리조트 로비에 있는지 */ indoors: boolean; fresh: boolean; lives: number; energy: number; money: number; food: () => boolean;
   /** 물어보는 버튼이 뜰 자리 */
@@ -176,7 +173,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   const wheel = new Plate(76, 76), purse = new Plate(156, 52), rest = createRest();
   const meter = new Plate(96, 24), hint = new Plate(620, 30);
   const sail = new Plate(172, 52), resort = new Plate(172, 52), map = new Plate(180, 52), out = new Plate(BUTTON, BUTTON), book = new Plate(120, 52), alert = new Plate(40, 40), sign = new Plate(92, 46);
-  const leave = createLeave(), talk = createTalk(), tooFar = new Plate(170, 30);
+  const leave = createAsk(), talk = createTalk(), tooFar = new Plate(170, 30);
   tooFar.draw((c) => {
     c.beginPath(); c.roundRect(21, 0, 128, 30, 15); c.fillStyle = 'rgba(12,38,54,0.5)'; c.fill();
     write(c, '더 다가가세요', 85, 20.5, 14.5, '#ffffff', 'center');
@@ -216,7 +213,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
   sail.mesh.visible = resort.mesh.visible = map.mesh.visible = out.mesh.visible = alert.mesh.visible = sign.mesh.visible = false;
   const buttons = [
     { plate: skip, act: actions.nextDay }, { plate: gear, act: actions.settings },
-    { plate: sail, act: actions.sail }, { plate: resort, act: actions.resort }, { plate: map, act: actions.map }, { plate: out, act: () => leave.toggle(true, lastDark) }, { plate: book, act: actions.codex },
+    { plate: sail, act: actions.sail }, { plate: resort, act: actions.resort }, { plate: map, act: actions.map }, { plate: out, act: () => leave.toggle('leave', lastDark) }, { plate: book, act: actions.codex },
     { plate: sign, act: actions.shop },
   ];
   // 맞힌 생물의 남은 기운
@@ -261,7 +258,7 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     hearts.mesh.position.set(edge - 4 + (clock.w + 4 + wheel.w + 4 + hearts.w / 2) * k, high, 0);
     hint.resize(Math.min(620, w - 40), 30);
     hint.mesh.position.set(w / 2, w > 1000 || small ? low : 96, 0);
-    hintKey = '';
+    key = hintKey = '';
     panel.layout();
     book.mesh.position.set(edge + (book.w / 2) * k, low, 0);
     map.mesh.position.set(edge + (map.w / 2) * k, low, 0);
@@ -291,7 +288,9 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     const t = tone(dark);
     const pill = (plate: Plate, text: string, icon?: (c: CanvasRenderingContext2D) => void, fill = t.paper, color = t.ink) => plate.draw((c) => {
       plain(c, plate.w, plate.h, plate.h / 2 - 4, fill);
-      write(c, text, plate.w / 2 + (icon ? 16 : 0), plate.h / 2 + 6, 16.5, color, 'center');
+      const room = plate.w - (icon ? 68 : 32);
+      write(c, '', 0, 0, 16.5, color);
+      write(c, text, icon ? Math.max(plate.w / 2 + 16, 52 + Math.min(room, c.measureText(text).width) / 2) : plate.w / 2, plate.h / 2 + 6, 16.5, color, 'center', room); // 긴 말은 그림과 떨어뜨린다
       if (!icon) return;
       c.strokeStyle = c.fillStyle = color;
       c.lineWidth = 1.7;
@@ -305,11 +304,13 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       c.lineWidth = 2.2;
       c.beginPath(); c.moveTo(7, 0); c.lineTo(-6, 0); c.moveTo(-1, -6); c.lineTo(-7, 0); c.lineTo(-1, 6); c.stroke();
     });
+    sign.resize(language() === 'en' ? 122 : 92, 46);
     sign.draw((c) => { // 상인의 배 위에 뜨는 이름표
-      c.beginPath(); c.moveTo(39, 36); c.lineTo(53, 36); c.lineTo(46, 45); c.closePath(); c.fillStyle = dark ? '#2f7f95' : '#1f7f8c'; c.fill();
-      c.beginPath(); c.roundRect(5, 3, 82, 34, 17); c.fill();
+      const m = sign.w / 2;
+      c.beginPath(); c.moveTo(m - 7, 36); c.lineTo(m + 7, 36); c.lineTo(m, 45); c.closePath(); c.fillStyle = dark ? '#2f7f95' : '#1f7f8c'; c.fill();
+      c.beginPath(); c.roundRect(5, 3, sign.w - 10, 34, 17); c.fill();
       coin(c, 24, 20, 9.5);
-      write(c, '상인', 58, 26, 16, '#ffffff', 'center');
+      write(c, '상인', 36 + (sign.w - 48) / 2, 26, 16, '#ffffff', 'center');
     });
     out.draw((c) => { // 터치 화면에서 섬으로 돌아가는 버튼: 작은 집
       plain(c, BUTTON, BUTTON, BUTTON / 2 - 4, t.paper);
@@ -462,16 +463,16 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
     get asleep() { return eyes.busy || rest.busy || settle.busy; },
     /** 에너지를 다 써서 잠드는 중 */
     get resting() { return rest.busy; },
-    /** 섬으로 돌아갈지 묻는 알림창 */
+    /** 섬으로 돌아갈지, 게임을 끝낼지 묻는 알림창 */
     get leaving() { return leave.open; },
     /** 매니저나 상인과 이야기하는 중 */
     get talking() { return talk.open; },
     get partner(): Who | null { return talk.who; },
     talk(who: Who, m: Moment): void { hintTime = 0; talk.start(who, m); },
     endTalk(): void { talk.close(); },
-    askLeave(on: boolean): void { leave.toggle(on, lastDark); },
-    sleep(dark: boolean, why: string, change: () => void): void { panel.toggle(false); talk.close(); leave.toggle(false); asked = null; rest.start(dark, why, () => { power = 0; change(); }); },
-    faint(change: () => void): void { panel.toggle(false); leave.toggle(false); eyes.close(() => { power = 0; change(); }); },
+    question(what: Ask | null): void { leave.toggle(what, lastDark); },
+    sleep(dark: boolean, why: string, change: () => void): void { panel.toggle(false); talk.close(); leave.toggle(null); asked = null; rest.start(dark, why, () => { power = 0; change(); }); },
+    faint(change: () => void): void { panel.toggle(false); leave.toggle(null); eyes.close(() => { power = 0; change(); }); },
     /** 화면을 누르면 조작 안내가 바로 사라진다 */
     dismiss(): void { if (hintAlpha > 0) hintTime = 0; },
     over: (x: number, y: number) => busy() || leave.open || talk.contains(x, y) || guide.contains(x, y) || overHint(x, y) || reading() || panel.contains(x, y) || !!at(x, y),
@@ -493,8 +494,9 @@ export function createHud(actions: Actions, codex: ReturnType<typeof createCodex
       if (reading()) { (codex.open ? codex : market.open ? market : shop.open ? shop : store.open ? store : kitchen).press(x, y); return true; }
       if (leave.open) {
         const on = leave.press(x, y);
-        if (on) leave.toggle(false);
+        if (on) leave.toggle(null);
         if (on === 'home') actions.home();
+        else if (on === 'exit' || on === 'menu') actions.exit(on === 'exit');
         return true;
       }
       if (panel.contains(x, y)) { panel.press(x, y); return true; }

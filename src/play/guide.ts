@@ -91,10 +91,10 @@ export function createGuide(store: { guide: number; meet: number }, moved: () =>
     next = pass = null;
     plate.draw((c) => {
       if (sea) { c.beginPath(); c.roundRect(RIM, RIM, W - RIM * 2, H - RIM * 2, 20); c.fillStyle = 'rgba(8,34,50,0.34)'; c.fill(); c.shadowColor = 'rgba(4,24,38,0.75)'; c.shadowBlur = 5; } else sheet(c, W, H, 20, t);
-      write(c, card.title, 28, 43, 20, t.accent);
+      write(c, card.title, 28, 43, 20, t.accent, 'left', W - 110);
       write(c, `${store[track()[0]] + 1} / ${track()[1].length}`, W - 28, 41, 14, t.soft, 'right');
-      card.lines.forEach((line, i) => write(c, line, 28, 72 + i * 23, 16, t.ink));
-      if (skip) { write(c, '튜토리얼 건너뛰기', 28, H - 28, 14, t.soft); pass = { x: 14, y: H - 56, w: 160, h: 48 }; }
+      card.lines.forEach((line, i) => write(c, line, 28, 72 + i * 23, 16, t.ink, 'left', W - 52));
+      if (skip) { write(c, '튜토리얼 건너뛰기', 28, H - 28, 14, t.soft, 'left', 180); pass = { x: 14, y: H - 56, w: 160, h: 48 }; }
       if (button) {
         const w = stage.touch ? 104 : 144, x = W - 24 - w, y = H - 56;
         c.beginPath(); c.roundRect(x, y, w, 40, 20); c.fillStyle = t.accent; c.save(); c.shadowBlur = 0; c.fill(); c.restore(); c.shadowBlur = 0;
@@ -111,6 +111,8 @@ export function createGuide(store: { guide: number; meet: number }, moved: () =>
       past.add(deed);
     },
     met(name: string, more: boolean): void { met = { name, more }; },
+    /** 처음부터 다시 시작할 때 앞의 일을 잊는다 */
+    forget(): void { past.clear(); met = null; },
     restart(): void { past.clear(); store.meet = 0; store.guide = 0; met = null; moved(); },
     contains: (x: number, y: number): boolean => { const [u, v] = local(x, y); return group.visible && show > 0.5 && u >= 0 && v >= 0 && u <= W && v <= plate.h; },
     over: (x: number, y: number): boolean => inside(next, x, y) || inside(pass, x, y),

@@ -1,0 +1,188 @@
+비늘을 말끔히 긁었어요|Scales all gone|うろこがきれいに取れました
+반짝반짝해요|Sparkling clean|ピカピカです
+깨끗해졌어요|Nice and clean|きれいになりました
+골고루 묻었어요|Evenly coated|まんべんなく付きました
+바삭해요|Crispy|カリカリです
+포를 떴어요|Filleted|三枚におろしました
+살을 발라냈어요|The meat is out|身を取り出しました
+향긋해요|Smells great|いい香りです
+부드러워졌어요|Nice and tender|やわらかくなりました
+잘 배었어요|Well soaked in|味がしみました
+골고루 볶았어요|Evenly stir fried|まんべんなく炒めました
+가시를 다 뽑았어요|All bones removed|骨を全部抜きました
+국물이 맑아졌어요|The broth is clear|スープが澄みました
+노릇하게 뒤집었어요|Golden and flipped|こんがり返せました
+윤기가 돌아요|Glossy|つやが出ました
+촉촉해졌어요|Nice and juicy|しっとりしました
+겉이 노릇해요|Nicely browned|表面がこんがりです
+불이 딱 좋았어요|Perfect heat|火加減ばっちり
+다 했어요|All done|できました
+아직이에요. 노란 원이 다 차면 눌러요|Not yet. Wait for the yellow ring to fill|まだです。黄色い円が満ちたら押して
+조금 빨라요|A bit early|少し早いです
+조금 늦었어요|A bit late|少し遅いです
+힘이 너무 들어갔어요|Too much force|力が入りすぎました
+조금 더 꾹 눌러요|Press a little longer|もう少し強く押して
+점선을 따라가요|Follow the dotted line|点線をたどって
+미끄러졌어요. 다시 해 봐요|It slipped. Try again|すべりました。もう一度
+준비|Prep|準備
+도구와 재료를 모두 꺼내요|Take out all the tools and ingredients|道具と材料を全部取り出します
+눌러서 하나씩 넣어요|Press to add them one by one|押して1つずつ入れます
+넣기|Add|入れる
+씻기|Wash|洗う
+눌러서 깨끗이 씻어요|Press to wash it clean|押してきれいに洗います
+칼집|Score|切れ目
+눌러서 칼집을 내요|Press to score it|押して切れ目を入れます
+칼집 내기|Score|切れ目
+썰기|Slice|切る
+눌러서 토막 내요|Press to chop it|押してぶつ切りにします
+노란 자리에 올 때 눌러 고르게 썰어요|Press on yellow for even slices|黄色の時に押して均等に切ります
+지금 썰기|Slice!|今切る
+굽기|Grill|焼く
+노란 자리에 올 때 눌러요|Press when it reaches yellow|黄色に来たら押します
+지금!|Now!|今！
+젓기|Stir|混ぜる
+동그랗게 돌려 주세요|Move in circles|円を描いて回してください
+만들기|Shape|作る
+눌러서 하나씩 만들어요|Press to shape them one by one|押して1つずつ作ります
+비늘|Scales|うろこ
+좌우로 문질러 비늘을 긁어요|Rub side to side to scale it|左右にこすってうろこを取ります
+긁기|Scrape|こする
+솔질|Brush|ブラシ
+좌우로 문질러 솔로 닦아요|Rub side to side with the brush|左右にこすってブラシで磨きます
+닦기|Brush|磨く
+해감|Purge|砂抜き
+좌우로 흔들어 모래를 빼요|Shake side to side to remove sand|左右に振って砂を抜きます
+흔들기|Shake|振る
+묻히기|Coat|まぶす
+좌우로 굴려 튀김옷을 고루 묻혀요|Roll side to side to coat evenly|左右に転がして衣を付けます
+굴리기|Roll|転がす
+기름 털기|Drain Oil|油切り
+좌우로 흔들어 기름을 털어요|Shake side to side to drain the oil|左右に振って油を切ります
+털기|Drain|振る
+포 뜨기|Fillet|おろす
+누른 채 점선을 따라 칼을 움직여요|Hold and follow the dotted line|押したまま点線に沿って包丁を動かします
+껍데기|Shell|殻
+꾹 눌렀다가 노란 자리에서 떼요|Hold, then release on yellow|長押しして黄色で離します
+꾹 누르기|Hold|長押し
+레몬즙|Lemon Juice|レモン汁
+꾹 짜기|Squeeze|しぼる
+두드리기|Pound|たたく
+원이 겹칠 때 눌러 두드려요|Pound when the rings meet|円が重なったら押してたたきます
+치대기|Knead|こねる
+원이 겹칠 때 눌러 치대요|Knead when the rings meet|円が重なったら押してこねます
+팬 흔들기|Toss|鍋振り
+원이 겹칠 때 눌러 팬을 튕겨요|Toss when the rings meet|円が重なったら押して鍋を振ります
+튕기기|Toss|振る
+가시|Bones|小骨
+가시를 하나씩 눌러 뽑아요|Press each bone to pull it out|骨を1本ずつ押して抜きます
+뽑기|Pull|抜く
+거품|Foam|アク
+떠오른 거품을 눌러 걷어 내요|Press the foam to skim it off|浮いたアクを押して取ります
+걷기|Skim|取る
+뒤집기|Flip|裏返す
+노란 원이 다 찬 것부터 눌러요|Press the ones with a full yellow ring|黄色い円が満ちたものから押します
+바르기|Brush On|塗る
+누른 채 움직여 양념을 고루 발라요|Hold and move to brush evenly|押したまま動かしてまんべんなく塗ります
+끼얹기|Baste|かける
+누른 채 움직여 골고루 끼얹어요|Hold and move to baste evenly|押したまま動かしてまんべんなくかけます
+토치|Torch|炙り
+누른 채 움직여 겉을 그을려요|Hold and move to sear the surface|押したまま動かして表面を炙ります
+그을리기|Sear|炙る
+불 조절|Heat|火加減
+누르면 불이 세져요. 노란 자리에 머물게 해요|Press for more heat. Keep it in the yellow|押すと火が強まります。黄色に保ちます
+불 올리기|Heat Up|強火
+불리기|Soak|戻す
+좌우로 흔들어 물에 불려요|Shake side to side to soak it|左右に振って水で戻します
+주무르기|Massage|もむ
+원이 겹칠 때 눌러 주물러요|Massage when the rings meet|円が重なったら押してもみます
+헹구기|Rinse|すすぐ
+좌우로 흔들어 짠맛을 빼요|Shake side to side to remove salt|左右に振って塩抜きします
+살 빼기|Pick Meat|身を取る
+버터 끼얹기|Butter Baste|バターがけ
+양념 바르기|Glaze|タレ塗り
+간장물|Soy Broth|醤油だれ
+섞기|Mix|混ぜる
+간장 끼얹기|Soy Baste|醤油がけ
+재우기|Marinate|漬ける
+말리기|Dry|干す
+삶기|Boil|ゆでる
+푹 삶기|Simmer|じっくり
+겉 굽기|Sear|表面焼き
+센 불|High Heat|強火
+우리기|Steep|だし取り
+밥 양념|Season|酢飯
+밥 섞기|Mix Rice|ご飯混ぜ
+쥐기|Press|握る
+조물조물|Mix In|もみ込む
+원이 겹칠 때 눌러 무쳐요|Mix when the rings meet|円が重なったら押して和えます
+버무리기|Toss|和える
+얇게 펴기|Flatten|薄くする
+원이 겹칠 때 눌러 얇게 펴요|Flatten when the rings meet|円が重なったら押して薄くします
+껍질 까기|Peel|殻むき
+기름 온도|Oil Heat|油の温度
+끓이기|Boil|煮る
+국물 끼얹기|Baste|煮汁がけ
+졸이기|Reduce|煮詰める
+양념 풀기|Dissolve|味を溶く
+뭉근히|Simmer|弱火で
+볶기|Stir Fry|炒める
+밥 짓기|Cook Rice|炊く
+뜸 들이기|Rest|蒸らす
+살 바르기|Flake|ほぐす
+밥 익히기|Cook Rice|炊く
+누룽지|Crust|おこげ
+익히기|Cook|火を通す
+물 끓이기|Boil Water|湯を沸かす
+면 삶기|Boil Pasta|麺ゆで
+소스 섞기|Mix Sauce|ソース
+쌓기|Stack|重ねる
+원이 겹칠 때 눌러 양념을 배게 해요|Press when the rings meet to season|円が重なったら押して味をしみ込ませます
+꿰기|Skewer|串刺し
+돌려 굽기|Rotate|回し焼き
+튀김옷|Batter|衣
+튀기기|Fry|揚げる
+겉 그을리기|Char|炙る
+절이기|Cure|漬ける
+연기 피우기|Make Smoke|煙を出す
+훈연|Smoke|燻す
+앞면|Front|表面
+뒷면|Back|裏面
+살 다지기|Mince|たたく
+반죽|Batter|生地
+빚기|Form|形作る
+담그기|Dip|浸す
+차리기|Plate Up|盛り付け
+김 올리기|Make Steam|蒸気
+찌기|Steam|蒸す
+기름 끼얹기|Hot Oil|油がけ
+직화|Open Flame|直火
+속 재료|Filling|具材
+끼워 넣을 것을 하나씩 올려요|Add the fillings one by one|はさむ具を1つずつのせます
+기름|Oil|油
+튀김 솥에 기름을 부어요|Pour oil into the fryer|揚げ鍋に油を注ぎます
+마무리|Finish|仕上げ
+마지막으로 올려요|Add the finishing touch|最後にのせます
+문어는 심장이 세 개이고 피는 푸른색이에요.|An octopus has three hearts and blue blood.|タコには心臓が3つあり、血は青色です。
+흰동가리는 모두 수컷으로 태어나요. 무리에서 가장 큰 한 마리가 암컷이 돼요.|All clownfish are born male. The largest in the group becomes female.|カクレクマノミはみんなオスで生まれ、群れで一番大きな1匹がメスになります。
+해마는 수컷이 배주머니에 알을 품었다가 새끼를 낳아요.|Male seahorses carry the eggs in a pouch and give birth.|タツノオトシゴはオスがお腹の袋で卵を育て、子を産みます。
+고래상어는 세상에서 가장 큰 물고기지만 주로 작은 플랑크톤을 먹어요.|The whale shark is the largest fish in the world, yet it eats mostly tiny plankton.|ジンベエザメは世界最大の魚ですが、主に小さなプランクトンを食べます。
+혹등고래의 노래는 한 곡이 20분 넘게 이어지기도 해요.|A single humpback whale song can last more than 20 minutes.|ザトウクジラの歌は1曲が20分以上続くこともあります。
+돌고래는 뇌를 반쪽씩 번갈아 쉬게 하며 잠을 자요.|Dolphins sleep by resting one half of the brain at a time.|イルカは脳を半分ずつ休ませながら眠ります。
+불가사리에게는 뇌도 피도 없어요. 바닷물이 피를 대신해요.|Starfish have no brain and no blood. Seawater does the job instead.|ヒトデには脳も血もありません。海水が血の代わりをします。
+가리비는 껍데기 가장자리에 작은 눈이 최대 200개까지 있어요.|Scallops have up to 200 tiny eyes along the edge of the shell.|ホタテは殻のふちに最大200個の小さな目があります。
+바다거북은 알이 묻힌 모래의 온도에 따라 암수가 정해져요.|The warmth of the sand decides whether a sea turtle egg hatches male or female.|ウミガメは卵が埋まった砂の温度でオスかメスかが決まります。
+해파리는 공룡보다 훨씬 먼저, 5억 년도 더 전부터 바다에 살았어요.|Jellyfish have lived in the sea for over 500 million years, long before the dinosaurs.|クラゲは恐竜よりずっと前、5億年以上前から海にいます。
+참치는 숨을 쉬려면 쉬지 않고 헤엄쳐야 해요.|Tuna must keep swimming in order to breathe.|マグロは息をするために泳ぎ続けなければなりません。
+귀상어의 넓은 머리에는 먹이의 약한 전기를 느끼는 감각 기관이 퍼져 있어요.|A hammerhead's wide head is covered in sensors that detect the faint electricity of its prey.|シュモクザメの広い頭には、獲物の弱い電気を感じる器官が広がっています。
+해삼은 위험하면 내장을 내뿜고 달아나요. 내장은 다시 자라나요.|When in danger, a sea cucumber throws out its insides and escapes. They grow back later.|ナマコは危険を感じると内臓を吐き出して逃げます。内臓はまた生えてきます。
+광어도 어릴 때는 눈이 양쪽에 있어요. 자라면서 한쪽으로 옮겨 가요.|Young flounders have an eye on each side. One moves across as they grow.|ヒラメも幼い頃は目が両側にあり、育つにつれて片側へ移ります。
+범고래는 이름과 달리 돌고래과에서 가장 큰 동물이에요.|The orca, or killer whale, is actually the largest member of the dolphin family.|シャチはマイルカ科で一番大きな動物です。
+만타가오리는 물고기 가운데 뇌가 가장 큰 편이에요.|Manta rays have one of the largest brains of any fish.|マンタは魚の中でも脳がとても大きい生き物です。
+황새치는 사냥할 때 잘 보려고 눈과 뇌를 따뜻하게 데워요.|Swordfish warm their eyes and brain to see better while hunting.|メカジキは狩りの時によく見えるよう、目と脳を温めます。
+굴은 살아가는 동안 암컷과 수컷을 오가기도 해요.|Oysters can switch between male and female during their lives.|カキは一生の間にオスとメスが入れ替わることがあります。
+복어의 이빨은 평생 자라요. 단단한 먹이를 깨물며 닳게 해요.|A pufferfish's teeth never stop growing. Hard food wears them down.|フグの歯は一生伸び続けます。硬い餌をかんですり減らします。
+소라게는 줄을 서서 차례로 더 큰 껍데기로 이사하기도 해요.|Hermit crabs sometimes line up and trade shells one after another.|ヤドカリは列を作って順番に大きな殻へ引っ越すことがあります。
+연어는 태어난 강의 냄새를 기억해 고향으로 돌아와요.|Salmon remember the smell of the river where they were born and return to it.|サケは生まれた川のにおいを覚えていて、故郷へ帰ります。
+성게의 입은 이빨 다섯 개가 모인 모양이라 ‘아리스토텔레스의 등불’이라 불려요.|A sea urchin's five toothed mouth is called Aristotle's lantern.|ウニの口は5本の歯が集まった形で「アリストテレスの提灯」と呼ばれます。
+오징어와 문어는 피부색을 눈 깜짝할 사이에 바꿀 수 있어요.|Squid and octopuses can change color in the blink of an eye.|イカとタコは一瞬で体の色を変えられます。
+정어리 떼가 한 몸처럼 움직이는 건 옆줄로 이웃의 물살을 느끼기 때문이에요.|Sardine schools move as one because each fish feels its neighbors' currents along its sides.|イワシの群れが一体で動くのは、側線で隣の水の流れを感じているからです。

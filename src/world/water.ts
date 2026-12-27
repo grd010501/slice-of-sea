@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FIELD, WATER_COLORS, type WaterColor } from '../config';
+import { FIELD, WATER } from '../config';
 import { TRADE, hullDistance, waterlineDistance } from '../props/layout';
 import { CORE, PLANET, RADIUS, TOP, planetGeometry, ringsOf, unfold } from './planet';
 import { Ripples } from './ripples';
@@ -256,9 +256,7 @@ export class Water {
   private field: WaveField;
   /** 목표 파도 세기 0~1. 부드럽게 따라간다. */
   wave = 0.45;
-  private target: WaterColor = 'mint';
-  private absorb = seaUniforms.uAbsorb.value;
-  private deep = new THREE.Vector3(...WATER_COLORS.mint.deep);
+  private deep = new THREE.Vector3(...WATER.deep);
   private tmp = new THREE.Vector3();
   private behind: THREE.WebGLRenderTarget;
   private mirror: THREE.WebGLRenderTarget;
@@ -336,10 +334,6 @@ export class Water {
     for (const rt of [this.behind, this.mirror]) if (rt.samples !== q.samples) { rt.samples = q.samples; rt.dispose(); }
   }
 
-  setColor(name: WaterColor): void {
-    this.target = name;
-  }
-
   readonly sunDirection: THREE.Vector3;
 
   /** 물에 뜬 물체를 움직이기 위한 수면 높이 */
@@ -348,8 +342,6 @@ export class Water {
   /** 본 화면을 그리기 전에 부른다: 파동 계산 → 물 없는 장면을 따로 그림 */
   update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number): void {
     const k = 1 - Math.exp(-dt * 2.5);
-    this.absorb.lerp(this.tmp.fromArray(WATER_COLORS[this.target].absorb), k);
-    this.deep.lerp(this.tmp.fromArray(WATER_COLORS[this.target].deep), k);
     seaUniforms.uWave.value += (this.wave - seaUniforms.uWave.value) * k;
     seaUniforms.uTime.value += dt;
 

@@ -1,4 +1,4 @@
-import { WATER_COLORS, type WaterColor } from '../config';
+import { LANGS, type Lang } from './words';
 
 export type Level = 'low' | 'medium' | 'high';
 
@@ -17,12 +17,12 @@ export function pixelRatio(q: Quality, w: number, h: number): number {
 }
 
 export interface Settings {
-  color: WaterColor;
   wave: number;
   volume: number;
   muted: boolean;
   quality: Level;
   fps: boolean;
+  lang: Lang;
 }
 
 const KEY = 'slice-of-sea-settings-2';
@@ -32,9 +32,9 @@ export function loadSettings(): Settings {
   let d: Partial<Settings> = {};
   try { d = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { /* 처음 값으로 시작한다 */ }
   return {
-    color: d.color && d.color in WATER_COLORS ? d.color : 'mint',
     wave: unit(d.wave, 0.45), volume: unit(d.volume, 0.8), muted: !!d.muted,
     quality: d.quality && d.quality in QUALITY ? d.quality : 'high', fps: !!d.fps,
+    lang: LANGS.some(([id]) => id === d.lang) ? d.lang! : 'ko',
   };
 }
 

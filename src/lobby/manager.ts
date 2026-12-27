@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import body from '../assets/manager-body.bin?inline';
+import body from '../assets/manager-body.bin?dense';
 import relief from '../assets/manager-normal.webp';
 import skin from '../assets/manager-skin.webp';
 import { patch } from '../props/patch';

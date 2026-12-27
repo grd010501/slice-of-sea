@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { patch } from '../props/patch';
-import { WATER_COLORS } from '../config';
+import { WATER } from '../config';
 import { PLANET } from './planet';
 
 /** 물속 재질과 물 표면이 공유하는 값 */
@@ -9,7 +9,7 @@ export const seaUniforms = {
   uWave: { value: 0.45 }, // 파도 세기 0~1
   uNight: { value: 0 }, // 0 낮, 1 밤
   uDusk: { value: 0 }, // 노을의 정도
-  uAbsorb: { value: new THREE.Vector3(...WATER_COLORS.mint.absorb) }, // 거리마다 물이 흡수하는 색
+  uAbsorb: { value: new THREE.Vector3(...WATER.absorb) }, // 거리마다 물이 흡수하는 색
   uField: { value: null as THREE.Texture | null }, // 수면 (wavefield.ts)
   uCaustics: { value: null as THREE.Texture | null }, // 바닥 빛무늬
 };

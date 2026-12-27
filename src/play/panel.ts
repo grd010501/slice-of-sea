@@ -1,16 +1,15 @@
-import type { WaterColor } from '../config';
 import { stage } from '../core/stage';
 import { Plate } from './plate';
 import type { Level, Settings } from './settings';
 import { cross, sheet, shell, tone, write } from './skin';
+import { LANGS } from './words';
 
-const W = 312, HEAD = 58, PAD = 26;
-const COLORS: [WaterColor, string, string][] = [['mint', '#5fd0c4', '민트'], ['azure', '#3f7fe0', '애저']];
+const HEAD = 58, PAD = 26;
 const LEVELS: [Level, string][] = [['low', '낮음'], ['medium', '보통'], ['high', '높음']];
 
 type Row = { label: string } & (
   | { kind: 'slider'; get: () => number; set: (v: number) => void }
-  | { kind: 'color' } | { kind: 'level' }
+  | { kind: 'level' } | { kind: 'lang' }
   | { kind: 'switch'; get: () => boolean; flip: () => void }
   | { kind: 'action'; run: () => void }
 );
@@ -24,32 +23,36 @@ export function toggleFullscreen(): void {
     .catch(() => { /* 기기가 허락하지 않으면 그대로 둔다 */ });
 }
 
-/** 오른쪽 설정판. 마우스, 손가락, 키보드로 모두 다룬다. */
-export function createPanel(settings: Settings, changed: () => void, tutorial: () => void) {
-  const plate = new Plate(W, 300);
+/** 설정판. 게임에서는 오른쪽 위에, 시작 화면에서는 화면 한가운데에 크게 뜬다(사용자 요구). 마우스, 손가락, 키보드로 모두 다룬다. */
+export function createPanel(settings: Settings, changed: () => void, tutorial: () => void, exit: () => void) {
+  const plate = new Plate(340, 300);
+  let W = 340, H = 300, from = 100, zoom = 1; // 크기와 고르는 칸이 시작하는 자리. 그릴 때 zoom만큼 키운다
   plate.mesh.visible = false;
   plate.mesh.renderOrder = 6;
-  let open = false, tutor = true, slide = 0, dark = false, diving = false, row = 44, focus = -1, dragging = -1, hot = -1;
+  let open = false, big = false, slide = 0, dark = false, diving = false, row = 44, focus = -1, dragging = -1, hot = -1;
 
-  const color: Row = { label: '물 색', kind: 'color' };
   const wave: Row = { label: '파도', kind: 'slider', get: () => settings.wave, set: (v) => { settings.wave = v; } };
+  const language: Row = { label: '언어', kind: 'lang' };
   const common: Row[] = [
     { label: '소리', kind: 'slider', get: () => (settings.muted ? 0 : settings.volume), set: (v) => { settings.volume = v; settings.muted = v === 0; } },
     { label: '그래픽', kind: 'level' },
     { label: '프레임 표시', kind: 'switch', get: () => settings.fps, flip: () => { settings.fps = !settings.fps; } },
     ...(document.fullscreenEnabled ? [{ label: '전체 화면', kind: 'switch', get: () => !!document.fullscreenElement, flip: toggleFullscreen } as Row] : []),
   ];
-  const again: Row = { label: '튜토리얼 다시 보기', kind: 'action', run: tutorial };
+  const again: Row = { label: '튜토리얼 다시 보기', kind: 'action', run: tutorial }, quit: Row = { label: '게임 종료', kind: 'action', run: exit };
   // 바닷속에서는 섬의 물 설정이 보이지 않으므로 빼 둔다
-  const rows = () => (diving ? common : [color, wave, ...common, ...(tutor ? [again] : [])]);
+  const rows = () => (big ? [language, wave, ...common] : diving ? [...common, language, quit] : [wave, ...common, language, again, quit]);
+  /** 하나를 고르는 줄의 보기와 지금 값 */
+  const options = (r: Row): { list: readonly (readonly [string, string])[]; now: string } | null => (r.kind === 'level' ? { list: LEVELS, now: settings.quality } : r.kind === 'lang' ? { list: LANGS, now: settings.lang } : null);
 
-  const TRACK = [104, W - PAD - 10];
-  const segment = (i: number, n: number, from: number) => { const w = (W - PAD - from) / n; return [from + i * w, w]; };
+  const track = () => [from + 14, W - PAD - 10];
+  const segment = (i: number, n: number) => { const w = (W - PAD - from) / n; return [from + i * w, w]; };
 
   const draw = () => {
     const t = tone(dark), list = rows();
     plate.draw((c) => {
-      sheet(c, W, plate.h, 18, t);
+      c.scale(zoom, zoom);
+      sheet(c, W, H, 18, t);
       shell(c, PAD + 9, 34, 10, t.accent);
       write(c, '설정', PAD + 28, 40, 20, t.ink);
       cross(c, W - 34, 33, t.ink);
@@ -57,12 +60,12 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
         const y = HEAD + i * row + row / 2;
         if (i === focus || i === hot) { c.beginPath(); c.roundRect(14, y - row / 2 + 2, W - 28, row - 4, 11); c.fillStyle = t.card; c.fill(); }
         if (i === focus) { c.strokeStyle = t.accent; c.lineWidth = 1.5; c.stroke(); }
-        write(c, r.label, PAD, y + 5, 15, t.ink);
+        write(c, r.label, PAD, y + 5, 15, t.ink, 'left', r.kind === 'action' || r.kind === 'switch' ? W - PAD * 2 - 52 : from - PAD - 4);
         if (r.kind === 'action') { // 오른쪽 화살표
           c.strokeStyle = t.accent; c.lineWidth = 2.6; c.lineCap = c.lineJoin = 'round';
           c.beginPath(); c.moveTo(W - PAD - 14, y - 6); c.lineTo(W - PAD - 7, y); c.lineTo(W - PAD - 14, y + 6); c.stroke();
         } else if (r.kind === 'slider') {
-          const [a, b] = TRACK, v = r.get(), x = a + (b - a) * v;
+          const [a, b] = track(), v = r.get(), x = a + (b - a) * v;
           c.lineCap = 'round';
           c.lineWidth = 6;
           for (const [to, ink] of [[b, t.card.replace(/0\.08/, '0.2')], [x, t.accent]] as const) { c.strokeStyle = ink; c.beginPath(); c.moveTo(a, y); c.lineTo(to, y); c.stroke(); }
@@ -74,14 +77,13 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
           c.beginPath(); c.roundRect(x, y - 12, 44, 24, 12); c.fillStyle = on ? t.accent : t.card.replace(/0\.08/, '0.24'); c.fill();
           c.beginPath(); c.arc(x + (on ? 32 : 12), y, 9, 0, 7); c.fillStyle = on ? t.onAccent : t.paper; c.fill();
         } else {
-          const items = r.kind === 'color' ? COLORS.map(([id, , name]) => [id, name]) : LEVELS, now = r.kind === 'color' ? settings.color : settings.quality;
+          const { list: items, now } = options(r)!;
           items.forEach(([id, name], k) => {
-            const [x, w] = segment(k, items.length, 84), on = id === now;
-            c.beginPath(); c.roundRect(x + 2, y - 15, w - 4, 30, 10);
+            const [x, w] = segment(k, items.length), on = id === now;
+            const tall = Math.min(30, row - 5);
+            c.beginPath(); c.roundRect(x + 2, y - tall / 2, w - 4, tall, 10);
             c.fillStyle = on ? t.accent : t.card; c.fill();
-            const swatch = r.kind === 'color' ? COLORS[k][1] : '';
-            if (swatch) { c.beginPath(); c.arc(x + 13, y, 5.5, 0, 7); c.fillStyle = swatch; c.fill(); c.strokeStyle = on ? t.onAccent : t.edge; c.lineWidth = 1.2; c.stroke(); }
-            write(c, name, x + w / 2 + (swatch ? 7 : 0), y + 5, swatch ? 12 : 13.5, on ? t.onAccent : t.ink, 'center');
+            write(c, name, x + w / 2, y + 5, 13.5, on ? t.onAccent : t.ink, 'center', w - 12);
           });
         }
       });
@@ -89,34 +91,41 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
   };
   document.addEventListener('fullscreenchange', () => { if (open) draw(); });
 
-  const place = () => plate.mesh.position.set(Math.round(stage.w - 18 - W / 2 + (1 - slide) * 40), Math.round(stage.h - 18 - plate.h / 2), 0);
+  const place = () => {
+    if (big) plate.mesh.position.set(Math.round(stage.w / 2), Math.round(stage.h / 2), 0);
+    else plate.mesh.position.set(Math.round(stage.w - 18 - W / 2 + (1 - slide) * 40), Math.round(stage.h - 18 - plate.h / 2), 0);
+    plate.mesh.scale.setScalar(big ? 0.93 + 0.07 * slide : 1);
+  };
   const layout = () => {
     const n = rows().length;
-    row = Math.max(30, Math.min(46, Math.floor((stage.h - 36 - HEAD - 20) / n)));
-    plate.resize(W, HEAD + n * row + 20);
+    [W, from] = big ? [460, 148] : [340, 100];
+    row = big ? 50 : Math.max(29, Math.min(46, Math.floor((stage.h - 36 - HEAD - 20) / n)));
+    H = HEAD + n * row + 20;
+    zoom = big ? Math.min(1.7, (stage.h < 600 ? stage.h - 20 : stage.h * 0.82) / H, (stage.w - 24) / W) : 1;
+    plate.resize(Math.round(W * zoom), Math.round(H * zoom));
     place();
     if (open) draw();
   };
   const commit = () => { changed(); draw(); };
-  const local = (x: number, y: number) => [x - plate.mesh.position.x + W / 2, y - (stage.h - plate.mesh.position.y) + plate.h / 2];
+  const local = (x: number, y: number) => [(x - plate.mesh.position.x) / zoom + W / 2, (y - (stage.h - plate.mesh.position.y)) / zoom + H / 2];
   const rowAt = (py: number) => { const i = Math.floor((py - HEAD) / row); return i >= 0 && i < rows().length ? i : -1; };
-  const within = (px: number, py: number) => px >= 0 && py >= 0 && px <= W && py <= plate.h;
+  const within = (px: number, py: number) => px >= 0 && py >= 0 && px <= W && py <= H;
   const slideTo = (px: number) => {
     const r = rows()[dragging];
     if (r?.kind !== 'slider') return;
-    r.set(Math.round(Math.min(1, Math.max(0, (px - TRACK[0]) / (TRACK[1] - TRACK[0]))) * 50) / 50);
+    r.set(Math.round(Math.min(1, Math.max(0, (px - track()[0]) / (track()[1] - track()[0]))) * 50) / 50);
     commit();
   };
   const pick = (r: Row, k: number) => {
-    if (r.kind === 'color') settings.color = COLORS[k][0];
-    if (r.kind === 'level') { settings.quality = LEVELS[k][0]; }
+    if (r.kind === 'level') settings.quality = LEVELS[k][0];
+    if (r.kind === 'lang') settings.lang = LANGS[k][0];
   };
 
   return {
     mesh: plate.mesh,
     get open() { return open; },
-    /** 시작 화면에서는 '튜토리얼 다시 보기'를 뺀다 */
-    set tutor(v: boolean) { tutor = v; },
+    /** 시작 화면: 한가운데에 크게 띄우고 튜토리얼과 종료 줄을 뺀다 */
+    set big(v: boolean) { big = v; slide = 0; layout(); },
     get dragging() { return dragging >= 0; },
     layout,
     toggle(on = !open): void {
@@ -128,7 +137,7 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
     /** 막대를 잡으면 손을 뗄 때까지 따라간다 */
     grab(x: number, y: number): void {
       const [px, py] = local(x, y), i = rowAt(py);
-      if (!open || !within(px, py) || px < TRACK[0] - 16 || rows()[i]?.kind !== 'slider') return;
+      if (!open || !within(px, py) || px < track()[0] - 16 || rows()[i]?.kind !== 'slider') return;
       dragging = i;
       focus = -1;
       slideTo(px);
@@ -143,13 +152,15 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
       focus = -1;
       if (r.kind === 'action') { this.toggle(false); r.run(); return; }
       if (r.kind === 'switch') r.flip();
-      else { const n = r.kind === 'color' ? COLORS.length : LEVELS.length, k = Math.floor((px - 84) / ((W - PAD - 84) / n)); if (k < 0 || k >= n) return; pick(r, k); }
+      else { const n = options(r)!.list.length, k = Math.floor((px - from) / ((W - PAD - from) / n)); if (k < 0 || k >= n) return; pick(r, k); }
       commit();
     },
     hover(x: number, y: number): void {
       const [px, py] = local(x, y), i = open && within(px, py) ? rowAt(py) : -1;
       if (i !== hot) { hot = i; if (open) draw(); }
     },
+    /** 누를 수 있는 것 위에 있는지 */
+    over(x: number, y: number): boolean { const [px, py] = local(x, y); return open && within(px, py) && (rowAt(py) >= 0 || (py < HEAD && px > W - 62)); },
     /** 방향키로 고르고 바꾼다. 처리했으면 true */
     key(code: string): boolean {
       const list = rows(), r = list[focus], d = code === 'ArrowRight' ? 1 : code === 'ArrowLeft' ? -1 : 0;
@@ -159,8 +170,8 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
       else if (r.kind === 'switch' && (d || code === 'Enter' || code === 'Space')) r.flip();
       else if (r.kind === 'slider' && d) r.set(Math.min(1, Math.max(0, Math.round((r.get() + d * 0.1) * 50) / 50)));
       else if (d && r.kind !== 'slider' && r.kind !== 'switch') {
-        const now = r.kind === 'color' ? COLORS.findIndex(([id]) => id === settings.color) : LEVELS.findIndex(([id]) => id === settings.quality);
-        pick(r, Math.min((r.kind === 'color' ? COLORS : LEVELS).length - 1, Math.max(0, now + d)));
+        const { list, now } = options(r)!;
+        pick(r, Math.min(list.length - 1, Math.max(0, list.findIndex(([id]) => id === now) + d)));
       } else return d !== 0;
       commit();
       return true;

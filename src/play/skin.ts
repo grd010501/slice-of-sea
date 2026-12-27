@@ -1,4 +1,5 @@
 import { FONT, GROW } from './plate';
+import { halve, language, tr } from './words';
 
 /** 화면 안 판과 버튼의 모양: 테두리 없는 조개빛 종이. 밤에는 남색 종이 */
 export interface Tone { ink: string; soft: string; paper: string; card: string; accent: string; onAccent: string; edge: string }
@@ -52,11 +53,22 @@ export function shell(c: C, x: number, y: number, r: number, color: string): voi
   c.restore();
 }
 
-export function write(c: C, text: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left'): void {
+/** room을 주면 옮긴 말이 길어도 그 폭 안에 들어가게 줄인다 */
+export function write(c: C, text: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left', room = 0): void {
   c.font = `700 ${size * GROW}px ${FONT}`;
+  if (room) c.font = `700 ${size * GROW * Math.min(1, room / c.measureText(text).width)}px ${FONT}`;
   c.textAlign = align;
   c.fillStyle = color;
   c.fillText(text, x, y);
+}
+
+/** 그림 아래의 이름. 폭을 넘으면 줄이고, 옮긴 말이 많이 길면 두 줄로 위로 쌓는다. y는 마지막 줄의 자리 */
+export function caption(c: C, text: string, x: number, y: number, size: number, width: number, color: string, align: CanvasTextAlign = 'left'): void {
+  write(c, '', 0, 0, size, color);
+  const measure = (t: string) => c.measureText(t).width, part = width / measure(text);
+  if (language() === 'ko' || part >= 0.84) return write(c, text, x, y, size * Math.min(1, part), color, align);
+  const lines = halve(tr(text), measure), small = size * Math.min(0.86, ...lines.map((t) => width / measure(t)));
+  lines.forEach((t, i) => write(c, t, x, y + (lines.length > 1 ? 2 : 0) - (lines.length - 1 - i) * small * 1.16, small, color, align));
 }
 
 /** 조개를 새긴 동전 */

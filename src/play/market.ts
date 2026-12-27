@@ -8,7 +8,7 @@ import { Plate } from './plate';
 import { isBare } from './recipes';
 import type { Game } from './save';
 import { createSeller } from './seller';
-import { coin, cross, pager, sheet, tone, write } from './skin';
+import { caption, coin, cross, pager, sheet, tone, write } from './skin';
 
 type Kind = 'dish' | 'fish';
 interface Goods { kind: Kind; i: number; name: string; price: number }
@@ -89,7 +89,7 @@ export function createMarket(album: Album, game: Game, today: () => number, sold
         box(x, y, w, h, 14, card);
         if (g === chosen) { c.strokeStyle = accent; c.lineWidth = 2; c.stroke(); }
         picture(g, x + (w - size) / 2, y + 3, size, n ? 1 : 0.35);
-        fit(g.name, x + w / 2, y + h - 27, 13.5, w - 12, n ? ink : soft, 'center');
+        caption(c, g.name, x + w / 2, y + h - 27, 13.5, w - 12, n ? ink : soft, 'center');
         if (n) money(worth(g, 1), x + w / 2, y + h - 9, 13, gold, true); else write(c, '다 팔았어요', x + w / 2, y + h - 9, 12.5, soft, 'center');
         if (n) {
           const label = String(n), bw = 15 + label.length * 7;

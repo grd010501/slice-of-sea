@@ -242,9 +242,10 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
       card.draw((c) => {
         pad(c, 0, 0, 380, 150, 26, paper);
         write(c, '완성!', 24, 42, 26, ink);
-        fit(c, m.name, 104, 42, 18, 250, soft);
-        write(c, `${coins(bill.pay)}코인을 받았어요`, 24, 70, 16, accent);
-        const from = 36 + c.measureText(`${coins(bill.pay)}코인을 받았어요`).width;
+        const after = Math.max(104, 36 + c.measureText('완성!').width);
+        fit(c, m.name, after, 42, 18, 354 - after, soft);
+        write(c, `${coins(bill.pay)}코인을 받았어요`, 24, 70, 16, accent, 'left', 186);
+        const from = 36 + Math.min(186, c.measureText(`${coins(bill.pay)}코인을 받았어요`).width);
         const why = raw && burnt ? '제대로 익지 않아서' : raw ? '덜 익어서' : '너무 익어서', tip = bill.tip ? `${perfect ? '솜씨가 좋아서' : '빨리 나와서'} 팁 ${coins(bill.tip)}코인` : '';
         if (bill.cut) fit(c, `${why} ${coins(bill.cut)}코인 깎였어요`, from, 70, 14.5, 356 - from, dark ? '#ff9d86' : '#cf4129');
         else if (tip) fit(c, tip, from, 70, 14.5, 356 - from, soft);

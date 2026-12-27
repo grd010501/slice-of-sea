@@ -6,7 +6,8 @@ import type { Album } from './photo';
 import { FONT, GROW, Plate } from './plate';
 import { MENUS, canCook } from './menus';
 import { type Stock, isBare, isOpen, seasoning } from './recipes';
-import { cross, lock, pager, sheet, shell, tone, write } from './skin';
+import { caption, cross, lock, pager, sheet, shell, tone, write } from './skin';
+import { language } from './words';
 
 export const UNIT = (s: Species) => (s.id === 'wakame' || s.id === 'kelp' ? '묶음' : s.habit === 'bed' ? '개' : '마리');
 
@@ -47,13 +48,16 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       sheet(c, W, H, 22, look);
       shell(c, 38, 36, 11, accent);
       text('도감', 60, 44, 24);
-      ([['fish', '해산물', 78], ['dish', '요리', 62]] as const).forEach(([to, label, w], i) => {
-        const x = 118 + i * 84, on = mode === to;
+      let x = Math.max(118, 74 + c.measureText('도감').width);
+      for (const [to, label] of [['fish', '해산물'], ['dish', '요리']] as const) {
+        write(c, '', 0, 0, 15, ink);
+        const w = c.measureText(label).width + 30, on = mode === to;
         box(x, 20, w, 32, 16, on ? accent : card);
         text(label, x + w / 2, 41.5, 15, on ? look.onAccent : ink, 'center');
         zones.push({ x: x - 2, y: 12, w: w + 4, h: 46, act: () => turnTo(to) });
-      });
-      text(mode === 'fish' ? `${seen.size} / ${TOTAL}종` : `${MENUS.length}가지`, 276, 42, 15, soft);
+        x += w + 6;
+      }
+      text(mode === 'fish' ? `${seen.size} / ${TOTAL}종` : `${MENUS.length}가지`, x + 10, 42, 15, soft);
       cross(c, W - 40, 36, ink);
       zones.push({ x: W - 60, y: 8, w: 52, h: 52, act: () => { open = false; } });
 
@@ -77,11 +81,11 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
             box(x, v, cell, h, 9, look.paper);
             o.icon(x + 4, v + 1, h - 2);
             write(c, o.have, x + cell - 8, v + h / 2 + 5, type, o.ok ? accent : soft, 'right');
-            fit(o.name, x + h + 8, v + h / 2 + 5, type, cell - h - 24 - c.measureText(o.have).width, ink);
+            fit(o.name, x + h + (tall ? 8 : 5), v + h / 2 + 5, type, cell - h - (tall ? 24 : 18) - c.measureText(o.have).width, ink);
           });
           y += Math.ceil(list.length / across) * high;
         };
-        part('해산물', m.makes > 1 ? `한 번에 ${m.makes}접시` : '한 접시에', m.needs.map(({ s, n }) => ({ name: `${s.name} ${n}${UNIT(s)}`, icon: (x, v, size) => album.creature(c, SPECIES.indexOf(s), x, v, size, true), have: `보유 ${owned[s.id] ?? 0}`, ok: (owned[s.id] ?? 0) + (cuts[s.id] ?? 0) >= n / m.makes - 1e-6 })));
+        part('해산물', m.makes > 1 ? `한 번에 ${m.makes}접시` : '한 접시에', m.needs.map(({ s, n }) => ({ name: `${s.name} ${n}${UNIT(s)}`, icon: (x, v, size) => album.creature(c, SPECIES.indexOf(s), x, v, size, true), have: tall || language() === 'ko' ? `보유 ${owned[s.id] ?? 0}` : String(owned[s.id] ?? 0), ok: (owned[s.id] ?? 0) + (cuts[s.id] ?? 0) >= n / m.makes - 1e-6 })));
         part('양념과 부재료', isBare(m) ? '없어도 만들 수 있어요' : '한 접시에 하나씩', seasoning(m).map((name) => {
           const own = goods[name] ?? 0, more = basket.get(name) ?? 0;
           return { name, icon: (x, v, size) => album.item(c, name, x, v, size), have: !more ? `${own}개` : own ? `${own}개 +${more}` : `담음 ${more}`, ok: own + more > 0 };
@@ -95,7 +99,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
         box(x, y, w, h, 14, card);
         if (i === dish) { c.strokeStyle = accent; c.lineWidth = 2; c.stroke(); }
         album.dish(c, i, x + (w - size) / 2, y + 3, size, ready ? 1 : 0.62);
-        fit(m.name, x + w / 2, y + h - 9, 13, w - 10, ready ? ink : soft, 'center');
+        caption(c, m.name, x + w / 2, y + h - 9, 13, w - 10, ready ? ink : soft, 'center');
         zones.push({ x, y, w, h, act: () => { dish = i; } });
       } else for (let k = 0; k < per; k++) {
         const i = page * per + k, s = SPECIES[i];
@@ -104,7 +108,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
         box(x, y, w, h, 14, card);
         if (i === chosen) { c.strokeStyle = accent; c.lineWidth = 2; c.stroke(); }
         album.creature(c, i, x + (w - size) / 2, y + 3, size, known);
-        text(known ? s.name : '???', x + w / 2, y + h - 9, 13, known ? ink : soft, 'center');
+        caption(c, known ? s.name : '???', x + w / 2, y + h - 9, 13, w - 6, known ? ink : soft, 'center');
         if (known) {
           const n = String(owned[s.id] ?? 0), bw = 14 + n.length * 7;
           box(x + w - bw - 5, y + 5, bw, 19, 9.5, accent);
@@ -122,8 +126,10 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       const art = tall ? 200 : wide ? 92 : 112, tx = tall ? dx + side / 2 : dx + art + 26, align = tall ? 'center' : 'left';
       album.creature(c, chosen, tall ? dx + (side - art) / 2 : dx + 10, dy + (tall ? 8 : 6), art, known);
       let y = tall ? dy + art + 36 : dy + 38;
-      text(known ? s.name : '???', tx, y, 23, ink, align);
-      const rank = RANKS[s.rank], tag = rank.name, stars = `난이도 ${'★'.repeat(s.level)}${'☆'.repeat(5 - s.level)}`, size = tall ? 14 : 13; // 급은 색 이름표로
+      fit(known ? s.name : '???', tx, y, 23, tall ? side - 24 : side - art - 36, ink, align);
+      const rank = RANKS[s.rank], tag = rank.name, stars = `난이도 ${'★'.repeat(s.level)}${'☆'.repeat(5 - s.level)}`, roomy = tall ? 14 : 13;
+      write(c, '', 0, 0, roomy, ink);
+      const size = roomy * Math.min(1, ((tall ? side - 20 : side - art - 34) - 26) / (c.measureText(tag).width + c.measureText(stars).width)); // 급은 색 이름표로
       write(c, '', 0, 0, size, ink);
       const tw = c.measureText(tag).width + 16, from = align === 'center' ? tx - (tw + 10 + c.measureText(stars).width) / 2 : tx;
       y += 26;
@@ -138,7 +144,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
           const x = dx + 20 + (wide ? 0 : (i % 2) * (side / 2 - 8)), v = y + 28 + (wide ? i * (tall ? 27 : 24) : Math.floor(i / 2) * 25), shut = !isOpen(MENUS.find((o) => o.name === m)!, goods);
           if (shut) lock(c, x + 7, v - 5, 7, soft);
           zones.push({ x: x - 6, y: v - 19, w: wide ? side - 28 : side / 2 - 10, h: 25, act: () => { dish = MENUS.findIndex((o) => o.name === m); turnTo('dish'); seek = true; } });
-          text(dishes[m] ? `${m}  ${dishes[m]}접시` : m, x + (shut ? 21 : 0), v, tall ? 17 : 15, dishes[m] ? accent : shut ? soft : ink);
+          fit(dishes[m] ? `${m}  ${dishes[m]}접시` : m, x + (shut ? 21 : 0), v, tall ? 17 : 15, (wide ? side - 34 : side / 2 - 26) - (shut ? 21 : 0), dishes[m] ? accent : shut ? soft : ink);
         });
       } else if (s.temper !== 'calm' && tall) text('건드리면 덤벼들 수 있어요', tx, y + 28, 14, soft, 'center');
     });

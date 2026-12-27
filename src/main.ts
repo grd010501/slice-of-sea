@@ -27,7 +27,9 @@ import { type Level, QUALITY, loadSettings, pixelRatio, saveSettings } from './p
 import type { Report } from './play/service';
 import { createSettle } from './play/settle';
 import { Sound } from './play/sound';
+import { relabel } from './play/names';
 import { createTitle } from './play/title';
+import { language, setLanguage } from './play/words';
 import { createBoat } from './props/boat';
 import { createDock } from './props/dock';
 import { createFish } from './props/fish';
@@ -56,11 +58,12 @@ const fish = createFish();
 const lamps = createLamps();
 const game = loadGame();
 const settings = loadSettings();
+setLanguage(settings.lang);
 const daylight = createDaylight(scene, lights.sun, lights.sky, water.sunDirection, game.time);
 const sound = new Sound();
 /** 시작 화면. 입력을 게임보다 먼저 받아야 하므로 가장 먼저 만든다 */
 const title = await createTitle(hasGame(), {
-  start: () => { resetGame(game); daylight.now = game.time; today = daylight.day; codex.refresh(); save(); },
+  start: () => { resetGame(game); daylight.now = game.time; today = daylight.day; codex.refresh(); shop.drop(); guide.forget(); trader.vanish(); island.reset(); save(); },
   press: (x, y) => { sound.wake(); if (!stage.touch) arrow.press(x, y); },
   sound: () => sound.take(),
 });
@@ -307,7 +310,7 @@ const callTrader = () => {
 /** 설정을 게임에 적용하고 저장한다 */
 let level: Level | null = null;
 const applySettings = () => {
-  water.setColor(settings.color);
+  if (settings.lang !== language()) { setLanguage(settings.lang); relabel(); hud.layout(); }
   water.wave = settings.wave;
   sound.setVolume(settings.muted ? 0 : settings.volume);
   saveSettings(settings);
@@ -322,7 +325,18 @@ const applySettings = () => {
   lobby?.resize(stage.w, stage.h, renderer.getPixelRatio());
   frame = 0; // 새 그림자를 곧바로 그린다
 };
-const panel = createPanel(settings, applySettings, () => guide.restart());
+const panel = createPanel(settings, applySettings, () => guide.restart(), () => hud.question('exit'));
+/** 게임을 저장하고 시작 화면으로 돌아간다. out이면 게임을 끈다 */
+const exit = (out: boolean) => {
+  sound.take();
+  hud.ask(null);
+  hud.endTalk();
+  if (diving) sea!.life.rest();
+  shake = 0;
+  moveTo(false);
+  save();
+  title.show(out);
+};
 const mute = () => { settings.muted = !settings.muted; applySettings(); panel.refresh(); };
 const hud = createHud({
   nextDay,
@@ -337,7 +351,7 @@ const hud = createHud({
     else if (choice === 'close') { sound.tick(); hud.endTalk(); }
     else { sound.tick(); ({ stock: openStore, buy: openShop, sell: openStall })[choice](); }
   },
-  shop: meetTrader,
+  shop: meetTrader, exit,
 }, codex, kitchen, market, shop, store, panel, guide, settle);
 title.attach(panel);
 const coral = createReef(), house = createHouse(), foliage = createFoliage();
@@ -390,7 +404,8 @@ window.addEventListener('wheel', (e) => {
 }, true);
 /** Esc: 펼친 것을 닫는다. 바닷속에서는 섬으로 돌아갈지 묻고, 로비에서는 맵으로 돌아가고, 섬에서는 설정을 연다 */
 const escape = () => {
-  if (codex.open) openCodex();
+  if (hud.leaving) hud.question(null);
+  else if (codex.open) openCodex();
   else if (kitchen.open) openKitchen();
   else if (market.open) openStall();
   else if (shop.open) openShop();
@@ -399,7 +414,7 @@ const escape = () => {
   else if (hud.busy) return;
   else if (panel.open) panel.toggle(false);
   else if (hud.talking) hud.endTalk();
-  else if (diving) hud.askLeave(!hud.leaving);
+  else if (diving) hud.question('leave');
   else if (indoors) visit(false);
   else { hud.ask(null); panel.toggle(true); }
 };

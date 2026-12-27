@@ -1,0 +1,255 @@
+정어리|Sardine|イワシ
+전갱이|Horse Mackerel|アジ
+고등어|Mackerel|サバ
+흰동가리|Clownfish|カクレクマノミ
+옐로탱|Yellow Tang|キイロハギ
+블루탱|Blue Tang|ナンヨウハギ
+나비고기|Butterflyfish|チョウチョウウオ
+송어|Trout|マス
+연어|Salmon|サケ
+방어|Yellowtail|ブリ
+참돔|Red Sea Bream|マダイ
+붉은퉁돔|Red Snapper|フエダイ
+돌돔|Striped Beakfish|イシダイ
+농어|Sea Bass|スズキ
+우럭|Rockfish|クロソイ
+대구|Cod|タラ
+능성어|Grouper|マハタ
+삼치|Spanish Mackerel|サワラ
+만새기|Mahi Mahi|シイラ
+갈치|Hairtail|タチウオ
+장어|Eel|ウナギ
+복어|Pufferfish|フグ
+광어|Flounder|ヒラメ
+꼬치고기|Barracuda|カマス
+참치|Tuna|マグロ
+황새치|Swordfish|メカジキ
+청새치|Marlin|マカジキ
+흰다리새우|Whiteleg Shrimp|バナメイエビ
+바닷가재|Lobster|ロブスター
+꽃게|Blue Crab|ワタリガニ
+대게|Snow Crab|ズワイガニ
+소라게|Hermit Crab|ヤドカリ
+문어|Octopus|タコ
+오징어|Squid|イカ
+가리비|Scallop|ホタテ
+굴|Oyster|カキ
+홍합|Mussel|ムール貝
+바지락|Clam|アサリ
+전복|Abalone|アワビ
+소라|Turban Shell|サザエ
+성게|Sea Urchin|ウニ
+해삼|Sea Cucumber|ナマコ
+불가사리|Starfish|ヒトデ
+해마|Seahorse|タツノオトシゴ
+미역|Wakame|ワカメ
+다시마|Kelp|昆布
+해파리|Jellyfish|クラゲ
+보라해파리|Purple Jellyfish|ムラサキクラゲ
+가오리|Stingray|エイ
+만타가오리|Manta Ray|マンタ
+바다거북|Sea Turtle|ウミガメ
+돌고래|Dolphin|イルカ
+흑기흉상어|Blacktip Shark|ツマグロ
+귀상어|Hammerhead|シュモクザメ
+범고래|Orca|シャチ
+고래상어|Whale Shark|ジンベエザメ
+혹등고래|Humpback Whale|ザトウクジラ
+일반|Common|ふつう
+고급|Fine|上級
+희귀|Rare|レア
+전설|Legendary|伝説
+정어리 구이|Grilled Sardines|イワシの塩焼き
+정어리 파스타|Sardine Pasta|イワシのパスタ
+정어리 토스트|Sardine Toast|イワシのトースト
+전갱이 튀김|Fried Horse Mackerel|アジフライ
+전갱이 초밥|Horse Mackerel Sushi|アジの握り
+아지후라이 버거|Aji Fry Burger|アジフライバーガー
+고등어 소금구이|Salt Grilled Mackerel|サバの塩焼き
+고등어 조림|Braised Mackerel|サバの煮付け
+고등어 봉초밥|Pressed Mackerel Sushi|サバの棒寿司
+바삭 통튀김|Crispy Whole Fish|丸ごとカリカリ揚げ
+산호초 부야베스|Coral Reef Bouillabaisse|サンゴ礁のブイヤベース
+코코넛 생선 카레|Coconut Fish Curry|ココナッツフィッシュカレー
+바나나잎 구이|Banana Leaf Grill|バナナの葉包み焼き
+허브 버터구이|Herb Butter Fish|ハーブバター焼き
+열대어 세비체|Tropical Ceviche|熱帯魚のセビーチェ
+미니 피시 타코|Mini Fish Tacos|ミニフィッシュタコス
+송어 회|Trout Sashimi|マスの刺身
+송어 스테이크|Trout Steak|マスのステーキ
+훈제 송어 샐러드|Smoked Trout Salad|スモークトラウトサラダ
+연어 스테이크|Salmon Steak|サーモンステーキ
+연어 덮밥|Salmon Rice Bowl|サーモン丼
+훈제 연어 베이글|Smoked Salmon Bagel|スモークサーモンベーグル
+방어 회|Yellowtail Sashimi|ブリの刺身
+방어 데리야키|Teriyaki Yellowtail|ブリの照り焼き
+방어 머리구이|Grilled Yellowtail Head|ブリのカブト焼き
+참돔 솥밥|Sea Bream Pot Rice|鯛めし
+참돔 카르파초|Sea Bream Carpaccio|鯛のカルパッチョ
+소금 가마구이|Salt Baked Fish|塩釜焼き
+통돔 허브구이|Herb Roasted Snapper|フエダイのハーブ焼き
+붉은퉁돔 찜|Steamed Red Snapper|フエダイの蒸し物
+피시 타코|Fish Tacos|フィッシュタコス
+돌돔 회|Beakfish Sashimi|イシダイの刺身
+돌돔 맑은탕|Clear Beakfish Soup|イシダイの潮汁
+농어 버터구이|Butter Sea Bass|スズキのバター焼き
+농어 카르파초|Sea Bass Carpaccio|スズキのカルパッチョ
+우럭 매운탕|Spicy Rockfish Stew|ソイの辛口鍋
+우럭 튀김|Fried Rockfish|ソイの唐揚げ
+우럭 간장찜|Soy Braised Rockfish|ソイの醤油煮
+피시 앤 칩스|Fish and Chips|フィッシュアンドチップス
+대구탕|Cod Stew|タラ鍋
+대구 크림 그라탱|Creamy Cod Gratin|タラのクリームグラタン
+장어 덮밥|Eel Rice Bowl|うな丼
+장어 소금구이|Salt Grilled Eel|ウナギの白焼き
+복어 튀김|Fried Pufferfish|フグの唐揚げ
+복어 맑은탕|Clear Pufferfish Soup|フグちり
+광어 회|Flounder Sashimi|ヒラメの刺身
+광어 초밥|Flounder Sushi|ヒラメの握り
+광어 뫼니에르|Flounder Meuniere|ヒラメのムニエル
+능성어 찜|Steamed Grouper|マハタの蒸し物
+능성어 스테이크|Grouper Steak|マハタのステーキ
+삼치 구이|Grilled Spanish Mackerel|サワラの塩焼き
+삼치 데리야키|Teriyaki Spanish Mackerel|サワラの照り焼き
+마히마히 스테이크|Mahi Mahi Steak|マヒマヒステーキ
+하와이안 피시 버거|Hawaiian Fish Burger|ハワイアンフィッシュバーガー
+갈치 구이|Grilled Hairtail|タチウオの塩焼き
+갈치 조림|Braised Hairtail|タチウオの辛煮
+꼬치고기 직화구이|Flame Grilled Barracuda|カマスの直火焼き
+코코넛 피시 스튜|Coconut Fish Stew|ココナッツフィッシュシチュー
+참치 뱃살 초밥|Fatty Tuna Sushi|大トロの握り
+참치 타다키|Tuna Tataki|マグロのたたき
+참치 스테이크|Tuna Steak|マグロステーキ
+황새치 스테이크|Swordfish Steak|メカジキステーキ
+황새치 케밥|Swordfish Kebab|メカジキのケバブ
+청새치 스테이크|Marlin Steak|マカジキステーキ
+훈제 청새치|Smoked Marlin|マカジキの燻製
+새우 소금구이|Salt Grilled Shrimp|エビの塩焼き
+감바스|Garlic Shrimp|エビのアヒージョ
+새우튀김|Fried Shrimp|エビフライ
+랍스터 버터구이|Butter Lobster|ロブスターのバター焼き
+랍스터 롤|Lobster Roll|ロブスターロール
+랍스터 비스크|Lobster Bisque|ロブスタービスク
+꽃게탕|Spicy Crab Stew|ワタリガニの辛口鍋
+간장게장|Soy Marinated Crab|カンジャンケジャン
+꽃게 로제 파스타|Crab Rose Pasta|カニのロゼパスタ
+게살 볶음밥|Crab Fried Rice|カニチャーハン
+대게 찜|Steamed Snow Crab|蒸しズワイガニ
+대게 그라탱|Snow Crab Gratin|ズワイガニのグラタン
+소라게 해물탕|Hermit Crab Stew|ヤドカリの海鮮鍋
+갑각류 육수|Shellfish Stock|甲殻類のだし
+문어 숙회|Poached Octopus|ゆでダコ
+가리비 버터구이|Butter Scallops|ホタテのバター焼き
+타코야키|Takoyaki|たこ焼き
+먹물 리소토|Squid Ink Risotto|イカ墨リゾット
+소라 숙회|Poached Turban Shell|ゆでサザエ
+오징어 볶음|Spicy Squid Stir Fry|イカのピリ辛炒め
+뮐 프리트|Moules Frites|ムール・フリット
+가리비 관자 리소토|Scallop Risotto|ホタテのリゾット
+오징어순대|Stuffed Squid|イカのスンデ
+굴 튀김|Fried Oysters|カキフライ
+갈리시아식 문어|Galician Octopus|タコのガリシア風
+굴국밥|Oyster Rice Soup|カキのクッパ
+생굴 플래터|Raw Oyster Platter|生ガキプラッター
+홍합탕|Mussel Soup|ムール貝のスープ
+빠에야|Paella|パエリア
+봉골레 파스타|Vongole Pasta|ボンゴレパスタ
+클램 차우더|Clam Chowder|クラムチャウダー
+전복죽|Abalone Porridge|アワビ粥
+전복 버터구이|Butter Abalone|アワビのバター焼き
+전복 솥밥|Abalone Pot Rice|アワビの釜飯
+바지락 칼국수|Clam Noodle Soup|アサリのカルグクス
+소라 구이|Grilled Turban Shell|サザエのつぼ焼き
+소라 무침|Spicy Turban Shell Salad|サザエの辛味和え
+성게 크림 파스타|Sea Urchin Cream Pasta|ウニクリームパスタ
+성게알 덮밥|Sea Urchin Rice Bowl|ウニ丼
+성게 미역국|Sea Urchin Wakame Soup|ウニのワカメスープ
+해삼 물회|Chilled Sea Cucumber|ナマコの冷やし刺身
+해삼 볶음|Stir Fried Sea Cucumber|ナマコ炒め
+불가사리 꼬치|Starfish Skewer|ヒトデの串焼き
+바다 모둠 튀김|Assorted Seafood Fry|海の幸の盛り合わせ揚げ
+해마 보양탕|Seahorse Tonic Soup|タツノオトシゴの滋養スープ
+해마주|Seahorse Wine|タツノオトシゴ酒
+미역국|Wakame Soup|ワカメスープ
+미역 초무침|Vinegared Wakame|ワカメの酢の物
+해초 샐러드|Seaweed Salad|海藻サラダ
+다시마 육수|Kelp Broth|昆布だし
+다시마 쌈|Kelp Rice Wraps|昆布の包みご飯
+다시마 튀각|Crispy Fried Kelp|揚げ昆布
+해파리냉채|Chilled Jellyfish|クラゲの冷菜
+해파리 샐러드|Jellyfish Salad|クラゲサラダ
+해파리 콩국수|Jellyfish Soy Noodles|クラゲの豆乳麺
+해파리 무침|Spicy Jellyfish|クラゲの辛味和え
+가오리찜|Braised Stingray|エイの辛蒸し
+가오리 회무침|Spicy Stingray Sashimi|エイ刺しの辛味和え
+홍어 삼합|Skate Trio Platter|エイの三合
+바다거북 수프|Sea Turtle Soup|ウミガメのスープ
+거북 스튜|Turtle Stew|カメのシチュー
+만타 스테이크|Manta Steak|マンタステーキ
+가오리 날개 튀김|Fried Ray Wing|エイヒレの唐揚げ
+돌고래 스튜|Dolphin Stew|イルカのシチュー
+돌고래 육포|Dolphin Jerky|イルカのジャーキー
+상어 스테이크|Shark Steak|サメステーキ
+상어 꼬치구이|Shark Skewers|サメの串焼き
+귀상어 스테이크|Hammerhead Steak|シュモクザメステーキ
+상어 어묵|Shark Fish Cakes|サメのかまぼこ
+범고래 스테이크|Orca Steak|シャチステーキ
+바다의 왕 연회 코스|King of the Sea Banquet|海の王の宴会コース
+고래상어 찜|Steamed Whale Shark|ジンベエザメの蒸し物
+바다 거인 만찬|Sea Giant Feast|海の巨人の晩餐
+고래 수육|Boiled Whale|ゆでクジラ
+고래 육회|Whale Tartare|クジラのユッケ
+소금|Salt|塩
+후추|Pepper|こしょう
+설탕|Sugar|砂糖
+고춧가루|Chili Flakes|粉唐辛子
+카레가루|Curry Powder|カレー粉
+강황|Turmeric|ターメリック
+빵가루|Breadcrumbs|パン粉
+참깨|Sesame|ごま
+쌀|Rice|米
+밀가루|Flour|小麦粉
+파스타면|Pasta|パスタ
+국수|Noodles|麺
+간장|Soy Sauce|醤油
+식초|Vinegar|酢
+식용유|Cooking Oil|サラダ油
+올리브유|Olive Oil|オリーブ油
+참기름|Sesame Oil|ごま油
+맛술|Mirin|みりん
+화이트와인|White Wine|白ワイン
+우유|Milk|牛乳
+생크림|Cream|生クリーム
+콩물|Soy Milk|豆乳
+코코넛밀크|Coconut Milk|ココナッツミルク
+마요네즈|Mayonnaise|マヨネーズ
+고추장|Gochujang|コチュジャン
+된장|Soybean Paste|味噌
+고추냉이|Wasabi|わさび
+마늘|Garlic|にんにく
+양파|Onion|玉ねぎ
+생강|Ginger|しょうが
+대파|Green Onion|長ねぎ
+고추|Chili|唐辛子
+무|Radish|大根
+감자|Potato|じゃがいも
+토마토|Tomato|トマト
+레몬|Lemon|レモン
+버섯|Mushroom|きのこ
+허브|Herbs|ハーブ
+채소|Greens|野菜
+빵|Bread|パン
+또띠아|Tortilla|トルティーヤ
+김|Seaweed Sheet|のり
+김치|Kimchi|キムチ
+버터|Butter|バター
+치즈|Cheese|チーズ
+두부|Tofu|豆腐
+달걀|Egg|卵
+도마와 칼|Board and Knife|まな板と包丁
+후라이팬|Frying Pan|フライパン
+냄비|Pot|鍋
+찜기|Steamer|蒸し器
+그릴팬|Grill Pan|グリルパン
+그라탱 그릇|Gratin Dish|グラタン皿
+튀김 냄비|Deep Fryer|揚げ鍋

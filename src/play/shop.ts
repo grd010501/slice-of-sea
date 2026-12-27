@@ -5,7 +5,8 @@ import type { Album } from './photo';
 import { Plate } from './plate';
 import type { Game } from './save';
 import { createSeller } from './seller';
-import { coin, cross, pager, sheet, tone, write } from './skin';
+import { caption, coin, cross, pager, sheet, tone, write } from './skin';
+import { language } from './words';
 import type { Sound } from './sound';
 
 const TABS: [string, string][] = [
@@ -78,7 +79,9 @@ export function createShop(album: Album, game: Game, sound: Sound, visit: Visit)
       zones.push({ x: W - 60, y: 8, w: 52, h: 48, act: () => { open = false; } });
       money(game.money, W - 72, tall ? 45 : 38, tall ? 19 : 16, ink);
       let tx = gx;
-      const pad = tall ? 26 : 16, size = tall ? 15 : 12.5, th = tall ? 32 : 26, spare = (() => { write(c, '', 0, 0, size, ink); return Math.max(0, gw - TABS.reduce((sum, [t]) => sum + c.measureText(t).width + pad + 6, -6)); })();
+      const pad = tall ? 26 : 16, big = tall ? 15 : 12.5, th = tall ? 32 : 26;
+      write(c, '', 0, 0, big, ink);
+      const words = TABS.reduce((sum, [t]) => sum + c.measureText(t).width, 0), rest = gw - TABS.length * (pad + 6) + 6, size = big * Math.min(1, rest / words), spare = Math.max(0, rest - words); // 옮긴 말이 길면 글씨를 줄인다
       TABS.forEach(([label], i) => {
         write(c, '', 0, 0, size, ink);
         const w = c.measureText(label).width + pad + Math.min(16, spare / TABS.length), on = i === tab;
@@ -98,7 +101,7 @@ export function createShop(album: Album, game: Game, sound: Sound, visit: Visit)
         c.globalAlpha = 1;
         if (own) { const t = `${coins(own)}개`; write(c, '', 0, 0, 11.5, ink); const bw = c.measureText(t).width + 13; box(x + w - bw - 5, y + 5, bw, 20, 10, look.paper); write(c, t, x + w - 5 - bw / 2, y + 19, 11.5, accent, 'center'); }
         const ny = y + h - foot + (tall ? 18 : 13), ns = tall ? 15 : 12.5, wide = money(price, x + w - 8, ny, tall ? 13.5 : 11.5, gold);
-        fit(item, x + 8, ny, ns, w - wide - 21, ink);
+        caption(c, item, x + 8, ny, ns, w - wide - 21, ink);
         const r = tall ? 17 : 14, more = tall ? 25 : 22, by = y + h - more - (tall ? 8 : 6), cy = by - r - (tall ? 7 : 5), half = (w - 21) / 2;
         knob(x + 8 + r, cy, r, false, n > 0, () => change(item, -1));
         knob(x + w - 8 - r, cy, r, true, can(1), () => change(item, 1));
@@ -122,7 +125,7 @@ export function createShop(album: Album, game: Game, sound: Sound, visit: Visit)
         const y = from + k * step, h = step - 5, mid = y + h / 2, type = tall ? 14.5 : 12;
         box(dx + 9, y, side - 18, h, 10, pale);
         album.item(c, name, dx + 12, y + 1, h - 2);
-        const wide = money(GOODS[name] * n, dx + side - h - 9, mid + 5, type - 1, gold), room = side - h * 2 - wide - 30;
+        const wide = tall || language() === 'ko' ? money(GOODS[name] * n, dx + side - h - 9, mid + 5, type - 1, gold) : 0, room = side - h * 2 - wide - 30; // 좁은 화면의 옮긴 말은 이름이 읽히도록 금액을 아래 합계에만 쓴다
         write(c, String(n), dx + side - h - 14 - wide, mid + 5, type, accent, 'right');
         fit(name, dx + 15 + h, mid + 5, type, room - c.measureText(String(n)).width - 4, ink);
         cross(c, dx + side - 9 - h / 2, mid, soft);
@@ -135,7 +138,7 @@ export function createShop(album: Album, game: Game, sound: Sound, visit: Visit)
       write(c, '합계', dx + 16, sums + line, type, soft);
       money(bill, dx + side - 16, sums + line, type, gold);
       box(dx + 12, bottom, side - 24, button, button / 2, packs ? accent : dim);
-      write(c, packs ? '사기' : '재료를 담아 주세요', dx + side / 2, bottom + button / 2 + 6, tall ? 18 : 14, packs ? look.onAccent : soft, 'center');
+      write(c, packs ? '사기' : '재료를 담아 주세요', dx + side / 2, bottom + button / 2 + 6, tall ? 18 : 14, packs ? look.onAccent : soft, 'center', side - 48);
       if (packs) zones.push({ x: dx + 12, y: bottom, w: side - 24, h: button, act: buy });
     });
   };
@@ -144,6 +147,8 @@ export function createShop(album: Album, game: Game, sound: Sound, visit: Visit)
     mesh: plate.mesh,
     /** 지금 담아 둔 것 */
     cart: cart as ReadonlyMap<string, number>,
+    /** 담은 것을 모두 뺀다 */
+    drop(): void { cart.clear(); },
     get open() { return open; },
     toggle(night: boolean): void {
       open = !open;

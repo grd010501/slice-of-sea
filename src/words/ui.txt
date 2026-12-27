@@ -1,0 +1,332 @@
+아침|Morning|朝
+점심|Noon|昼
+저녁|Evening|夕方
+밤|Night|夜
+상인|Merchant|商人
+매니저|Manager|マネージャー
+도감|Guide|図鑑
+다음 날|Next Day|翌日へ
+움직이기|Move|移動
+돌아가기|Return|戻る
+더 다가가세요|Get closer|もっと近づいて
+바다로 나가기|Go to the Sea|海へ出る
+리조트로 가기|Enter Resort|リゾートへ
+맵으로 돌아가기|Back to Map|マップへ戻る
+밤이 깊었습니다.|It's late at night.|夜が更けました。
+에너지를 모두 사용하였습니다.|You're out of energy.|エネルギーを使い切りました。
+저장하고 잠에 듭니다.|Saving and going to sleep.|セーブして眠りにつきます。
+방향키로 이동|Arrows to move|矢印キーで移動
+드래그로 가운데에 맞추고|Drag to aim|ドラッグで中央に合わせて
+화면을 눌러 작살|Tap to fire|タップでモリ
+방향키로 걷기|Arrows to walk|矢印キーで歩く
+드래그로 둘러보기|Drag to look|ドラッグで見回す
+매니저를 눌러 대화|Tap the manager to talk|マネージャーを押して会話
+WASD로 걷기|WASD to walk|WASDで歩く
+마우스로 둘러보기|Mouse to look|マウスで見回す
+Esc 맵으로|Esc to map|Escでマップへ
+한 손가락 이동|One finger: move|指1本で移動
+두 손가락 회전과 확대|Two fingers: turn and zoom|指2本で回転と拡大
+선착장을 눌러 바다로|Dock: sea|桟橋を押して海へ
+집을 눌러 리조트로|House: resort|家を押してリゾートへ
+드래그 이동|Drag: move|ドラッグで移動
+오른쪽 드래그 회전|Right drag: turn|右ドラッグで回転
+휠 확대|Wheel: zoom|ホイールで拡大
+섬으로 돌아가시겠습니까?|Return to the island?|島へ戻りますか？
+잡은 것은 모두 가지고 돌아가요|You keep everything you caught|捕まえたものは全部持ち帰れます
+처음부터 시작할까요?|Start a new game?|最初から始めますか？
+지금까지의 기록은 모두 지워져요|Your current progress will be erased|これまでの記録はすべて消えます
+새로 시작|Start Over|新しく始める
+게임을 종료할까요?|Exit the game?|ゲームを終了しますか？
+지금까지의 기록은 저장돼요|Your progress will be saved|ここまでの記録はセーブされます
+게임 종료|Exit Game|ゲーム終了
+메인 메뉴로|Main Menu|メインメニューへ
+이제 창을 닫아도 돼요|You can close this window now|ウィンドウを閉じても大丈夫です
+다음에 또 만나요|See you next time|また遊びに来てください
+낮음|Low|低
+보통|Medium|中
+높음|High|高
+언어|Language|言語
+파도|Waves|波
+소리|Sound|音量
+그래픽|Graphics|画質
+프레임 표시|Show FPS|FPS表示
+전체 화면|Full Screen|全画面
+튜토리얼 다시 보기|Replay Tutorial|チュートリアルを見る
+설정|Settings|設定
+개|×|個
+묶음|×|束
+마리|×|匹
+접시|×|皿
+해산물|Seafood|海の幸
+요리|Dishes|料理
+# / #종|# / # found|# / #種
+#가지|# dishes|#品
+한 접시 #코인|# coins a plate|1皿 #コイン
+과정 #  부재료 #|Steps #  Items #|工程#  副材料#
+과정 #|Steps #|工程#
+부재료 #|Items #|副材料#
+한 번에 #접시|Makes # plates|一度に#皿
+한 접시에|Per plate|1皿分
+보유 #|Owned #|所持 #
+양념과 부재료|Seasonings and Items|調味料と副材料
+없어도 만들 수 있어요|Optional|なくても作れます
+한 접시에 하나씩|One each per plate|1皿に1つずつ
+#개|×#|#個
+#마리|×#|#匹
+#묶음|×#|#束
+#접시|×#|#皿
+#개 +#|×# +#|#個 +#
+담음 #|In cart #|カート #
+난이도 ~|Difficulty ~|難易度 ~
+보유 #마리|Owned #|所持 #匹
+보유 #개|Owned #|所持 #個
+보유 #묶음|Owned #|所持 #束
+보유 #마리와 남은 조각|Owned # and a piece|所持 #匹と切り身
+보유 #개와 남은 조각|Owned # and a piece|所持 #個と残り
+보유 #묶음와 남은 조각|Owned # and a piece|所持 #束と残り
+한 마리 #코인|# coins each|1匹 #コイン
+한 개 #코인|# coins each|1個 #コイン
+한 묶음 #코인|# coins each|1束 #コイン
+아직 잡지 못했어요|Not caught yet|まだ捕まえていません
+만들 수 있는 메뉴|Dishes to make|作れる料理
+건드리면 덤벼들 수 있어요|It may attack if provoked|刺激すると襲ってきます
+깨끗해요|All clean|きれいです
+좋아요|Good|いいですね
+노란 자리에서 눌러요|Press on the yellow zone|黄色のところで押して
+딱 좋아요|Perfect|ばっちり
+고르게 썰었어요|Evenly sliced|均等に切れました
+다 썰었어요|All sliced|切り終わりました
+딱 알맞아요|Just right|ちょうどいいです
+덜 익었어요|Undercooked|生焼けです
+타 버렸어요|Burnt|焦げてしまいました
+조금 덜 익었어요|A little under|少し生焼けです
+조금 더 익었어요|A little over|少し焼きすぎです
+덜 익었어요. 값이 #% 깎여요|Undercooked. Price down #%|生焼けです。値段が#%下がります
+타 버렸어요. 값이 #% 깎여요|Burnt. Price down #%|焦げました。値段が#%下がります
+조금 덜 익었어요. 값이 #% 깎여요|A little under. Price down #%|少し生焼け。値段が#%下がります
+조금 더 익었어요. 값이 #% 깎여요|A little over. Price down #%|少し焼きすぎ。値段が#%下がります
+예쁘게 됐어요|Looks lovely|きれいにできました
+이번에는 안 써요|Not needed this time|今回は使いません
+이건 안 들어가요|That doesn't go in|これは入れません
+지금 요리를 마치고 시작해요|Finish this dish first|今の料理を終えてから
+정말 마칠까요?|Really close?|本当に終える？
+영업 마치기|Close Up|営業を終える
+주문서를 누르면 요리를 시작해요|Press an order to start cooking|注文票を押すと料理を始めます
+(스페이스 키)|(Space key)|(スペースキー)
+영업 시간이 끝났어요|Closing time|営業時間が終わりました
+오늘 주문을 모두 마쳤어요|All of today's orders are done|今日の注文はすべて終わりました
+손님의 주문을 기다리고 있어요|Waiting for orders|お客さまの注文を待っています
+완성|Done|完成
+완성!|Done!|完成！
+#코인을 받았어요|You earned # coins|#コイン獲得！
+제대로 익지 않아서 #코인 깎였어요|# coins off: badly cooked|火加減の失敗で#コイン減
+덜 익어서 #코인 깎였어요|# coins off: undercooked|生焼けで#コイン減
+너무 익어서 #코인 깎였어요|# coins off: overcooked|焼きすぎで#コイン減
+솜씨가 좋아서 팁 #코인|# coin tip for great skill|腕前のチップ #コイン
+빨리 나와서 팁 #코인|# coin tip for speed|早さのチップ #コイン
+확인|OK|OK
+꺼낼 것|To gather|取り出すもの
+주방 전체|Kitchen|キッチン全体
+스페이스 키|Space|スペース
+~ 열기|Open ~|~を開ける
+~ 보기|View ~|~を見る
+준비됐어요|Ready|準備できました
+레시피대로예요|Just like the recipe|レシピ通りです
+잘 섞였어요|Nicely mixed|よく混ざりました
+오늘의 메뉴|Today's Menu|本日のメニュー
+한 번에 #|# per dish|1回 #
+낼 요리와 개수를 골라 주세요|Choose dishes and amounts|出す料理と数を選んでください
+일부 양념 없이|Some plain|一部味付けなし
+양념 없이|Plain|味付けなし
+최대 #개|Up to #|最大#皿
+주문 마감|Fully booked|受付終了
+재료 없음|No ingredients|材料なし
+아직 만들 수 있는 요리가 없어요|Nothing to cook yet|まだ作れる料理がありません
+해산물과 부재료를 모두 갖춰야 만들 수 있어요|You need the seafood and all other items|海の幸と副材料をそろえると作れます
+부재료가 없으면 회와 스테이크만 만들 수 있어요|Without other items you can only make sashimi and steak|副材料がないと刺身とステーキだけ作れます
+아직 고른 메뉴가 없어요|No dishes chosen yet|まだ料理を選んでいません
+재료가 겹치면 남은 만큼만 고를 수 있어요|Shared ingredients limit your choices|同じ材料は残りの分だけ選べます
+주문|Orders|注文
+영업 시간|Open for|営業時間
+예상 수입|Expected|見込み収入
+영업 시작|Open Up|営業開始
+메뉴를 골라 주세요|Choose a dish|料理を選んでください
+손님이 기다리다 떠났어요|The customer gave up and left|お客さまが待ちきれず帰りました
+고마워요!|Thank you!|ありがとう！
+#코인 드릴게요.|Here are # coins.|#コインお渡しします。
+무엇을 파시겠어요?|What will you sell?|何を売りますか？
+바로 값을 치를게요.|I'll pay right away.|すぐにお支払いします。
+팔 물건이 없네요.|Nothing to sell yet.|売るものがないですね。
+바다에서 잡아 오세요.|Go catch some!|海で捕まえてきてください。
+바다에서 잡아 오세요|Catch some in the sea|海で捕まえてきてください
+물고기 팔기|Sell Fish|魚を売る
+다 팔았어요|Sold out|売り切れ
+팔 수 있는 해산물이 없어요|No seafood to sell|売れる海の幸がありません
+바다에서 잡은 것을|Sell what you caught|海で捕まえたものを
+바로 팔 수 있어요|right here|すぐに売れます
+#개 있어요|You have #|#個あります
+#접시 있어요|You have #|#皿あります
+오늘 많이 팔아서 값이 내렸어요|Price fell from selling many|たくさん売って値下がり中
+내일이면 돌아와요|It recovers tomorrow|明日には戻ります
+같은 것을 하루에 많이 팔면|Selling many of one kind|同じものを1日に多く売ると
+값이 조금씩 내려요|lowers its price|少しずつ値下がりします
+하나 팔기|Sell One|1つ売る
+모두|All|全部
+맛있게 드셨어요|Delicious!|おいしかった！
+손님이 떠났어요|Customer left|お客さまが帰りました
+요리 중|Cooking|調理中
+오늘의 정산|Today's Earnings|本日の精算
+오늘은 낸 요리가 없어요|No dishes served today|今日は料理を出していません
+덜 익거나 너무 익혀서 깎인 돈|Lost to under or overcooking|火加減の失敗による減額
+손님이 준 팁|Tips from customers|お客さまからのチップ
+해산물을 판 돈|Seafood sold|海の幸の売上
+놓친 주문|Missed orders|逃した注文
+오늘 번 돈|Earned today|今日の収入
+가진 돈|Total money|所持金
+양념|Seasonings|調味料
+기름과 장|Oils and Sauces|油とソース
+곡물|Grains|穀物
+유제품|Dairy|乳製品
+고마워요! 산 재료는|Thank you! I'll put it all|ありがとう！買った材料は
+주방에 넣어 둘게요.|in your kitchen.|キッチンに入れておきます。
+반가워요! 필요한 재료의 +를|Hello! Tap + on what you|こんにちは！必要な材料の＋を
+누르고 '사기'를 눌러 보세요.|need, then press Buy.|押して「買う」を押してください。
+천천히 둘러보세요.|Take your time.|ごゆっくりどうぞ。
+다음에는 @에 올게요.|I'll be back on @.|次は@に来ます。
+상인의 가게|Merchant's Shop|商人のお店
+담은 것|Cart|カート
+그 밖에 #가지|and # more|ほか#種類
+필요한 재료는 왼쪽 아래|Check what you need in|必要な材料は左下の
+'도감'에서 볼 수 있어요.|the Guide, bottom left.|「図鑑」で確認できます。
+합계|Total|合計
+사기|Buy|買う
+재료를 담아 주세요|Your cart is empty|材料を入れてください
+재료|Seafood|食材
+양념/부재료|Seasonings/Items|調味料/副材料
+조각 #%|Piece #%|切り身#%
+#마리 + 조각 #%|×# + piece #%|#匹 + 切り身#%
+#개 + 조각 #%|×# + piece #%|#個 + 残り#%
+#묶음 + 조각 #%|×# + piece #%|#束 + 残り#%
+재고관리|Inventory|在庫管理
+보유 # / #가지|# / # kinds|所持 # / #種
+없음|None|なし
+요리하기|Cook|料理する
+재료 사기|Buy Items|材料を買う
+안녕하십니까.|Hello.|いらっしゃいませ。
+진행하실 업무를 선택해 주세요.|Please choose a task.|ご希望の業務をお選びください。
+조식 영업은 하루 한 번 진행합니다.|We serve breakfast once a day.|朝食営業は1日1回です。
+메뉴와 수량을 정해 주세요.|Please set the dishes and amounts.|メニューと数量をお決めください。
+주문은 하루 최대 #건까지 접수합니다.|We take up to # orders a day.|ご注文は1日最大#件まで承ります。
+남은 에너지를 먼저 확인해 주세요.|Please check your remaining energy first.|先に残りのエネルギーをご確認ください。
+영업이 끝나면 바로 정산합니다.|Earnings are settled right after closing.|営業終了後、すぐに精算いたします。
+정산 후 당일 업무는 종료됩니다.|The workday ends after that.|精算後、本日の業務は終了です。
+시간을 넘긴 주문은 취소됩니다.|Late orders are cancelled.|時間を過ぎたご注文は取り消されます。
+주문서의 남은 시간을 확인해 주세요.|Please watch the time on each order.|注文票の残り時間をご確認ください。
+보유한 재료로 가능한 메뉴만 접수합니다.|We only offer dishes you have ingredients for.|お持ちの材料で作れる料理のみ承ります。
+부족한 재료는 미리 확보해 주세요.|Please stock up in advance.|足りない材料は事前にご用意ください。
+덜 익거나 탄 요리는 감액 처리됩니다.|Undercooked or burnt dishes earn less.|生焼けや焦げた料理は減額されます。
+불 조절에 유의해 주세요.|Please mind the heat.|火加減にご注意ください。
+상인은 #일마다 방문합니다.|The merchant visits every # days.|商人は#日ごとに訪れます。
+양념과 부재료는 그때 구매해 주세요.|Please buy seasonings and items then.|調味料と副材料はその際にご購入ください。
+좋은 아침입니다.|Good morning.|おはようございます。
+금일 조식 준비를 시작하실 수 있습니다.|You can start preparing breakfast.|本日の朝食準備を始められます。
+현재 점심 시간대입니다.|It is midday.|ただいまお昼の時間帯です。
+금일 영업이 아직 남아 있습니다.|Today's service is still to be done.|本日の営業がまだ残っています。
+곧 야간으로 전환됩니다.|Night is coming soon.|まもなく夜になります。
+금일 영업을 진행하실지 확인해 주세요.|Please decide whether to open today.|本日営業されるかご確認ください。
+당일 업무는 새벽 2시에 종료됩니다.|The workday ends at 2 a.m.|本日の業務は午前2時に終了します。
+남은 업무를 확인해 주세요.|Please check your remaining tasks.|残りの業務をご確認ください。
+지난 영업의 정산이 완료되었습니다.|The last service has been settled.|前回の営業の精算が完了しました。
+금일 업무를 선택해 주세요.|Please choose today's task.|本日の業務をお選びください。
+어서 오세요.|Welcome.|いらっしゃい。
+무엇을 도와드릴까요?|How can I help you?|何かお探しですか？
+양념과 부재료를 싣고 왔어요.|I've brought seasonings and other items.|調味料と副材料を積んできました。
+필요한 만큼 골라 보세요.|Take as many as you need.|必要な分だけ選んでください。
+저는 #일마다 와요.|I come every # days.|私は#日ごとに来ます。
+재료가 떨어지기 전에 넉넉히 사 두세요.|Stock up before you run out.|なくなる前に多めに買っておいてください。
+잡아 온 해산물이 있네요.|I see you have some seafood.|海の幸をお持ちですね。
+파시겠다면 바로 값을 치를게요.|If you're selling, I'll pay right away.|売ってくださるなら、すぐにお支払いします。
+귀한 해산물일수록 값이 높아요.|Rarer seafood is worth more.|珍しい海の幸ほど高く買います。
+가진 것을 보여 주세요.|Show me what you have.|お持ちのものを見せてください。
+같은 것을 하루에 많이 팔면 값이 내려가요.|Prices fall if you sell many of one kind in a day.|同じものを1日に多く売ると値下がりします。
+여러 가지를 섞어 파는 게 좋아요.|It's best to sell a mix.|いろいろ混ぜて売るのがおすすめです。
+해산물을 잡아 오시면|If you bring me seafood,|海の幸を捕まえてきてくだされば
+여기서 바로 살게요.|I'll buy it right here.|ここですぐに買い取ります。
+저는 오늘까지만 여기 있어요.|I'm only here for today.|私がいるのは今日までです。
+필요한 게 있으면 지금 말씀해 주세요.|Tell me now if you need anything.|必要なものがあれば今どうぞ。
+반가워요! 양념과 부재료를 파는 상인이에요.|Nice to meet you! I sell seasonings and other items.|はじめまして！調味料と副材料を売る商人です。
+잡아 온 해산물도 살게요.|I also buy the seafood you catch.|捕まえた海の幸も買い取ります。
+어서 오세요!|Welcome!|ようこそ！
+이 작은 섬이 오늘부터 우리 집이에요.|This little island is our home now.|この小さな島が今日から私たちの家です。
+바다에서 해산물을 잡고, 요리하고, 팔아 보아요.|Catch seafood, cook it and sell it.|海の幸を捕まえて、料理して、売りましょう。
+섬 둘러보기|Look Around the Island|島を見てみよう
+한 손가락으로 끌면 화면이 움직여요.|Drag with one finger to move the view.|指1本でドラッグすると画面が動きます。
+두 손가락으로 돌리거나 확대해요.|Use two fingers to turn or zoom.|指2本で回したり拡大したりできます。
+드래그하면 화면이 움직여요.|Drag to move the view.|ドラッグすると画面が動きます。
+오른쪽 드래그로 돌리고, 휠로 확대해요.|Right drag to turn, wheel to zoom.|右ドラッグで回転、ホイールで拡大します。
+오늘의 에너지|Today's Energy|今日のエネルギー
+가만히 있어도 조금씩 줄고, 바닷속에서는 더 빨리 줄어요.|It drains slowly, and faster underwater.|何もしなくても減り、海の中ではもっと早く減ります。
+작살을 쏘고 요리할 때도 써요. 모두 쓰면 저장하고|Harpooning and cooking use it too. When it runs out,|モリや料理でも使います。使い切るとセーブして
+잠들어 다음 날이 돼요.|the game saves and you sleep until morning.|眠り、次の日になります。
+섬으로 돌아가는 방법|How to Return|島への戻り方
+오른쪽 위의 집 그림을 누르면|Tap the house at the top right|右上の家のマークを押すと
+Esc 키를 누르면|Press the Esc key|Escキーを押すと
+언제든 섬으로 돌아갈 수 있어요.|to go back to the island anytime.|いつでも島へ戻れます。
+헤엄치기|Swimming|泳いでみよう
+화면을 끌면 고개가 돌아가요.|Drag the screen to look around.|画面をドラッグすると向きが変わります。
+왼쪽 방향키로 바라보는 쪽으로 나아가 보세요.|Use the pad on the left to swim forward.|左の方向キーで見ている方へ進みましょう。
+마우스를 움직이면 고개가 돌아가요.|Move the mouse to look around.|マウスを動かすと向きが変わります。
+방향키나 WASD로 바라보는 쪽으로 나아가 보세요.|Swim forward with the arrows or WASD.|矢印キーやWASDで見ている方へ進みましょう。
+~ 획득!|Got ~!|~を手に入れた！
+잘했어요! 재료가 조금 더 있으면 요리할 수 있어요.|Well done! A few more and you can cook.|上手です！もう少し集めると料理できます。
+하나 더 잡아 보세요.|Try to catch another.|もう1匹捕まえてみましょう。
+이 재료는 부재료가 있어야 요리할 수 있어요.|This one needs other items to cook.|この食材は副材料がないと料理できません。
+바닥의 광어를 찾아보세요. 회는 바로 만들 수 있어요.|Find a flounder on the seabed. Sashimi needs nothing else.|海底のヒラメを探しましょう。刺身ならすぐ作れます。
+작살로 잡기|Using the Harpoon|モリで捕まえる
+생물을 화면 가운데에 맞추고 화면을 누르세요.|Center a creature on screen and tap.|生き物を画面の中央に合わせてタップ。
+생물을 화면 가운데에 맞추고 클릭하세요.|Center a creature on screen and click.|生き物を画面の中央に合わせてクリック。
+여러 번 맞혀야 잡혀요. 조준점이 노래질 때까지|It takes several hits. Get closer until the sight|何度か当てると捕まります。照準が黄色になるまで
+다가가세요. 바닥의 조개와 해초는 손으로 주워요.|turns yellow. Pick up shells and seaweed by hand.|近づきましょう。海底の貝と海藻は手で拾えます。
+덤벼드는 생물 조심|Watch Out for Attacks|襲ってくる生き物に注意
+하루에 세 번 공격당하면 쓰러져서 다음 날 깨어나요.|Three hits in a day knock you out until morning.|1日に3回襲われると倒れ、次の日に目覚めます。
+달려들 때 작살을 맞히면 물러나요.|Hit it as it charges to drive it off.|向かってきた時にモリを当てると退きます。
+집을 누르고 '리조트로 가기'를 눌러 보세요.|Press the house, then "Enter Resort".|家を押して「リゾートへ」を押しましょう。
+로비에서 매니저가 기다리고 있어요.|The manager is waiting in the lobby.|ロビーでマネージャーが待っています。
+잡은 해산물과 요리가 모여 있어요.|All your seafood and dishes are in here.|捕まえた海の幸と料理が載っています。
+'요리'를 누르면 필요한 재료를 볼 수 있어요.|Press "Dishes" to see what each one needs.|「料理」を押すと必要な材料がわかります。
+준비 끝!|All Set!|準備完了！
+하루를 일찍 마치고 싶으면 '다음 날'을 누르세요.|To end the day early, press "Next Day".|早めに1日を終えるなら「翌日へ」を押します。
+이제 마음껏 바다를 즐겨 보세요.|Now go and enjoy the sea.|さあ、思いきり海を楽しみましょう。
+상인이 왔어요!|The Merchant Is Here!|商人が来ました！
+상인의 배가 선착장에 들어왔어요.|The merchant's boat is at the dock.|商人の船が桟橋に着きました。
+배를 누르면 부재료를 사고 해산물을 팔 수 있어요.|Press the boat to buy items and sell seafood.|船を押すと副材料の購入や海の幸の売却ができます。
+부재료 사기|Buying Items|副材料を買う
+상인을 누르고 '재료 사기'를 골라 보세요.|Press the merchant and choose "Buy Items".|商人を押して「材料を買う」を選びましょう。
+재료를 담아 '사기'를 누르면 돼요.|Fill your cart, then press "Buy".|材料を入れて「買う」を押します。
+필요한 재료는 왼쪽 아래 '도감'에서 볼 수 있어요.|The Guide at the bottom left shows what you need.|必要な材料は左下の「図鑑」で確認できます。
+이제 더 많은 요리를!|More Dishes Await!|もっといろいろな料理を！
+산 재료는 주방의 찬장과 냉장고에 들어 있어요.|Your items are in the kitchen cupboards and fridge.|買った材料はキッチンの棚と冷蔵庫にあります。
+한 접시를 만들 때마다 하나씩 줄어요.|Each plate uses one of each.|1皿作るごとに1つずつ減ります。
+상인은 일주일마다 와요. 남은 해산물도 그때 팔아요.|The merchant comes weekly. Sell leftover seafood then.|商人は週に1度来ます。余った海の幸もその時に。
+선착장을 누르고 '바다로 나가기'를 눌러 보세요.|Press the dock, then "Go to the Sea".|桟橋を押して「海へ出る」を押しましょう。
+섬으로 돌아가기|Back to the Island|島へ戻る
+오른쪽 위의 집 그림을 누르고 섬으로 돌아가세요.|Tap the house at the top right to go back.|右上の家のマークを押して島へ戻りましょう。
+Esc 키를 누르고 섬으로 돌아가세요.|Press the Esc key to go back to the island.|Escキーを押して島へ戻りましょう。
+매니저를 누르고 '요리하기'를 눌러 보세요.|Press the manager, then "Cook".|マネージャーを押して「料理する」を選びましょう。
+오늘 낼 메뉴와 개수를 고르면 주문이 들어와요.|Choose today's dishes and orders will come in.|今日出す料理と数を選ぶと注文が入ります。
+영업이 끝나면 정산하고 다음 날이 돼요.|After closing, you get paid and the day ends.|営業が終わると精算して次の日になります。
+재료 구하기|Get Ingredients|材料を集める
+요리할 재료가 아직 없어요.|You have nothing to cook yet.|料理する材料がまだありません。
+맵으로 돌아가 바다에서 재료를 구해 오세요.|Go back to the map and catch something in the sea.|マップに戻って海で材料を集めましょう。
+튜토리얼 건너뛰기|Skip Tutorial|チュートリアルをスキップ
+알겠어요|Got It|わかった
+시작하기|Start|始める
+다음|Next|次へ
+채소 찬장|Vegetable Cupboard|野菜の棚
+향채와 과일 찬장|Herb and Fruit Cupboard|香草と果物の棚
+곡물과 면 찬장|Grain and Noodle Cupboard|穀物と麺の棚
+냉장고|Fridge|冷蔵庫
+가운데 아랫장|Middle Cabinet|中央の下棚
+왼쪽 아랫장|Left Cabinet|左の下棚
+양념 트레이|Spice Tray|調味料トレイ
+화면을 누르면 메인 메뉴로 돌아가요|Press anywhere to return to the main menu|画面を押すとメインメニューに戻ります

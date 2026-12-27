@@ -5,6 +5,7 @@ import { stage } from '../core/stage';
 import { ORDERS, VISIT } from './economy';
 import { Plate } from './plate';
 import { cross, tone, write } from './skin';
+import { language, tr } from './words';
 
 /** 건네는 말. when이 있으면 그때만 한다 */
 interface Line { say: [string, string]; when?: (m: Moment) => boolean }
@@ -118,13 +119,17 @@ export function createTalk() {
     const t = tone(dark), top = PAD + TAG;
     let rest = Math.floor(typed);
     bar.draw((c) => {
+      write(c, '', 0, 0, 22, t.ink);
+      const size = 22 * Math.min(1, ...say.map((line) => (wide - 76) / c.measureText(line).width)); // 두 줄의 크기는 같다
       c.save();
       c.shadowColor = 'rgba(30,20,12,0.3)'; c.shadowBlur = 12;
       c.beginPath(); c.roundRect(PAD, top, wide, BAR, 26); c.fillStyle = t.paper; c.fill();
       c.restore();
-      c.beginPath(); c.roundRect(PAD + 32, top - TAG + 2, 116, 44, 22); c.fillStyle = me.tag[0]; c.fill();
-      write(c, me.name, PAD + 90, top - TAG + 30, 19, me.tag[1], 'center');
-      say.forEach((line, i) => { write(c, line.slice(0, Math.max(0, rest)), PAD + 38, top + 68 + i * 36, 22, t.ink); rest -= line.length; });
+      write(c, '', 0, 0, 19, t.ink);
+      const tag = Math.max(116, c.measureText(me.name).width + 40);
+      c.beginPath(); c.roundRect(PAD + 32, top - TAG + 2, tag, 44, 22); c.fillStyle = me.tag[0]; c.fill();
+      write(c, me.name, PAD + 32 + tag / 2, top - TAG + 30, 19, me.tag[1], 'center');
+      say.forEach((line, i) => { write(c, line.slice(0, Math.max(0, rest)), PAD + 38, top + 68 + i * 36, size, t.ink); rest -= line.length; });
       if (hot === 'close' || held === 'close') { c.beginPath(); c.arc(PAD + wide - 36, top + 35, 20, 0, 7); c.fillStyle = held === 'close' ? 'rgba(128,110,80,0.28)' : 'rgba(128,110,80,0.16)'; c.fill(); }
       cross(c, PAD + wide - 36, top + 35, t.ink);
     });
@@ -151,7 +156,7 @@ export function createTalk() {
       open = true;
       fresh = QUIET;
       hot = held = null;
-      say = [...line.say];
+      say = line.say.map(tr);
       typed = 0;
     },
     close(): void { open = false; },
@@ -160,7 +165,7 @@ export function createTalk() {
     hold(x: number, y: number): void { held = fresh > 0 ? null : at(x, y); },
     release(): void { held = null; },
     /** 누른 버튼. 글씨가 나오는 중에 상자를 누르면 한 번에 다 보여 준다 */
-    press(x: number, y: number): Choice | null { if (fresh > 0) return null; const on = at(x, y); if (!on) typed = 99; return on; },
+    press(x: number, y: number): Choice | null { if (fresh > 0) return null; const on = at(x, y); if (!on) typed = 999; return on; },
     layout(w: number, h: number): void {
       const phone = h < 600;
       small = phone ? h / 460 : Math.min(1.15, h / 720, w / 1040);
@@ -180,7 +185,7 @@ export function createTalk() {
       show += ((open ? 1 : 0) - show) * (1 - Math.exp(-dt * 12));
       group.visible = open || show > 0.02;
       if (!group.visible) return;
-      if (open) typed = Math.min(99, typed + dt * 34);
+      if (open) typed = Math.min(999, typed + dt * (language() === 'en' ? 60 : 34));
       dark = night;
       const long = say.reduce((sum, line) => sum + line.length, 0), aim = (id: Choice) => `${hot === id}${held === id}`;
       const nextBar = [dark, aim('close'), Math.min(long, Math.floor(typed)), say[0]].join(), nextPick = [dark, ...me.picks.map(({ id }) => aim(id))].join();

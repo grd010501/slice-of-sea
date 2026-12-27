@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TAU, V, clamp, lerp } from '../food/clay';
 import { FONT } from './plate';
+import { language, tr } from './words';
 
 /**
  * 재료에 적힌 이름. 병에는 종이 라벨, 그릇에는 앞으로 기울여 두른 종이 이름표(위에서 봐도 읽힌다), 봉투와 종이팩에는 찍은 글씨, 면 다발에는 띠와 꼬리표로 적는다.
@@ -41,7 +42,7 @@ let TALL = 0;
 /** 200픽셀 글자에서 획을 깎는 폭 */
 const THIN = 5;
 const draw = (c: CanvasRenderingContext2D, t: Tag, w: number, h: number) => {
-  const edge = Math.min(w, h), lines = t.down ? [...t.text] : t.text.split('\n');
+  const edge = Math.min(w, h), spin = !!t.down && language() === 'en'; // 영어는 글자를 쌓지 않고 옆으로 눕혀 쓴다
   let [top, side] = [0.02 * edge, 0.02 * edge];
   c.textAlign = 'left'; c.textBaseline = 'alphabetic';
   if (t.paper) {
@@ -54,32 +55,45 @@ const draw = (c: CanvasRenderingContext2D, t: Tag, w: number, h: number) => {
     top = bar + edge * 0.09; side = edge * 0.07;
     if (t.hole) { c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(w / 2, edge * 0.24, edge * 0.075, 0, 7); c.fill(); c.restore(); }
   }
-  const from = t.hole ? edge * 0.42 : top, cell = (h - from - top) / lines.length, room = w - side * 2;
+  const from = t.hole ? edge * 0.42 : top, full = [w - side * 2, h - from - top], [room, tall] = spin ? [full[1], full[0]] : full;
   // 글씨는 따로 쓴 뒤 가장자리를 깎아 획을 가늘게 하고 옮긴다
   const pen = document.createElement('canvas'), o = pen.getContext('2d')!;
   pen.width = w; pen.height = h;
   o.lineJoin = 'round'; o.fillStyle = t.ink;
   // 줄마다 실제로 칠해지는 크기를 재서 칸에 꽉 맞춘다. 글자 크기는 모든 줄이 같다
   c.font = o.font = `400 200px ${FONT}`;
-  const seen = lines.map((s) => c.measureText(s)), wide = (m: TextMetrics) => m.actualBoundingBoxRight + m.actualBoundingBoxLeft, high = (m: TextMetrics) => m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
-  const k = Math.min(...seen.map((m) => Math.min(room / (wide(m) + 12), (cell * (lines.length > 1 ? 0.9 : 0.96)) / (high(m) + 12))));
+  const wide = (m: TextMetrics) => m.actualBoundingBoxRight + m.actualBoundingBoxLeft, high = (m: TextMetrics) => m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+  const fits = (lines: string[]) => {
+    const seen = lines.map((s) => c.measureText(s)), cell = tall / lines.length;
+    return { lines, seen, cell, k: Math.min(...seen.map((m) => Math.min(room / (wide(m) + 12), (cell * (lines.length > 1 ? 0.9 : 0.96)) / (high(m) + 12)))) };
+  };
+  // 한 줄과 두 줄 가운데 크게 쓸 수 있는 쪽
+  const said = tr(t.text.replace('\n', '')), ways = language() === 'ko' ? [t.text.split('\n')] : [[said], ...(said.includes(' ') ? [said.split(' ')] : t.text.includes('\n') ? [[said.slice(0, -3), said.slice(-3)]] : [])];
+  const { lines, seen, cell, k } = t.down && !spin ? fits([...said]) : ways.map(fits).reduce((a, b) => (b.k > a.k ? b : a));
   lines.forEach((s, i) => {
     const m = seen[i];
     const x = (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, y = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
-    o.save(); o.translate(w / 2, from + cell * (i + 0.5)); o.scale(k, k);
+    o.save(); o.translate(w / 2, from + full[1] / 2); if (spin) o.rotate(Math.PI / 2);
+    o.translate(0, cell * (i + 0.5) - tall / 2); o.scale(k, k); if (t.down && s === 'ー') o.rotate(Math.PI / 2);
     o.fillText(s, x, y); o.globalCompositeOperation = 'destination-out'; o.lineWidth = THIN; o.strokeText(s, x, y);
     o.restore();
   });
   c.drawImage(pen, 0, 0);
 };
 
+const paint = (c: CanvasRenderingContext2D) => {
+  c.clearRect(0, 0, WIDE, TALL);
+  for (const [name, [x, y, w, h]] of Object.entries(spots)) { c.save(); c.translate(x, y); draw(c, TAGS[name], w, h); c.restore(); }
+};
 let sheet: THREE.MeshStandardMaterial | null = null;
+/** 언어를 바꾸면 이름을 다시 적는다 */
+export const relabel = (): void => { if (!sheet) return; paint((sheet.map!.image as HTMLCanvasElement).getContext('2d')!); sheet.map!.needsUpdate = true; };
 /** 이름을 모두 그린 재질. 글꼴을 다 읽은 뒤 처음 쓸 때 그린다 */
 export const nameSheet = (): THREE.MeshStandardMaterial => {
   if (sheet) return sheet;
   const canvas = document.createElement('canvas'), c = canvas.getContext('2d')!;
   canvas.width = WIDE; canvas.height = TALL;
-  for (const [name, [x, y, w, h]] of Object.entries(spots)) { c.save(); c.translate(x, y); draw(c, TAGS[name], w, h); c.restore(); }
+  paint(c);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; map.premultiplyAlpha = true;
   return (sheet = new THREE.MeshStandardMaterial({ map, roughness: 0.7, transparent: true, premultipliedAlpha: true, depthWrite: false, envMapIntensity: 0.7 }));

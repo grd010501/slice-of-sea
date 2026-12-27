@@ -41,6 +41,8 @@ export function createTrader(heightAt: (x: number, z: number) => number, ready: 
       done = arrived;
       void (group.children.length ? Promise.resolve() : build()).then(() => ready(group)).then(() => { phase = 'come'; t = 0; solid(false, false); group.visible = true; });
     },
+    /** 곧바로 사라진다 */
+    vanish(): void { if (phase === 'load') return; phase = 'away'; group.visible = false; solid(false, false); },
     leave(): void { if (phase === 'come' || phase === 'here') { phase = 'go'; t = 0; solid(false, false); } },
     /** 손을 흔든다 */
     greet(): void { waving = Math.max(waving, 2.6); },

@@ -8,7 +8,7 @@ import { createSkins, lobbyLight } from './skins';
 import { createWalk } from './walk';
 import dayUrl from '../assets/lobby-day.webp';
 import warmUrl from '../assets/lobby-warm.webp';
-import pointsUrl from '../assets/lobby-points.bin?inline';
+import pointsUrl from '../assets/lobby-points.bin?dense';
 
 const { lerp, clamp } = THREE.MathUtils;
 const STILL = new THREE.Vector2();

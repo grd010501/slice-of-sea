@@ -9,7 +9,8 @@ import { Plate } from './plate';
 import { isBare, isOpen, seasoning, stocked } from './recipes';
 import type { Game } from './save';
 import { type Dish, type Report, createService, minutes, shiftTime } from './service';
-import { bolt, coin, cross, pager, sheet, tone, write } from './skin';
+import { caption, bolt, coin, cross, pager, sheet, tone, write } from './skin';
+import { language } from './words';
 import type { Sound } from './sound';
 
 const clamp = THREE.MathUtils.clamp;
@@ -139,12 +140,12 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, game:
         box(x, y, w, h, 16, card);
         if (n) { c.strokeStyle = accent; c.lineWidth = 2.5; c.stroke(); }
         album.dish(c, i, x + (w - size) / 2, y + 4, size, n || more ? 1 : 0.4);
-        const icon = tall ? 28 : 21;
+        const icon = Math.min(tall ? 28 : 21, (h - foot - (language() === 'ko' ? 10 : tall ? 28 : 22)) / m.needs.length + 3); // 이름과 겹치지 않게
         m.needs.forEach(({ s }, j) => album.creature(c, SPECIES.indexOf(s), x + 5, y + 5 + j * (icon - 3), icon, true)); // 드는 재료
         const bare = n ? split.dishes.get(i)!.some((d) => d.plain) : plainNext(m); // 부재료가 모자라 양념 없이 만드는 것
         if (bare && game.trader) { const t = n && !split.dishes.get(i)!.every((d) => d.plain) ? '일부 양념 없이' : '양념 없이'; write(c, '', 0, 0, 12, ink); const bw = c.measureText(t).width + 14; box(x + w - bw - 6, y + 6, bw, 21, 10.5, look.paper); write(c, t, x + w - 6 - bw / 2, y + 20.5, 12, accent, 'center'); }
         const name = y + h - foot + (tall ? 19 : 14), size2 = tall ? 14.5 : 12;
-        fit(m.name, x + 9, name, tall ? 16 : 13, w - 22 - size2 * 3.6, n || more ? ink : soft);
+        caption(c, m.name, x + 9, name, tall ? 16 : 13, w - 22 - size2 * 3.6, n || more ? ink : soft);
         money(quote(dishPrice(m, bare), sold(m.name)), x + w - 9, name, size2, gold);
         const r = tall ? 18 : 14, by = y + h - r - (tall ? 10 : 7);
         knob(x + 9 + r, by, r, false, n > 0, () => change(i, -1));

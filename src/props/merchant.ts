@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import body from '../assets/merchant-body.bin?inline';
+import body from '../assets/merchant-body.bin?dense';
 import relief from '../assets/merchant-normal.webp';
 import skin from '../assets/merchant-skin.webp';
 import { loadPerson } from './person';
