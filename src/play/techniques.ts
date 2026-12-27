@@ -4,12 +4,12 @@
  */
 export type Play = 'fetch' | 'tap' | 'even' | 'heat' | 'stir' | 'shape' | 'rub' | 'trace' | 'charge' | 'beat' | 'pick' | 'paint' | 'keep';
 export type Kind = 'tools' | 'season' | 'wash' | 'score' | 'slice' | 'even' | 'heat' | 'stir' | 'shape'
-  | 'scale' | 'scrub' | 'soak' | 'dredge' | 'drain' | 'fillet' | 'shuck' | 'squeeze' | 'pound' | 'knead' | 'toss' | 'bones' | 'skim' | 'turn' | 'sauce' | 'baste' | 'torch' | 'simmer';
+  | 'scale' | 'scrub' | 'soak' | 'dredge' | 'drain' | 'fillet' | 'shuck' | 'squeeze' | 'pound' | 'knead' | 'toss' | 'bones' | 'skim' | 'turn' | 'sauce' | 'baste' | 'torch' | 'simmer' | 'fill';
 /** tab은 위쪽 순서의 짧은 이름, say는 안내, verb는 둥근 단추, need는 채워야 하는 횟수, pace는 보통 걸리는 시간(초)과 꺼낼 것 하나마다 더 걸리는 시간 */
 export interface Craft { play: Play; tab: string; say: string; verb: string; need: number; pace: [number, number] }
 const c = (play: Play, tab: string, say: string, verb: string, need: number, base: number, each = 0): Craft => ({ play, tab, say, verb, need, pace: [base, each] });
 
-/** 조리 과정 27가지. 새 과정은 여기에 한 줄, 모습은 cooktop.ts, 어느 요리에 쓰는지는 recipes.ts에 더한다 */
+/** 조리 과정 28가지. 새 과정은 여기에 한 줄, 모습은 cooktop.ts, 어느 요리에 쓰는지는 recipes.ts에 더한다 */
 export const CRAFT: Record<Kind, Craft> = {
   tools: c('fetch', '준비', '도구와 재료를 모두 꺼내요', '', 1, 4, 2.2),
   season: c('tap', '양념', '눌러서 하나씩 넣어요', '넣기', 1, 1.5, 1.4),
@@ -37,5 +37,6 @@ export const CRAFT: Record<Kind, Craft> = {
   sauce: c('paint', '바르기', '누른 채 움직여 양념을 고루 발라요', '바르기', 6, 3.8),
   baste: c('paint', '끼얹기', '누른 채 움직여 골고루 끼얹어요', '끼얹기', 6, 3.8),
   torch: c('paint', '토치', '누른 채 움직여 겉을 그을려요', '그을리기', 6, 3.8),
+  fill: c('charge', '술 담기', '꾹 눌러 따르다가 노란 자리에서 떼요', '꾹 따르기', 3, 5),
   simmer: c('keep', '불 조절', '누르면 불이 세져요. 노란 자리에 머물게 해요', '불 올리기', 1, 5),
 };

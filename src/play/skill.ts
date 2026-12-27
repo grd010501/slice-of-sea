@@ -20,7 +20,7 @@ const GLOW = 0.15; // 불 조절에서 노란 자리의 절반 폭
 const STEADY = 3.2; // 노란 자리에 머물러야 하는 시간(초)
 const GOLD = '#ffd23e';
 /** 마쳤을 때의 말 */
-const PRAISE: Record<string, string> = { scale: '비늘을 말끔히 긁었어요', scrub: '반짝반짝해요', soak: '깨끗해졌어요', dredge: '골고루 묻었어요', drain: '바삭해요', fillet: '포를 떴어요', shuck: '살을 발라냈어요', squeeze: '향긋해요', pound: '부드러워졌어요', knead: '잘 배었어요', toss: '골고루 볶았어요', bones: '가시를 다 뽑았어요', skim: '국물이 맑아졌어요', turn: '노릇하게 뒤집었어요', sauce: '윤기가 돌아요', baste: '촉촉해졌어요', torch: '겉이 노릇해요', simmer: '불이 딱 좋았어요' };
+const PRAISE: Record<string, string> = { scale: '비늘을 말끔히 긁었어요', scrub: '반짝반짝해요', soak: '깨끗해졌어요', dredge: '골고루 묻었어요', drain: '바삭해요', fillet: '포를 떴어요', shuck: '살을 발라냈어요', squeeze: '향긋해요', pound: '부드러워졌어요', knead: '잘 배었어요', toss: '골고루 볶았어요', bones: '가시를 다 뽑았어요', skim: '국물이 맑아졌어요', turn: '노릇하게 뒤집었어요', sauce: '윤기가 돌아요', baste: '촉촉해졌어요', torch: '겉이 노릇해요', simmer: '불이 딱 좋았어요', fill: '술병이 가득 찼어요' };
 
 interface Host { say: (text: string, good?: boolean) => void; finish: (score: number, text: string) => void; top: () => Top; dark: () => boolean }
 

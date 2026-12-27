@@ -77,7 +77,7 @@ export function createCooking(renderer: THREE.WebGLRenderer, album: Album, sound
     if (rest) return;
     marks.push(score);
     if (skill.count) count = need;
-    rest = 0.85;
+    rest = step().kind === 'fill' ? 1.6 : 0.85; // 술병은 마개가 닫히는 것까지 본다
     say(text, score >= 0.7);
     sound.step(score >= 0.7);
     dirty = true;

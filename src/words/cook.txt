@@ -151,7 +151,10 @@
 살 다지기|Mince|たたく
 반죽|Batter|生地
 빚기|Form|形作る
-담그기|Dip|浸す
+술 담기|Bottle It|瓶に注ぐ
+꾹 눌러 따르다가 노란 자리에서 떼요|Hold to pour, release on yellow|長押しで注ぎ、黄色で離します
+꾹 따르기|Pour|注ぐ
+술병이 가득 찼어요|The bottle is full|瓶がいっぱいです
 차리기|Plate Up|盛り付け
 김 올리기|Make Steam|蒸気
 찌기|Steam|蒸す

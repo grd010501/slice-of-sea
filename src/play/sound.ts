@@ -200,6 +200,7 @@ export function buildSound(ctx: BaseAudioContext) {
       else if (kind === 'fillet') puff(2600 * k, 1500, 0.16, 0.16);
       else if (kind === 'shuck') { sweep(1500, 420, 0.22, 0.05, now); puff(3800, 900, 0.42, 0.07); sweep(260, 120, 0.2, 0.12, now + 0.05); }
       else if (kind === 'squeeze') { puff(2300, 700, 0.32, 0.26); for (let i = 0; i < 4; i++) sweep(620 + 90 * i, 1200, 0.05, 0.06, now + 0.08 + i * 0.05); }
+      else if (kind === 'fill') { puff(1400 * k, 520, 0.16, 0.4); for (let i = 0; i < 5; i++) sweep((300 + 55 * i) * k, 560 + 80 * i, 0.09, 0.08, now + i * 0.085); }
       else if (kind === 'pound') { sweep(190 * k, 52, 0.6, 0.16, now); puff(900, 200, 0.36, 0.09); }
       else if (kind === 'knead') { sweep(150 * k, 70, 0.34, 0.16, now); puff(700, 260, 0.22, 0.18); }
       else if (kind === 'toss') { puff(5200, 2400, 0.34, 0.4); sweep(700, 300, 0.12, 0.06, now); }

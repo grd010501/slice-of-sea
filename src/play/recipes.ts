@@ -159,7 +159,7 @@ function outline(m: Menu, all: string[]): Draft[] {
       if (is(/훈제/)) return [...prep('even'), season('bowl', '절이기'), go('simmer', 'grill', '연기 피우기'), heat('grill', '훈연')];
       return [GIANT.has(id) ? go('pound') : go('fillet'), season('pan'), heat('pan', '앞면'), heat('pan', '뒷면', true), ...gloss('pan')];
     case 'balls': return [...(is(/어묵/) ? [go('pound', 'board', '살 다지기')] : [go('knead', 'board', '주무르기', '원이 겹칠 때 눌러 주물러요')]), season('bowl', '반죽'), go(is(/어묵/) ? 'knead' : 'stir', 'bowl', is(/어묵/) ? '치대기' : '섞기'), go('shape', 'board', '빚기'), heat('pan', '굽기'), go('turn', 'pan', '굴리기')];
-    case 'bottle': return [go('scrub'), season('bowl', '담그기'), go('stir', 'bowl', '섞기')];
+    case 'bottle': return [go('scrub'), season('bowl'), go('stir', 'bowl', '섞기'), go('fill', 'bowl')]; // 해마가 든 술병에 술을 담는다(사용자 요구)
     case 'feast': return [go('even', 'board', '썰기'), season('pan'), heat('pan', '굽기'), go('baste', 'pan', '버터 끼얹기'), go('shape', 'board', '차리기')];
     default:
       if (is(/찜/)) return [...prep('score'), season('steamer'), go('simmer', 'steamer', '김 올리기'), heat('steamer', '찌기'), ...(has('참기름') ? [go('baste', 'steamer', '기름 끼얹기')] : [])];
