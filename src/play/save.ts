@@ -26,10 +26,13 @@ export interface Game {
   visit: number; // 상인이 마지막으로 배를 댄 날
   meet: number; // 상인을 처음 만났을 때의 안내를 어디까지 했는지. 끝났으면 -1
   guide: number; // 튜토리얼을 어디까지 했는지. 끝났으면 -1
+  books: Set<string>; // 산 레시피북(요리 이름). 산 요리만 만들 수 있다
+  shelf: string[]; // shelfDay에 온 상인이 가져온 레시피북
+  shelfDay: number;
   fresh: boolean; // 아직 확인하지 않은 새 해금
 }
 
-const newGame = (): Game => ({ time: 7, owned: {}, cuts: {}, goods: {}, dishes: {}, seen: new Set(), hits: 0, hitDay: 0, spent: 0, spentDay: 0, money: START, sold: {}, soldDay: 0, earned: 0, earnedDay: 0, nightSea: 0, shift: 0, trader: false, visit: 0, meet: 0, guide: 0, fresh: false });
+const newGame = (): Game => ({ time: 7, owned: {}, cuts: {}, goods: {}, dishes: {}, seen: new Set(), hits: 0, hitDay: 0, spent: 0, spentDay: 0, money: START, sold: {}, soldDay: 0, earned: 0, earnedDay: 0, nightSea: 0, shift: 0, trader: false, visit: 0, meet: 0, guide: 0, books: new Set(), shelf: [], shelfDay: 0, fresh: false });
 
 /** 이어 할 기록이 있는지 */
 export function hasGame(): boolean {
@@ -40,14 +43,15 @@ export function hasGame(): boolean {
 export function resetGame(g: Game): void {
   for (const box of [g.owned, g.cuts, g.goods, g.dishes, g.sold]) for (const k of Object.keys(box)) delete box[k];
   g.seen.clear();
-  const { owned, cuts, goods, dishes, sold, seen, ...rest } = newGame();
+  g.books.clear();
+  const { owned, cuts, goods, dishes, sold, seen, books, ...rest } = newGame();
   Object.assign(g, rest);
 }
 
 export function loadGame(): Game {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    return { time: Number(d.time) || 7, owned: d.owned ?? {}, cuts: d.cuts ?? {}, goods: d.goods ?? {}, dishes: d.dishes ?? {}, seen: new Set<string>(d.seen ?? []), hits: Number(d.hits) || 0, hitDay: Number(d.hitDay) || 0, spent: Number(d.spent) || 0, spentDay: Number(d.spentDay) || 0, money: Number.isFinite(d.money) ? d.money : START, sold: d.sold ?? {}, soldDay: Number(d.soldDay) || 0, earned: Number(d.earned) || 0, earnedDay: Number(d.earnedDay) || 0, nightSea: Number(d.nightSea) || 0, shift: Number(d.shift) || 0, trader: !!d.trader, visit: Number(d.visit) || 0, meet: Number(d.meet) || 0, guide: Number.isInteger(d.guide) ? d.guide : d.time ? -1 : 0, fresh: !!d.fresh };
+    return { time: Number(d.time) || 7, owned: d.owned ?? {}, cuts: d.cuts ?? {}, goods: d.goods ?? {}, dishes: d.dishes ?? {}, seen: new Set<string>(d.seen ?? []), hits: Number(d.hits) || 0, hitDay: Number(d.hitDay) || 0, spent: Number(d.spent) || 0, spentDay: Number(d.spentDay) || 0, money: Number.isFinite(d.money) ? d.money : START, sold: d.sold ?? {}, soldDay: Number(d.soldDay) || 0, earned: Number(d.earned) || 0, earnedDay: Number(d.earnedDay) || 0, nightSea: Number(d.nightSea) || 0, shift: Number(d.shift) || 0, trader: !!d.trader, visit: Number(d.visit) || 0, meet: Number(d.meet) || 0, guide: Number.isInteger(d.guide) ? d.guide : d.time ? -1 : 0, books: new Set<string>(d.books ?? []), shelf: d.shelf ?? [], shelfDay: Number(d.shelfDay) || 0, fresh: !!d.fresh };
   } catch { // 저장소를 쓸 수 없는 환경이면 새로 시작한다
     return newGame();
   }
@@ -58,6 +62,6 @@ export const energyOf = (g: Game, day: number): number => (g.spentDay === day ? 
 
 export function saveGame(g: Game): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...g, seen: [...g.seen] }));
+    localStorage.setItem(KEY, JSON.stringify({ ...g, seen: [...g.seen], books: [...g.books] }));
   } catch { /* 저장할 수 없어도 게임은 이어진다 */ }
 }

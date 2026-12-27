@@ -74,12 +74,12 @@ function shoot(renderer: THREE.WebGLRenderer, count: number, pose: (i: number) =
 }
 
 /** 아직 모르는 것은 그림자로 보여 준다 */
-function shadowed(photo: HTMLCanvasElement): HTMLCanvasElement {
+function shadowed(photo: HTMLCanvasElement | ImageBitmap, scale = 1): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  canvas.width = photo.width;
-  canvas.height = photo.height;
+  canvas.width = Math.round(photo.width * scale);
+  canvas.height = Math.round(photo.height * scale);
   const c = canvas.getContext('2d')!;
-  c.drawImage(photo, 0, 0);
+  c.drawImage(photo, 0, 0, canvas.width, canvas.height);
   c.globalCompositeOperation = 'source-in';
   c.fillStyle = 'rgba(120,124,140,0.45)';
   c.fillRect(0, 0, canvas.width, canvas.height);
@@ -90,7 +90,7 @@ type C = CanvasRenderingContext2D;
 /** 도감과 주방이 함께 쓰는 사진첩. 필요할 때 처음 한 번만 찍는다 */
 export function createAlbum(renderer: THREE.WebGLRenderer) {
   let creatures: { photo: HTMLCanvasElement; shadow: HTMLCanvasElement } | null = null;
-  const names = Object.keys(PANTRY), dishes = new Map<string, ImageBitmap | null>();
+  const names = Object.keys(PANTRY), dishes = new Map<string, ImageBitmap | null>(), shades = new Map<string, HTMLCanvasElement>();
   let jars: HTMLCanvasElement | null = null;
   return {
     creature(c: C, i: number, x: number, y: number, size: number, known: boolean): void {
@@ -117,14 +117,15 @@ export function createAlbum(renderer: THREE.WebGLRenderer) {
       c.drawImage(jars, (i % ACROSS) * CELL, Math.floor(i / ACROSS) * CELL, CELL, CELL, x, y, size, size);
       c.restore();
     },
-    /** 메뉴 사진. 아직 읽는 중이면 비워 두고, 다 읽으면 loaded를 부른다 */
-    dish(c: C, i: number, x: number, y: number, size: number, alpha = 1): void {
-      const photo = this.photo(MENUS[i].name);
+    /** 메뉴 사진. known이 아니면 그림자만. 아직 읽는 중이면 비워 두고, 다 읽으면 loaded를 부른다 */
+    dish(c: C, i: number, x: number, y: number, size: number, alpha = 1, known = true): void {
+      const name = MENUS[i].name, photo = this.photo(name);
       if (!photo) return;
+      if (!known && !shades.has(name)) shades.set(name, shadowed(photo, 0.6));
       c.save();
       c.globalAlpha *= alpha;
       c.imageSmoothingQuality = 'high';
-      c.drawImage(photo, x, y, size, size);
+      c.drawImage(known ? photo : shades.get(name)!, x, y, size, size);
       c.restore();
     },
     /** 이름으로 찾은 메뉴 사진. 처음 찾을 때 읽기 시작한다 */

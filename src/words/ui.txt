@@ -60,6 +60,7 @@ Esc 맵으로|Esc to map|Escでマップへ
 해산물|Seafood|海の幸
 요리|Dishes|料理
 # / #종|# / # found|# / #種
+# / #가지|# / # dishes|# / #品
 #가지|# dishes|#品
 한 접시 #코인|# coins a plate|1皿 #コイン
 과정 #  부재료 #|Steps #  Items #|工程#  副材料#
@@ -88,12 +89,10 @@ Esc 맵으로|Esc to map|Escでマップへ
 한 개 #코인|# coins each|1個 #コイン
 한 묶음 #코인|# coins each|1束 #コイン
 아직 잡지 못했어요|Not caught yet|まだ捕まえていません
-밤바다에서 만날 수 있어요|Found in the sea at night|夜の海で会えます
 아직 아는 요리가 없어요|No known dishes yet|まだ知っている料理がありません
 상인에게 팔 수 있어요|You can sell it to the merchant|商人に売れます
 밤바다에서는 에너지가 빨리 닳아요|Energy drains faster in the sea at night|夜の海ではエネルギーが早く減ります
 만들 수 있는 메뉴|Dishes to make|作れる料理
-건드리면 덤벼들 수 있어요|It may attack if provoked|刺激すると襲ってきます
 깨끗해요|All clean|きれいです
 좋아요|Good|いいですね
 노란 자리에서 눌러요|Press on the yellow zone|黄色のところで押して
@@ -335,7 +334,25 @@ Esc 키를 누르고 섬으로 돌아가세요.|Press the Esc key to go back to 
 양념 트레이|Spice Tray|調味料トレイ
 화면을 누르면 메인 메뉴로 돌아가요|Press anywhere to return to the main menu|画面を押すとメインメニューに戻ります
 동굴|Cave|洞窟
-아주 드물게 나타나는 해저동굴에 살아요|Lives in a sea cave that rarely appears|めったに現れない海底洞窟にいます
 해저동굴로 들어가기|Enter the Sea Cave|海底洞窟へ入る
 Esc 키를 누르면 바다로 돌아가요|Press Esc to return to the sea|Escキーで海へ戻れます
 오른쪽 위 화살표를 누르면 바다로 돌아가요|Tap the arrow at the top right to return to the sea|右上の矢印を押すと海へ戻れます
+레시피북|Recipes|レシピ本
+배웠어요|Learned|覚えました
+모든 요리를 배웠어요|You learned every dish|すべての料理を覚えました
+레시피북 #권을 모두 모았어요|You have all # recipe books|レシピ本#冊をすべて集めました
+다음에 올 때 새 책을 가져올게요|I'll bring a new book next time|次に来る時、新しい本を持ってきます
+상인의 레시피북이 필요해요|You need the merchant's recipe book|商人のレシピ本が必要です
+상인의 레시피북을 사면 새 요리를 만들 수 있어요|Buy the merchant's recipe books to make new dishes|商人のレシピ本を買うと新しい料理が作れます
+한 번 배우면 계속 만들 수 있어요|Learn it once, cook it forever|一度覚えればずっと作れます
+담기|Add|入れる
+빼기|Remove|取り出す
+돈이 모자라요|Not enough coins|コインが足りません
+고마워요! 이제 새 요리를|Thank you! Now you can|ありがとう！新しい料理が
+만들 수 있을 거예요.|cook a new dish.|作れるようになりました。
+오늘은 이 책을 가져왔어요.|I brought this book today.|今日はこの本を持ってきました。
+다음에는 다른 책일지도 몰라요.|Next time I may bring another.|次は別の本かもしれません。
+다음에 올 때|I'll bring another book|次に来る時は
+다른 책을 가져올게요.|next time I come.|別の本を持ってきます。
+올 때마다 레시피북을 한 권씩 가져와요.|I bring one recipe book each visit.|来るたびにレシピ本を1冊持ってきます。
+배우면 새 요리를 만들 수 있어요.|Learn it to cook a new dish.|覚えると新しい料理が作れます。

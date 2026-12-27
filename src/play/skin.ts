@@ -1,3 +1,4 @@
+import mark from '../assets/shell-mark.svg?raw';
 import { FONT, GROW } from './plate';
 import { halve, language, tr } from './words';
 
@@ -33,23 +34,21 @@ export function plain(c: C, w: number, h: number, r: number, fill: string): void
   c.restore();
 }
 
-/** 부챗살 조개 무늬 */
-export function shell(c: C, x: number, y: number, r: number, color: string): void {
+/** 사용자가 준 조개 마크(벡터). 가운데가 (0, -8), 반지름이 약 113이다 */
+const MARK = new Path2D([...mark.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]).join(''));
+MARK.moveTo(14, 94);
+MARK.arc(0, 94, 14, 0, Math.PI * 2);
+/** 조개 마크. 게임 안의 조개 표시는 모두 이것이다. 작게 그리면 결이 뭉치므로 바탕색(back)으로 틈을 벌린다 */
+export function shell(c: C, x: number, y: number, r: number, color: string, back: string): void {
   c.save();
   c.translate(x, y);
-  c.strokeStyle = color;
-  c.lineWidth = Math.max(1, r * 0.13);
-  c.lineCap = c.lineJoin = 'round';
-  c.beginPath();
-  c.moveTo(0, r * 0.8);
-  for (let i = 0; i <= 5; i++) {
-    const a = -Math.PI + 0.34 + (i / 5) * (Math.PI - 0.68), b = a - (Math.PI - 0.68) / 10;
-    if (i) c.quadraticCurveTo(Math.cos(b) * r * 1.2, Math.sin(b) * r * 1.2, Math.cos(a) * r, Math.sin(a) * r);
-    else c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-  }
-  c.closePath();
-  for (let i = 1; i < 5; i++) { const a = -Math.PI + 0.34 + (i / 5) * (Math.PI - 0.68); c.moveTo(0, r * 0.7); c.lineTo(Math.cos(a) * r * 0.92, Math.sin(a) * r * 0.92); }
-  c.stroke();
+  c.scale(r / 100, r / 100);
+  c.translate(0, 8);
+  c.fillStyle = color;
+  c.fill(MARK);
+  c.strokeStyle = back;
+  c.lineWidth = Math.min(11, 75 / r);
+  c.stroke(MARK);
   c.restore();
 }
 
@@ -75,7 +74,7 @@ export function caption(c: C, text: string, x: number, y: number, size: number, 
 export function coin(c: C, x: number, y: number, r: number): void {
   c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = '#d9921c'; c.fill();
   c.beginPath(); c.arc(x, y, r * 0.86, 0, 7); c.fillStyle = '#ffcf4a'; c.fill();
-  shell(c, x, y + r * 0.04, r * 0.56, '#b8730f');
+  shell(c, x, y, r * 0.72, '#b8730f', '#ffcf4a');
 }
 
 /** 초승달. 밤 표시 */

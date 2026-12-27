@@ -1,4 +1,5 @@
 import type { Menu } from './menus';
+import { BOOKS } from './economy';
 import { CRAFT, type Kind } from './techniques';
 
 /** 주방 선반의 양념과 부재료. 상인에게 사야 생기고 요리할 때마다 하나씩 준다. look은 그릇이나 채소의 모양, fall은 넣을 때 떨어지는 모습 */
@@ -80,8 +81,10 @@ export type Stock = Record<string, number>;
 export const isBare = (m: Menu): boolean => PLAIN.test(m.name);
 /** 드는 부재료를 모두 가지고 있는지 */
 export const stocked = (m: Menu, goods: Stock): boolean => seasoning(m).every((name) => goods[name] > 0);
-/** 해산물만 있으면 만들 수 있는지 */
-export const isOpen = (m: Menu, goods: Stock): boolean => isBare(m) || stocked(m, goods);
+/** 만드는 법을 아는지. 레시피북이 있는 요리는 책을 사야 한다 */
+export const isLearned = (m: Menu, books: ReadonlySet<string>): boolean => !(m.name in BOOKS) || books.has(m.name);
+/** 해산물만 있으면 만들 수 있는지. 회와 스테이크도 책부터 확인한다 */
+export const isOpen = (m: Menu, { goods, books }: { goods: Stock; books: ReadonlySet<string> }): boolean => isLearned(m, books) && (isBare(m) || stocked(m, goods));
 
 export type Vessel = 'board' | 'bowl' | 'pan' | 'pot' | 'grill' | 'steamer' | 'tray' | 'fryer';
 /** 조리 과정 하나. 조작과 안내는 techniques.ts의 CRAFT에서 온다. flip은 뒤집어 굽기 */

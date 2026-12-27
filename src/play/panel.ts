@@ -53,7 +53,7 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
     plate.draw((c) => {
       c.scale(zoom, zoom);
       sheet(c, W, H, 18, t);
-      shell(c, PAD + 9, 34, 10, t.accent);
+      shell(c, PAD + 9, 34, 11.5, t.accent, t.paper);
       write(c, '설정', PAD + 28, 40, 20, t.ink);
       cross(c, W - 34, 33, t.ink);
       list.forEach((r, i) => {
@@ -71,7 +71,7 @@ export function createPanel(settings: Settings, changed: () => void, tutorial: (
           for (const [to, ink] of [[b, t.card.replace(/0\.08/, '0.2')], [x, t.accent]] as const) { c.strokeStyle = ink; c.beginPath(); c.moveTo(a, y); c.lineTo(to, y); c.stroke(); }
           c.beginPath(); c.arc(x, y, 11, 0, 7); c.fillStyle = t.paper; c.fill();
           c.strokeStyle = t.accent; c.lineWidth = 2; c.stroke();
-          shell(c, x, y, 5.5, t.accent);
+          shell(c, x, y, 7.5, t.accent, t.paper);
         } else if (r.kind === 'switch') {
           const on = r.get(), x = W - PAD - 44;
           c.beginPath(); c.roundRect(x, y - 12, 44, 24, 12); c.fillStyle = on ? t.accent : t.card.replace(/0\.08/, '0.24'); c.fill();

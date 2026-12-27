@@ -11,6 +11,7 @@ import { DOOR } from './dive/den';
 import { ENTRY } from './dive/grotto';
 import { drawLuck, gateNear } from './dive/land';
 import { createSeabed } from './dive/seabed';
+import { stockBooks } from './play/books';
 import { createCodex } from './play/codex';
 import { createCursor } from './play/cursor';
 import { type Spot, createHud } from './play/hud';
@@ -279,12 +280,12 @@ const openSea = async () => {
 };
 
 /** 지금 만들 수 있는 요리의 재료가 있는지 */
-const hasFood = () => MENUS.some((m) => isOpen(m, game.goods) && canCook(m, game));
+const hasFood = () => MENUS.some((m) => isOpen(m, game) && canCook(m, game));
 
 const save = () => { game.time = daylight.now; saveGame(game); };
 window.addEventListener('pagehide', () => { if (!title.open) save(); }); // 시작 화면에서 끄면 기록을 만들지 않는다
 const album = createAlbum(renderer);
-const codex = createCodex(album, game.owned, game.seen, game.dishes, game.goods, game.cuts);
+const codex = createCodex(album, game.owned, game.seen, game.dishes, game.goods, game.cuts, game.books);
 const settle = createSettle(album, sound);
 /** 하루를 정산하고 다음 날 아침이 된다. brisk면 짧게 */
 const endDay = (report: Report, brisk = false) => settle.start({ ...report, date: daylight.date, sales: game.earnedDay === daylight.day ? game.earned : 0, money: game.money }, () => {
@@ -306,7 +307,7 @@ const market = createMarket(album, game, () => daylight.day, () => { trader.gree
 const guide = createGuide(game, () => { sound.step(true); save(); });
 const shop = createShop(album, game, sound, {
   today: () => daylight.day, dateOf: daylight.dateOf, first: () => game.meet === 0 || game.meet === 1,
-  bought: () => { guide.did('buy'); trader.greet(); save(); },
+  bought: (goods) => { if (goods) guide.did('buy'); trader.greet(); save(); },
 });
 const store = createStore(album, game);
 album.loaded = () => { kitchen.refresh(); market.refresh(); shop.refresh(); codex.refresh(); };
@@ -347,7 +348,7 @@ const callTrader = () => {
   const due = daylight.day % VISIT === 0;
   if (!due) return trader.leave();
   if (trader.coming || diving || indoors || hud.busy || reading()) return;
-  trader.arrive(() => { game.trader = true; if (game.visit !== daylight.day) sound.berth(); game.visit = daylight.day; save(); });
+  trader.arrive(() => { game.trader = true; if (game.visit !== daylight.day) sound.berth(); game.visit = daylight.day; stockBooks(game, daylight.day); save(); });
 };
 
 /** 설정을 게임에 적용하고 저장한다 */

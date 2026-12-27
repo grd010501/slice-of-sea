@@ -6,7 +6,7 @@ import { EFFORT, ORDERS, coins, dishPrice, quote } from './economy';
 import { type Menu, MENUS, canCook, consume, portions, share } from './menus';
 import type { Album } from './photo';
 import { Plate } from './plate';
-import { isBare, isOpen, seasoning, stocked } from './recipes';
+import { isBare, isLearned, isOpen, seasoning, stocked } from './recipes';
 import type { Game } from './save';
 import { type Dish, type Report, createService, minutes, shiftTime } from './service';
 import { caption, bolt, coin, cross, pager, sheet, tone, write } from './skin';
@@ -156,7 +156,8 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, game:
       });
       if (!list.length) {
         fit('아직 만들 수 있는 요리가 없어요', gx + gw / 2, gy + gh / 2 - 6, 18, gw, ink, 'center');
-        fit(game.trader ? '해산물과 부재료를 모두 갖춰야 만들 수 있어요' : '부재료가 없으면 회와 스테이크만 만들 수 있어요', gx + gw / 2, gy + gh / 2 + 22, 15, gw, soft, 'center');
+        const unread = MENUS.some((m) => !isLearned(m, game.books) && canCook(m, game)); // 책이 있으면 쓸 수 있는 해산물을 가지고 있다
+        fit(unread ? '상인의 레시피북을 사면 새 요리를 만들 수 있어요' : game.trader ? '해산물과 부재료를 모두 갖춰야 만들 수 있어요' : '부재료가 없으면 회와 스테이크만 만들 수 있어요', gx + gw / 2, gy + gh / 2 + 22, 15, gw, soft, 'center');
       }
       if (pages > 1) for (const { d, ...zone } of pager(c, gx + gw / 2, H - 27, page, pages, look)) zones.push({ ...zone, act: () => { page = clamp(page + d, 0, pages - 1); } });
 
@@ -203,7 +204,7 @@ export function createKitchen(renderer: THREE.WebGLRenderer, album: Album, game:
       split = deal();
       page = 0;
       const worth = (i: number) => dishPrice(MENUS[i], plainNext(MENUS[i]));
-      list = MENUS.map((_, i) => i).filter((i) => isOpen(MENUS[i], game.goods) && canCook(MENUS[i], game)).sort((a, b) => worth(b) - worth(a));
+      list = MENUS.map((_, i) => i).filter((i) => isOpen(MENUS[i], game) && canCook(MENUS[i], game)).sort((a, b) => worth(b) - worth(a));
       this.layout();
     },
     /** 화면이 어두워진 사이에 주방을 치운다 */

@@ -5,14 +5,14 @@ import { coins, dishPrice, effortOf, fishPrice } from './economy';
 import type { Album } from './photo';
 import { FONT, GROW, Plate } from './plate';
 import { MENUS, canCook } from './menus';
-import { type Stock, isBare, isOpen, seasoning } from './recipes';
+import { type Stock, isBare, isLearned, isOpen, seasoning } from './recipes';
 import { caption, cavern, cross, lock, moon, pager, sheet, shell, tone, write } from './skin';
 import { language } from './words';
 
 export const UNIT = (s: Species) => (s.id === 'wakame' || s.id === 'kelp' ? '묶음' : s.habit === 'bed' ? '개' : '마리');
 
-/** 도감. 해산물: 얻은 것의 이름, 만들 수 있는 메뉴, 보유 개수. 요리: 필요한 해산물과 부재료, 가진 개수. goods는 가진 부재료, cuts는 잘라 쓰고 남은 것 */
-export function createCodex(album: Album, owned: Record<string, number>, seen: Set<string>, dishes: Record<string, number>, goods: Stock, cuts: Record<string, number>) {
+/** 도감. 해산물: 얻은 것의 이름, 만들 수 있는 메뉴, 보유 개수. 요리: 필요한 해산물과 부재료, 가진 개수. goods는 가진 부재료, cuts는 잘라 쓰고 남은 것, books는 산 레시피북. 아직 잡지 못한 해산물과 책이 없는 요리는 그림자만 보여 준다 */
+export function createCodex(album: Album, owned: Record<string, number>, seen: Set<string>, dishes: Record<string, number>, goods: Stock, cuts: Record<string, number>, books: ReadonlySet<string>) {
   const plate = new Plate(100, 100);
   plate.mesh.visible = false;
   plate.mesh.renderOrder = 5;
@@ -22,7 +22,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
   const pageOf = { fish: 0, dish: 0 };
   const turnTo = (to: 'fish' | 'dish') => { pageOf[mode] = page; mode = to; page = pageOf[to]; };
   /** 해산물이 있는 요리부터 보여 준다. 펼칠 때만 다시 정한다 */
-  const sort = () => { const ready = MENUS.map((m) => canCook(m, { owned, cuts })); order = MENUS.map((_, i) => i).sort((a, b) => +ready[b] - +ready[a] || a - b); };
+  const sort = () => { const ready = MENUS.map((m) => isLearned(m, books) && canCook(m, { owned, cuts })); order = MENUS.map((_, i) => i).sort((a, b) => +ready[b] - +ready[a] || +isLearned(MENUS[b], books) - +isLearned(MENUS[a], books) || a - b); };
   let zones: { x: number; y: number; w: number; h: number; act: () => void }[] = [];
 
   const draw = () => {
@@ -46,7 +46,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       const box = (x: number, y: number, w: number, h: number, r: number, fill: string) => { c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = fill; c.fill(); };
       const fit = (t: string, x: number, y: number, size: number, width: number, color: string, align: CanvasTextAlign = 'left') => { write(c, '', x, y, size, color, align); write(c, t, x, y, size * Math.min(1, width / c.measureText(t).width), color, align); };
       sheet(c, W, H, 22, look);
-      shell(c, 38, 36, 11, accent);
+      shell(c, 38, 36, 12.5, accent, look.paper);
       text('도감', 60, 44, 24);
       let x = Math.max(118, 74 + c.measureText('도감').width);
       for (const [to, label] of [['fish', '해산물'], ['dish', '요리']] as const) {
@@ -57,19 +57,27 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
         zones.push({ x: x - 2, y: 12, w: w + 4, h: 46, act: () => turnTo(to) });
         x += w + 6;
       }
-      text(mode === 'fish' ? `${seen.size} / ${TOTAL}종` : `${MENUS.length}가지`, x + 10, 42, 15, soft);
+      text(mode === 'fish' ? `${seen.size} / ${TOTAL}종` : `${MENUS.filter((m) => isLearned(m, books)).length} / ${MENUS.length}가지`, x + 10, 42, 15, soft);
       cross(c, W - 40, 36, ink);
       zones.push({ x: W - 60, y: 8, w: 52, h: 52, act: () => { open = false; } });
 
       /** 고른 요리: 필요한 해산물과 부재료, 그리고 가진 개수 */
       const recipe = (dx: number, dy: number) => {
-        const m = MENUS[dish], art = tall ? 158 : 74, tx = tall ? dx + side / 2 : dx + art + 20, align = tall ? 'center' : 'left', across = tall ? 1 : 2, high = tall ? 29 : 23, cell = (side - 24 - (across - 1) * 6) / across;
-        album.dish(c, dish, tall ? dx + (side - art) / 2 : dx + 10, dy + 7, art);
+        const m = MENUS[dish], art = tall ? 158 : 74, tx = tall ? dx + side / 2 : dx + art + 20, align = tall ? 'center' : 'left', across = tall ? 1 : 2, shut = !isLearned(m, books), high = tall ? 29 : 23, cell = (side - 24 - (across - 1) * 6) / across;
+        album.dish(c, dish, tall ? dx + (side - art) / 2 : dx + 10, dy + 7, art, 1, !shut);
         let y = dy + (tall ? art + 32 : 34);
-        fit(m.name, tx, y, tall ? 21 : 18, tall ? side - 30 : side - art - 32, ink, align);
+        fit(shut ? '???' : m.name, tx, y, tall ? 21 : 18, tall ? side - 30 : side - art - 32, ink, align);
         y += tall ? 25 : 24;
         const { steps, items } = effortOf(m);
-        fit(`한 접시 ${coins(dishPrice(m))}코인   과정 ${steps}  부재료 ${items}`, tx, y, tall ? 15 : 13.5, tall ? side - 24 : side - art - 32, soft, align);
+        if (!shut) fit(`한 접시 ${coins(dishPrice(m))}코인   과정 ${steps}  부재료 ${items}`, tx, y, tall ? 15 : 13.5, tall ? side - 24 : side - art - 32, soft, align);
+        if (shut) { // 책을 사야 만들 수 있다
+          const room = (tall ? side - 24 : side - art - 32) - 22, size = tall ? 14.5 : 13;
+          write(c, '', 0, 0, size, accent);
+          const say = '상인의 레시피북이 필요해요', w = Math.min(room, c.measureText(say).width), from = tall ? tx - (w + 20) / 2 : tx;
+          lock(c, from + 7, y - 5, tall ? 7 : 6.5, accent);
+          fit(say, from + 20, y, size, room, accent);
+          return;
+        }
         y = dy + (tall ? art + 68 : art + 16);
         const part = (title: string, note: string, list: { name: string; icon: (x: number, y: number, size: number) => void; have: string; ok: boolean }[]) => {
           y += tall ? 14 : 12;
@@ -85,7 +93,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
           });
           y += Math.ceil(list.length / across) * high;
         };
-        part('해산물', m.makes > 1 ? `한 번에 ${m.makes}접시` : '한 접시에', m.needs.map(({ s, n }) => ({ name: `${s.name} ${n}${UNIT(s)}`, icon: (x, v, size) => album.creature(c, SPECIES.indexOf(s), x, v, size, true), have: tall || language() === 'ko' ? `보유 ${owned[s.id] ?? 0}` : String(owned[s.id] ?? 0), ok: (owned[s.id] ?? 0) + (cuts[s.id] ?? 0) >= n / m.makes - 1e-6 })));
+        part('해산물', m.makes > 1 ? `한 번에 ${m.makes}접시` : '한 접시에', m.needs.map(({ s, n }) => ({ name: seen.has(s.id) ? `${s.name} ${n}${UNIT(s)}` : '???', icon: (x, v, size) => album.creature(c, SPECIES.indexOf(s), x, v, size, seen.has(s.id)), have: tall || language() === 'ko' ? `보유 ${owned[s.id] ?? 0}` : String(owned[s.id] ?? 0), ok: (owned[s.id] ?? 0) + (cuts[s.id] ?? 0) >= n / m.makes - 1e-6 })));
         part('양념과 부재료', isBare(m) ? '없어도 만들 수 있어요' : '한 접시에 하나씩', seasoning(m).map((name) => {
           const own = goods[name] ?? 0, more = basket.get(name) ?? 0;
           return { name, icon: (x, v, size) => album.item(c, name, x, v, size), have: !more ? `${own}개` : own ? `${own}개 +${more}` : `담음 ${more}`, ok: own + more > 0 };
@@ -95,11 +103,12 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       if (mode === 'dish') for (let k = 0; k < per; k++) {
         const i = order[page * per + k], m = MENUS[i];
         if (!m) break;
-        const x = gx + (k % cols) * cw + 3, y = gy + Math.floor(k / cols) * ch + 3, w = cw - 6, h = ch - 6, size = Math.min(w - 8, h - 24), ready = canCook(m, { owned, cuts });
+        const x = gx + (k % cols) * cw + 3, y = gy + Math.floor(k / cols) * ch + 3, w = cw - 6, h = ch - 6, size = Math.min(w - 8, h - 24), shut = !isLearned(m, books), ready = !shut && canCook(m, { owned, cuts });
         box(x, y, w, h, 14, card);
         if (i === dish) { c.strokeStyle = accent; c.lineWidth = 2; c.stroke(); }
-        album.dish(c, i, x + (w - size) / 2, y + 3, size, ready ? 1 : 0.62);
-        caption(c, m.name, x + w / 2, y + h - 9, 13, w - 10, ready ? ink : soft, 'center');
+        album.dish(c, i, x + (w - size) / 2, y + 3, size, ready || shut ? 1 : 0.62, !shut);
+        if (shut) lock(c, x + 15, y + 15, 6.5, soft);
+        caption(c, shut ? '???' : m.name, x + w / 2, y + h - 9, 13, w - 10, ready ? ink : soft, 'center');
         zones.push({ x, y, w, h, act: () => { dish = i; } });
       } else for (let k = 0; k < per; k++) {
         const i = page * per + k, s = SPECIES[i];
@@ -108,7 +117,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
         box(x, y, w, h, 14, card);
         if (i === chosen) { c.strokeStyle = accent; c.lineWidth = 2; c.stroke(); }
         album.creature(c, i, x + (w - size) / 2, y + 3, size, known);
-        if (s.when) moon(c, x + 15, y + 15, 6.5, night); else if (inCave(s)) cavern(c, x + 15, y + 15, 6.5, grotto);
+        if (known) if (s.when) moon(c, x + 15, y + 15, 6.5, night); else if (inCave(s)) cavern(c, x + 15, y + 15, 6.5, grotto);
         caption(c, known ? s.name : '???', x + w / 2, y + h - 9, 13, w - 6, known ? ink : soft, 'center');
         if (known) {
           const n = String(owned[s.id] ?? 0), bw = 14 + n.length * 7;
@@ -128,6 +137,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       album.creature(c, chosen, tall ? dx + (side - art) / 2 : dx + 10, dy + (tall ? 8 : 6), art, known);
       let y = tall ? dy + art + 36 : dy + 38;
       fit(known ? s.name : '???', tx, y, 23, tall ? side - 24 : side - art - 36, ink, align);
+      if (!known) return fit('아직 잡지 못했어요', tx, y + 28, 16, tall ? side - 24 : side - art - 36, soft, align);
       const rank = RANKS[s.rank], tag = rank.name, stars = `난이도 ${'★'.repeat(s.level)}${'☆'.repeat(5 - s.level)}`, roomy = tall ? 14 : 13;
       write(c, '', 0, 0, roomy, ink);
       const size = roomy * Math.min(1, ((tall ? side - 20 : side - art - 34) - 26 - (mark ? 22 : 0)) / (c.measureText(tag).width + c.measureText(stars).width + (mark ? c.measureText(mark).width : 0))); // 급은 색 이름표로
@@ -138,18 +148,16 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       write(c, tag, from + tw / 2, y, size, dark ? '#16203c' : '#ffffff', 'center');
       if (nw) { box(from + tw + 6, y - size - 2, nw - 6, size + 8, (size + 8) / 2, s.when ? night : grotto); write(c, mark, from + tw + 6 + (nw - 6) / 2, y, size, dark ? '#16203c' : '#ffffff', 'center'); }
       write(c, stars, from + tw + nw + 10, y, size, soft);
-      fit(known ? `보유 ${owned[s.id] ?? 0}${UNIT(s)}${cuts[s.id] ? '와 남은 조각' : ''}   한 ${UNIT(s)} ${coins(fishPrice(s))}코인` : s.when ? '밤바다에서 만날 수 있어요' : mark ? '아주 드물게 나타나는 해저동굴에 살아요' : '아직 잡지 못했어요', tx, (y += 26), 16, tall ? side - 24 : side - art - 36, known ? accent : soft, align);
-      if (known) {
-        y = tall ? y + 42 : dy + art + 26;
-        text('만들 수 있는 메뉴', dx + 20, y, 14, soft);
-        if (!s.menus.length) { fit('아직 아는 요리가 없어요', dx + 20, y + 28, tall ? 17 : 15, side - 34, ink); fit('상인에게 팔 수 있어요', dx + 20, y + 54, tall ? 15 : 14, side - 34, soft); }
-        s.menus.forEach((m, i) => { // 만들어 둔 요리는 접시 수와 함께. 부재료가 없어 만들 수 없는 것은 자물쇠와 함께
-          const x = dx + 20 + (wide ? 0 : (i % 2) * (side / 2 - 8)), v = y + 28 + (wide ? i * (tall ? 27 : 24) : Math.floor(i / 2) * 25), shut = !isOpen(MENUS.find((o) => o.name === m)!, goods);
-          if (shut) lock(c, x + 7, v - 5, 7, soft);
-          zones.push({ x: x - 6, y: v - 19, w: wide ? side - 28 : side / 2 - 10, h: 25, act: () => { dish = MENUS.findIndex((o) => o.name === m); turnTo('dish'); seek = true; } });
-          fit(dishes[m] ? `${m}  ${dishes[m]}접시` : m, x + (shut ? 21 : 0), v, tall ? 17 : 15, (wide ? side - 34 : side / 2 - 26) - (shut ? 21 : 0), dishes[m] ? accent : shut ? soft : ink);
-        });
-      } else if (s.temper !== 'calm' && tall) text('건드리면 덤벼들 수 있어요', tx, y + 28, 14, soft, 'center');
+      fit(`보유 ${owned[s.id] ?? 0}${UNIT(s)}${cuts[s.id] ? '와 남은 조각' : ''}   한 ${UNIT(s)} ${coins(fishPrice(s))}코인`, tx, (y += 26), 16, tall ? side - 24 : side - art - 36, accent, align);
+      y = tall ? y + 42 : dy + art + 26;
+      text('만들 수 있는 메뉴', dx + 20, y, 14, soft);
+      if (!s.menus.length) { fit('아직 아는 요리가 없어요', dx + 20, y + 28, tall ? 17 : 15, side - 34, ink); fit('상인에게 팔 수 있어요', dx + 20, y + 54, tall ? 15 : 14, side - 34, soft); }
+      s.menus.forEach((m, i) => { // 만들어 둔 요리는 접시 수와 함께. 부재료가 없어 만들 수 없는 것은 자물쇠와 함께
+        const x = dx + 20 + (wide ? 0 : (i % 2) * (side / 2 - 8)), v = y + 28 + (wide ? i * (tall ? 27 : 24) : Math.floor(i / 2) * 25), menu = MENUS.find((o) => o.name === m)!, shut = !isOpen(menu, { goods, books }), name = isLearned(menu, books) ? m : '???';
+        if (shut) lock(c, x + 7, v - 5, 7, soft);
+        zones.push({ x: x - 6, y: v - 19, w: wide ? side - 28 : side / 2 - 10, h: 25, act: () => { dish = MENUS.findIndex((o) => o.name === m); turnTo('dish'); seek = true; } });
+        fit(dishes[m] ? `${name}  ${dishes[m]}접시` : name, x + (shut ? 21 : 0), v, tall ? 17 : 15, (wide ? side - 34 : side / 2 - 26) - (shut ? 21 : 0), dishes[m] ? accent : shut ? soft : ink);
+      });
     });
   };
 
@@ -164,7 +172,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       if (open) {
         sort();
         if (food) turnTo('dish');
-        if (!canCook(MENUS[dish], { owned, cuts })) { dish = order[0]; pageOf.dish = 0; if (mode === 'dish') page = 0; }
+        if (!isLearned(MENUS[dish], books) || !canCook(MENUS[dish], { owned, cuts })) { dish = order[0]; pageOf.dish = 0; if (mode === 'dish') page = 0; }
         this.layout();
       }
       plate.mesh.visible = open;
