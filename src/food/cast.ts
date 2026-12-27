@@ -6,7 +6,7 @@ import { random } from '../world/noise';
 import { hermit, lobster, shrimp, snowCrab, blueCrab } from './crusts';
 import { fishMeat, fishSteaks, scoreLines, wholeFish } from './fish';
 import { type Log, type Meat, crabMeat, cucumberLog, log, loaf, meatOf, rayWing, slice, squidTube, tentacle } from './meat';
-import { abalone, clam, conch, conchMeat, mussel, oyster, scallop } from './shells';
+import { abalone, clam, conch, conchMeat, mussel, nautilus, oyster, scallop } from './shells';
 import { cucumber, jelly, octoCoin, octopus, seahorse, squid, squidRing, starfish, uni, urchin, weed } from './soft';
 
 type G = THREE.BufferGeometry;
@@ -41,12 +41,16 @@ export function bite(geo: G, s: number, o: Partial<Bite> = {}): Bite {
 
 const many = (n: number, f: (i: number) => Bite) => Array.from({ length: n }, (_, i) => f(i));
 export const isFish = (s: Species): boolean => s.id in SPECS;
-const big = (s: Species) => s.size > 1.9 || s.id === 'manta' || s.id === 'turtle';
+/** 모양이 거의 같아 함께 쓰는 것 */
+const LIKE: Record<string, string> = { mitraSquid: 'squid', fireflySquid: 'squid', caveShrimp: 'shrimp', pearlOyster: 'oyster' };
+const kin = (s: Species): string => LIKE[s.id] ?? s.id;
+const big = (s: Species) => (s.size > 1.9 && s.id !== 'coelacanth') || s.id === 'manta' || s.id === 'turtle';
 
 /** 껍데기째, 또는 통째로 놓는 모습 */
 export function whole(s: Species, few = false): Bite[] {
   const n = (a: number) => (few ? Math.max(1, Math.round(a / 2.5)) : a);
-  switch (s.id) {
+  if (s.id === 'fireflySquid') return many(n(7), (i) => bite(shape('squid', squid), 0.5 + 0.04 * (i % 3)));
+  switch (kin(s)) {
     case 'clam': return many(n(8), (i) => bite(shape(`clam${i % 4}`, () => clam(i % 4)), 0.36 + 0.05 * (i % 3)));
     case 'mussel': return many(n(8), (i) => bite(shape(`mussel${i % 3}`, () => mussel(i % 3)), 0.42 + 0.05 * (i % 3)));
     case 'scallop': return many(n(5), (i) => bite(shape(`scallop${i % 3}`, () => scallop(true, i % 3)), 0.52 + 0.05 * (i % 2)));
@@ -58,6 +62,8 @@ export function whole(s: Species, few = false): Bite[] {
     case 'blueCrab': return [bite(shape('blueCrab', blueCrab), few ? 0.5 : 0.82)];
     case 'snowCrab': return [bite(shape('snowCrab', snowCrab), few ? 0.45 : 0.74)];
     case 'lobster': return [bite(shape('lobster', () => lobster()), few ? 0.6 : 0.96)];
+    case 'spinyLobster': return [bite(shape('spiny', () => lobster(false, true)), few ? 0.6 : 1)];
+    case 'nautilus': return many(n(2), (i) => bite(shape('nautilus', nautilus), few ? 0.5 : 0.8 - 0.1 * i));
     case 'hermit': return many(n(2), () => bite(shape('hermit', hermit), 0.72));
     case 'starfish': return many(n(2), (i) => bite(shape('starfish', starfish), 0.7 + 0.12 * i));
     case 'seahorse': return many(n(3), (i) => bite(shape('seahorse', seahorse), 0.92 + 0.08 * i));
@@ -65,7 +71,7 @@ export function whole(s: Species, few = false): Bite[] {
     case 'octopus': return [bite(shape('octopus', octopus), few ? 0.6 : 1.3)];
     case 'squid': return [bite(shape('squid', squid), few ? 0.7 : 1.3)];
     case 'cucumber': return many(n(2), (i) => bite(shape('cucumber', cucumber), 1 + 0.1 * i));
-    case 'wakame': case 'kelp': { const id = s.id; return few ? many(4, (i) => bite(shape(`tuft${id}${i % 2}`, () => weed(id, i % 2, true)), 0.42)) : [bite(shape(`weed${id}`, () => weed(id)), 1.7)]; }
+    case 'wakame': case 'kelp': { const id = s.id as 'wakame' | 'kelp'; return few ? many(4, (i) => bite(shape(`tuft${id}${i % 2}`, () => weed(id, i % 2, true)), 0.42)) : [bite(shape(`weed${id}`, () => weed(id)), 1.7)]; }
     case 'stingray': case 'manta': return [bite(shape(`wing${s.id}`, () => rayWing(s.id === 'manta' ? 0x3a4a60 : 0xb09a78)), 1.25)];
   }
   if (big(s) || !isFish(s)) return [bite(shape(`side${s.id}`, () => loaf(meatOf(s.id), { long: 1, wide: 0.46, high: 0.2 })), 1.7)];
@@ -78,7 +84,8 @@ export const steak = (s: Species): Bite[] => many(s.size < 1.4 && isFish(s) ? 2 
 export type Dress = 'soup' | 'topping' | 'slices' | 'grill' | 'chunks' | 'patty' | 'batter';
 /** 손질을 마친 재료: 그릇에 담길 조각들 */
 export function pieces(s: Species, how: Dress, seared = false): Bite[] {
-  const id = s.id, slices = how === 'slices';
+  const id = kin(s), slices = how === 'slices';
+  if (s.id === 'fireflySquid') return slices ? whole(s) : many(9, (i) => (i % 3 ? bite(shape(`ring${i % 3}`, () => squidRing(i % 3)), 0.5 + 0.05 * (i % 2)) : bite(shape('squid', squid), 0.48)));
   const logs = (l: () => Log, key: string, n: number, size: number, k: number): Bite[] => many(n, (i) => { const a = lerpN(0.06, 0.9, i / n); return bite(shape(`${key}${n}${i}`, () => log(l(), a, a + (0.84 / n) * k)), size, { roll: slices ? 1.45 : i % 3 ? 0 : 1.3 }); });
   switch (id) {
     case 'octopus': return how === 'batter' ? many(5, (i) => bite(shape(`coin${i % 3}`, () => octoCoin(i % 3)), 1)) : logs(() => tentacle(), 'arm', slices ? 9 : 6, 1.25, slices ? 0.5 : 0.8);
@@ -87,12 +94,13 @@ export function pieces(s: Species, how: Dress, seared = false): Bite[] {
     case 'wakame': case 'kelp': return many(6, (i) => bite(shape(`tuft${id}${i % 3}`, () => weed(id, i % 3, true)), 0.5 + 0.06 * (i % 3)));
     case 'jellyfish': case 'bigJelly': return many(7, (i) => bite(shape(`strip${id}`, () => jelly(id === 'bigJelly' ? 'violet' : 'jelly', false)), 1.05 + 0.1 * (i % 3), { glass: false }));
     case 'urchin': return many(13, (i) => bite(shape(`uni${i % 3}`, () => uni(i % 3)), 1.7 + 0.2 * (i % 3)));
-    case 'conch': return slices || how === 'topping' ? many(5, (i) => bite(shape('conchMeat', conchMeat), 0.56 + 0.05 * (i % 2))) : whole(s);
+    case 'conch': case 'nautilus': return slices || id === 'nautilus' || how === 'topping' ? many(5, (i) => bite(shape('conchMeat', conchMeat), 0.56 + 0.05 * (i % 2))) : whole(s);
     case 'scallop': return how === 'topping' || how === 'soup' ? many(6, (i) => bite(shape(`adductor${i % 2}`, () => scallop(false, i % 2)), 0.6)) : whole(s);
     case 'oyster': return how === 'topping' || how === 'soup' || how === 'batter' ? many(7, (i) => bite(shape(`oysterMeat${i % 3}`, () => oyster(false, i % 3)), 0.62 + 0.05 * (i % 2))) : whole(s);
     case 'abalone': return how === 'topping' ? many(4, (i) => bite(shape('abaloneMeat', () => abalone(true, false)), 0.5 + 0.04 * (i % 2))) : whole(s);
     case 'shrimp': return how === 'grill' ? whole(s) : many(6, (i) => bite(shape('peeled', () => shrimp(true)), 0.56 + 0.05 * (i % 3)));
     case 'lobster': return how === 'patty' || how === 'topping' ? many(5, (i) => bite(shape('peeled', () => shrimp(true)), 0.66 + 0.05 * (i % 2))) : [bite(shape('halfLobster', () => lobster(true)), how === 'soup' ? 0.72 : 1)];
+    case 'spinyLobster': return how === 'patty' ? many(5, (i) => bite(shape('peeled', () => shrimp(true)), 0.66 + 0.05 * (i % 2))) : [bite(shape('halfSpiny', () => lobster(true, true)), how === 'soup' || how === 'topping' ? 0.72 : 1)];
     case 'blueCrab': case 'snowCrab': return how === 'topping' || how === 'patty' ? many(8, (i) => bite(shape(`crabMeat${i % 3}`, () => log(crabMeat(i % 3), 0, 1)), 0.62 + 0.06 * (i % 3))) : whole(s);
     case 'stingray': case 'manta': if (how === 'grill') return whole(s); break;
     case 'hairtail': if (how === 'soup' || how === 'grill') return many(5, (i) => bite(shape(`silver${i % 3}`, () => loaf({ raw: 0xf0c8b8, hot: 0xf8e8cc, fat: 0.4, skin: 0x9fb0bc, thin: 0.5 }, { long: 0.5, wide: 0.27, high: 0.12, seed: i % 3, x0: 0.14, x1: 0.86 })), 1.35, { roll: Math.PI })); break; // 은빛 껍질이 위로 온다
@@ -109,7 +117,7 @@ const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** 도마 위에서 n번 썰어 나뉘는 토막들. 붙여 놓으면 한 덩이가 된다. 왼쪽(칼이 먼저 닿는 쪽)부터 */
 export function tiles(menu: Menu, kind: 'slice' | 'even', n: number, cooked: boolean): { geos: G[]; s: number } {
-  const s = menu.main, id = s.id, at = (k: number) => (k <= 0 ? 0 : k >= n + 1 ? 1 : lerpN(0.16, 0.86, (k - 1) / Math.max(1, n - 1)));
+  const s = menu.main, id = kin(s), at = (k: number) => (k <= 0 ? 0 : k >= n + 1 ? 1 : lerpN(0.16, 0.86, (k - 1) / Math.max(1, n - 1)));
   const row = (f: (a: number, b: number) => G, size: number) => ({ geos: Array.from({ length: n + 1 }, (_, k) => f(at(k), at(k + 1))), s: size });
   if (id === 'octopus') return row((a, b) => log(tentacle(), a, b), 1.4);
   if (id === 'squid') return row((a, b) => log(squidTube(), a, b), 1.4);

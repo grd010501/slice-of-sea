@@ -106,6 +106,7 @@
 재우기|Marinate|漬ける
 말리기|Dry|干す
 삶기|Boil|ゆでる
+데치기|Blanch|湯通し
 푹 삶기|Simmer|じっくり
 겉 굽기|Sear|表面焼き
 센 불|High Heat|強火

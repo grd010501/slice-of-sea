@@ -13,6 +13,7 @@ const FACE: Partial<Record<FishName, Face>> = {
   grouper: { mouth: 0.13, jaw: 0.022, bumpy: 0.5, chub: 1.12, blunt: 0.78 }, cod: { mouth: 0.1, jaw: -0.008, scale: 0.35 }, seabream: { mouth: 0.05, scale: 1.1 }, snapper: { mouth: 0.07, scale: 1.1 },
   mackerel: { scale: 0.18, gloss: 1 }, tuna: { scale: 0.15, gloss: 1 }, yellowtail: { scale: 0.3, gloss: 1 }, wahoo: { scale: 0.2, gloss: 1, mouth: 0.13 }, mahi: { scale: 0.5, gloss: 0.98 }, hairtail: { scale: 0, gloss: 1, mouth: 0.09, jaw: 0.012 }, eel: { scale: 0, gloss: 1 },
   barracuda: { mouth: 0.14, jaw: 0.014, scale: 0.6 }, puffer: { scale: 0, bumpy: 0.7, mouth: 0.03 }, flounder: { scale: 0.5, mouth: 0.06 }, sardine: { scale: 1.2, gloss: 1 }, salmon: { mouth: 0.1, scale: 0.7 }, trout: { mouth: 0.09, scale: 0.6 },
+  stripedRockfish: { mouth: 0.1, jaw: 0.014, scale: 0.8, gloss: 0.8 }, soldierfish: { mouth: 0.08, scale: 1.2 }, alfonsino: { mouth: 0.09, scale: 0.9, gloss: 0.98 }, conger: { scale: 0, gloss: 1, mouth: 0.09 }, moray: { scale: 0, gloss: 0.95, mouth: 0.1 }, blindFish: { scale: 0.4, gloss: 0.96 }, flashlight: { scale: 0.9, gloss: 0.8 }, coelacanth: { mouth: 0.1, jaw: 0.014, scale: 1.6, gloss: 0.6, bumpy: 0.4 },
 };
 
 interface Shape { mid: (s: number) => number; half: (s: number) => number; thick: (s: number) => number; bend: (s: number) => number; lift: number; f: FishSpec; face: Face; gill: number }
@@ -22,7 +23,7 @@ function shapeOf(name: FishName): Shape {
   const snout = raw(0.13) * (face.blunt ?? 0.62), half = (s: number) => (s < 0.13 ? Math.max(raw(s), snout * Math.sqrt(Math.max(0, 1 - (1 - s / 0.1) ** 2)) * (s < 0.1 ? 1 : 0), 0.004) : raw(s));
   const thick = (s: number) => Math.min(half(s) * 1.05, Math.max(half(s) * f.width * (1 - 0.4 * s ** 2) * (face.chub ?? 1) * (1 + 0.1 * bell(s - 0.18, 0.12)), 0.008));
   const most = Math.max(...Array.from({ length: 21 }, (_, i) => thick(i / 20)));
-  const long = name === 'eel' || name === 'hairtail'; // 긴 몸은 S자로 놓는다
+  const long = ['eel', 'hairtail', 'conger', 'moray'].includes(name); // 긴 몸은 S자로 놓는다
   return { f, face, half, thick, mid: (s) => (top(s) + bottom(s)) / 2, bend: long ? (s) => 0.085 * Math.sin(s * 7.2) : (s) => -0.028 * (s - 0.35) ** 2 * 3, lift: most * 0.72, gill: f.gill === 0 ? 0.25 : f.gill ?? 0.235 };
 }
 /** 몸 겉면의 한 점. a는 0 배 → π 등을 위쪽으로 돌아 2π. 아래 면은 바닥에 눌려 납작하다 */
@@ -125,7 +126,7 @@ function eye(c: Clay, h: Shape): void {
   c.ball([x, y - r * 0.12, z], [r, r * 0.42, r], (p) => { const d = Math.hypot(p.x, p.z); return d < 0.54 ? 0x0a0a0c : d < 0.62 ? 0x3a2c18 : e.iris ?? 0xe2c468; }, { gloss: 1, seg: 28, cooked: (p) => (Math.hypot(p.x, p.z) < 0.42 ? 0xd8d2c4 : 0xfbf6ea) });
 }
 
-const RED: Partial<Record<FishName, [Hue, Hue]>> = { salmon: [0xf4774a, 0xf6a67c], trout: [0xf08a5c, 0xf4b48c], tuna: [0xb82f3c, 0xc08a78], mackerel: [0xd89a96, 0xe8d4c4], sardine: [0xc88a88, 0xe0ccba], yellowtail: [0xf0b8b0, 0xf6e4d4], jack: [0xe8b8b0, 0xf2e2d2], wahoo: [0xecc4b8, 0xf4e6d8], eel: [0xf0d8c4, 0xf0cf9c] };
+const RED: Partial<Record<FishName, [Hue, Hue]>> = { salmon: [0xf4774a, 0xf6a67c], trout: [0xf08a5c, 0xf4b48c], tuna: [0xb82f3c, 0xc08a78], mackerel: [0xd89a96, 0xe8d4c4], sardine: [0xc88a88, 0xe0ccba], yellowtail: [0xf0b8b0, 0xf6e4d4], jack: [0xe8b8b0, 0xf2e2d2], wahoo: [0xecc4b8, 0xf4e6d8], eel: [0xf0d8c4, 0xf0cf9c], conger: [0xf6e4d8, 0xf6dcb4], moray: [0xf4e4d6, 0xf8ecd4] };
 export const fishMeat = (n: FishName): [Hue, Hue] => RED[n] ?? [0xf4dcd0, 0xfffaf0];
 
 /** 통생선 */

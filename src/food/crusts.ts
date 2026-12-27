@@ -82,9 +82,9 @@ function crab(o: CrabLook): THREE.BufferGeometry {
 export const blueCrab = () => crab({ raw: 0x4e6a58, rawLeg: 0x4a7a9a, hot: 0xe2502a, hotLeg: 0xf0743c, belly: 0xe8e4d6, reach: 0.8, claw: 1, wide: 0.44, spine: true });
 export const snowCrab = () => crab({ raw: 0xb4704a, rawLeg: 0xc88858, hot: 0xe8562a, hotLeg: 0xf47a3c, belly: 0xf4e4d0, reach: 1.25, claw: 0.72, wide: 0.32 });
 
-/** 바닷가재. 날것은 검푸르고, 익으면 새빨갛다. half면 반으로 갈라 살이 보인다 */
-export function lobster(half = false): THREE.BufferGeometry {
-  const c = new Clay(), raw: [Hue, Hue] = [0x28404a, 0x8a6a4a], hot: [Hue, Hue] = [0xc8281a, 0xf08a58];
+/** 바닷가재. 날것은 검푸르고, 익으면 새빨갛다. half면 반으로 갈라 살이 보인다. spiny면 닭새우: 집게 없이 굵고 긴 더듬이와 등가시가 있다 */
+export function lobster(half = false, spiny = false): THREE.BufferGeometry {
+  const c = new Clay(), raw: [Hue, Hue] = spiny ? [0x7e2c22, 0xd89058] : [0x28404a, 0x8a6a4a], hot: [Hue, Hue] = spiny ? [0xd8401e, 0xf6a868] : [0xc8281a, 0xf08a58];
   const shade = (set: [Hue, Hue], p: THREE.Vector3) => mix(set[0], set[1], 0.35 * noise(p.x * 14 + 4, p.z * 14) + 0.5 * soft(0.1 - p.y, 0, 0.1));
   // x축을 따라 머리(+x)에서 꼬리로. 마디가 기와처럼 포개진다
   const N = 6, body = (u: number, v: number) => {
@@ -99,7 +99,18 @@ export function lobster(half = false): THREE.BufferGeometry {
     c.sheet({ nu: 70, nv: 14, at: meat(0), done: meat(1), kind: 'fiber', mark: 1, gloss: 0.96, thin: 0.5, color: (u, v) => (u < 0.42 ? mix(0x8a8a5a, 0x3a4a44, noise(u * 20, v * 6)) : 0xdcdcd0), cooked: (u, v) => (u < 0.42 ? mix(0xb8a04a, 0xe0703a, soft(noise(u * 20, v * 6), 0.35, 0.7)) : mix(0xfff6e8, 0xf4895c, 0.75 * soft(Math.abs(v - 0.5), 0.28, 0.5))) });
   }
   for (let k = -2; k <= 2; k++) c.blade({ nu: 8, nw: 9, at: (u, w) => { const a = k * 0.42, l = 0.19 - Math.abs(k) * 0.012, s = (u - 0.5) * 0.12 * Math.sin(Math.PI * (0.12 + 0.72 * w)) ** 0.6; return V(-0.41 - Math.cos(a) * w * l + Math.sin(a) * s, 0.045 - 0.022 * w - Math.abs(k) * 0.008, Math.sin(a) * w * l + Math.cos(a) * s); }, thick: (u) => 0.007 + 0.006 * Math.sin(u * Math.PI), color: (_, w) => mix(raw[0], raw[1], w * 0.6), cooked: (_, w) => mix(hot[0], hot[1], w * 0.6), ...CRUST });
+  if (spiny && !half) for (let i = 0; i < 26; i++) { // 등딱지의 가시
+    const x = 0.4 - (i % 7) * 0.052, a = -0.95 + 0.62 * Math.floor(i / 7) + 0.12 * (i % 2), w = 0.128, d = V(0.5, Math.cos(a), Math.sin(a)).normalize(), p = V(x, 0.02 + Math.cos(a) * w, Math.sin(a) * w), q = p.clone().addScaledVector(d, 0.034);
+    c.limb([p.toArray() as P3, q.toArray() as P3], [0.011, 0.001], raw[1], { ...CRUST, cooked: hot[1], rows: 3, sides: 6 });
+  }
   for (const z of [-1, 1]) {
+    if (spiny) { // 굵은 더듬이는 뒤로 길게 휘고, 다리는 다섯 쌍이다
+      c.limb([[0.4, 0.09, z * 0.06], [0.5, 0.12, z * 0.1], [0.56, 0.15, z * 0.13]], (t) => 0.036 * (1 - 0.3 * t) * (1 + 0.14 * Math.sin(t * 22)), raw[0], { ...CRUST, cooked: hot[0], sides: 12, rows: 14 });
+      c.limb([[0.55, 0.15, z * 0.13], [0.6, 0.2, z * 0.22], [0.44, 0.24, z * 0.36], [0.02, 0.17, z * 0.43], [-0.36, 0.08, z * 0.37]], (t) => lerp(0.022, 0.004, t ** 0.7) * (1 + 0.1 * Math.sin(t * 90)), (t) => mix(raw[0], raw[1], 0.5 + 0.5 * Math.sin(t * 26)), { ...CRUST, cooked: (t) => mix(hot[0], hot[1], 0.35 + 0.35 * Math.sin(t * 26)), sides: 9, rows: 60 });
+      for (let i = 0; i < 5; i++) c.limb([[0.32 - i * 0.07, 0.055, z * 0.09], [0.36 - i * 0.1, 0.12, z * 0.23], [0.34 - i * 0.13, 0.008, z * 0.35]], [0.017, 0.013, 0.004], (t) => mix(raw[0], raw[1], 0.5 + 0.5 * Math.sin(t * 15)), { ...CRUST, cooked: (t) => mix(hot[0], hot[1], 0.5 + 0.4 * Math.sin(t * 15)), sides: 7, rows: 12 });
+      if (!half) c.ball([0.45, 0.13, z * 0.05], 0.022, 0x120e0c, { gloss: 1, seg: 12 });
+      continue;
+    }
     const arm: P3[] = [[0.36, 0.06, z * 0.09], [0.44, 0.09, z * 0.21], [0.55, 0.075, z * 0.22]];
     c.limb(arm, (t) => 0.036 * (1 + 0.35 * Math.sin(t * 7) ** 2), raw[0], { ...CRUST, cooked: hot[0], sides: 12, rows: 14 });
     c.within(place([0.54, 0.075, z * 0.22], [0, Math.PI / 2 + z * 0.12, 0]), () => claw(c, z > 0 ? 1.0 : 0.84, raw, hot, z > 0 ? 1 : 1.15));

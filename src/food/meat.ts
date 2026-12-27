@@ -10,7 +10,8 @@ export const MEAT: Record<string, Meat> = {
   turtle: { raw: 0xb0564a, hot: 0x9a6a4c, fat: 0.5 }, manta: { raw: 0xe6b4a8, hot: 0xf2dcc4, fat: 0.35, skin: 0x2a3a50 }, stingray: { raw: 0xeec4ba, hot: 0xf6e6d4, fat: 0.35, skin: 0x8a6e4c },
   blacktip: { raw: 0xeec0b4, hot: 0xf4e2cc, fat: 0.4, skin: 0x8a8480 }, hammerhead: { raw: 0xeabcb0, hot: 0xf2dfc8, fat: 0.4, skin: 0x70808a }, whaleShark: { raw: 0xecc4b8, hot: 0xf4e4d0, fat: 0.4, skin: 0x2a4866 },
   mackerel: { raw: 0xd0787a, hot: 0xe0c4ae, fat: 0.45, skin: 0x4f7a80, rind: 0x8a2c34 }, jack: { raw: 0xe8a09a, hot: 0xf0d6c0, fat: 0.45, skin: 0x8a9a9a, rind: 0xb0444c }, sardine: { raw: 0xcc7c7e, hot: 0xe0c4ae, fat: 0.4, skin: 0x5a7f94 },
-  eel: { raw: 0xf2d6c0, hot: 0xb86c30, fat: 0.3, skin: 0x4a4c34 },
+  eel: { raw: 0xf2d6c0, hot: 0xb86c30, fat: 0.3, skin: 0x4a4c34 }, conger: { raw: 0xf8e6da, hot: 0xc88848, fat: 0.3, skin: 0x8a7a68 }, moray: { raw: 0xf6e6da, hot: 0xe8c898, fat: 0.35, skin: 0x8a6a30 },
+  oarfish: { raw: 0xf4dcd6, hot: 0xfaf0e0, fat: 0.35, skin: 0xb4c0c8, rind: 0xe0888c }, coelacanth: { raw: 0xf2d2c6, hot: 0xf6e4cc, fat: 0.45, skin: 0x34506e }, alfonsino: { raw: 0xf8d0c4, hot: 0xfdf0e0, fat: 0.45, skin: 0xe0402c, rind: 0xe8503c },
 };
 export const meatOf = (id: string): Meat => MEAT[id] ?? { raw: 0xf0b8a4, hot: 0xf8e8cc, fat: 0.62, skin: 0xb0a498, rind: 0xd8645c, thin: 0.7 };
 

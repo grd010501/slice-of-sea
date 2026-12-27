@@ -79,16 +79,18 @@ export function createReveal(scene: THREE.Object3D) {
   return {
     /** 연기가 화면 가운데를 다 가렸다 */
     get covered() { return time >= BURST; },
-    start(photo: HTMLImageElement | null): void {
+    start(photo: ImageBitmap | null): void {
       time = 0;
       group.visible = true;
       map?.dispose();
       map = null;
       if (!photo) return;
-      map = new THREE.Texture(photo);
+      const sheet = document.createElement('canvas'); // ImageBitmap은 위아래가 뒤집혀 올라가므로 한 번 그려서 쓴다
+      sheet.width = photo.width; sheet.height = photo.height;
+      sheet.getContext('2d')!.drawImage(photo, 0, 0);
+      map = new THREE.CanvasTexture(sheet);
       map.colorSpace = THREE.SRGBColorSpace;
       map.anisotropy = 4;
-      map.needsUpdate = true;
       picture.material.map = map;
       // 그림의 위아래 끝을 재어 매트 한가운데에 놓는다
       const N = 48, small = document.createElement('canvas');

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bytes } from '../core/dense';
 import { surroundings } from '../core/surface';
 import { SPECIES, TOTAL, shapesOf } from '../dive/species';
 import { turtleMaterial } from '../dive/turtle';
@@ -7,8 +8,8 @@ import { MENUS } from './menus';
 import { jar } from './pantry';
 import { PANTRY } from './recipes';
 
-/** 메뉴 사진. 파일 번호는 `dishnames.ts`의 순서다 */
-const PHOTOS = import.meta.glob<string>('../assets/dishes/*.webp', { eager: true, query: '?url', import: 'default' });
+/** 메뉴 사진(AVIF. 그림이 들어갈 자리를 아끼려고 촘촘한 글자로 넣는다). 파일 번호는 `dishnames.ts`의 순서다 */
+const PHOTOS = import.meta.glob<string>('../assets/dishes/*.avif', { eager: true, query: '?dense', import: 'default' });
 const CELL = 192, ACROSS = 8;
 const FLAT = new Set(['stingray', 'manta', 'turtle']);
 
@@ -89,7 +90,7 @@ type C = CanvasRenderingContext2D;
 /** 도감과 주방이 함께 쓰는 사진첩. 필요할 때 처음 한 번만 찍는다 */
 export function createAlbum(renderer: THREE.WebGLRenderer) {
   let creatures: { photo: HTMLCanvasElement; shadow: HTMLCanvasElement } | null = null;
-  const names = Object.keys(PANTRY), dishes = new Map<string, HTMLImageElement>();
+  const names = Object.keys(PANTRY), dishes = new Map<string, ImageBitmap | null>();
   let jars: HTMLCanvasElement | null = null;
   return {
     creature(c: C, i: number, x: number, y: number, size: number, known: boolean): void {
@@ -127,13 +128,11 @@ export function createAlbum(renderer: THREE.WebGLRenderer) {
       c.restore();
     },
     /** 이름으로 찾은 메뉴 사진. 처음 찾을 때 읽기 시작한다 */
-    photo(name: string): HTMLImageElement | null {
+    photo(name: string): ImageBitmap | null {
       const old = dishes.get(name), k = DISH_NAMES.indexOf(name);
-      if (old || k < 0) return old?.dataset.ready ? old : null;
-      const image = new Image();
-      dishes.set(name, image);
-      image.src = PHOTOS[`../assets/dishes/${String(k).padStart(3, '0')}.webp`];
-      image.decode().then(() => { image.dataset.ready = '1'; this.loaded(); }, () => undefined);
+      if (old !== undefined || k < 0) return old ?? null;
+      dishes.set(name, null);
+      createImageBitmap(new Blob([bytes(PHOTOS[`../assets/dishes/${String(k).padStart(3, '0')}.avif`])], { type: 'image/avif' })).then((image) => { dishes.set(name, image); this.loaded(); }, (error) => console.error('메뉴 사진을 읽지 못했습니다', name, error));
       return null;
     },
     /** 메뉴 사진 한 장이 읽혔을 때 */

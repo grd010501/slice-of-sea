@@ -253,7 +253,7 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
     if (style === 'sushi') { const g = nigiri(meatOf(s.id), i); g.scale.setScalar(1.3); group.add(g); return out(-0.84 + i * 0.56, 0, 0, Math.PI / 2 - 0.2); }
     if (style === 'skewer') { const k = kebab(s, names.includes('토마토') || names.includes('양파'), i, main, side); temporary.push(k.userData.geo); group.add(k); return out(-0.72 + i * 0.48, 0, 0, 0.12); }
     if (style === 'balls') { put(bite(shape(`raw${i % 3}`, () => ball(false, i % 3)), 1.05), 0, i, 0, 0, main); return out(-0.55 + (i % 3) * 0.55, 0, i < 3 ? -0.3 : 0.3); }
-    if (style === 'feast') { const o = menu.needs[i + 1]?.s; if (o) (o.id === 'lobster' ? pieces(o, 'grill') : ['tuna'].includes(o.id) ? steak(o).map((b) => ({ ...b, s: 0.7 })) : whole(o).slice(0, 2)).forEach((b, k) => put({ ...b, s: b.s * 0.8 }, 0, i + k * 1.4, k * 0.4 - 0.1, k * 0.22)); else { const b = bitBite('채소', i); for (let k = 0; k < 3; k++) put({ ...b, s: 1.3 }, 0, k * 2, 0.12 * k, 0.1 * k, side); put(bitBite('레몬', 0), 0.05, 0.3, 0.1, 0.05, side); } return out(Math.cos(i * 1.57 + 0.8) * 0.72, 0, Math.sin(i * 1.57 + 0.8) * 0.36); }
+    if (style === 'feast') { const o = menu.needs[i + 1]?.s; if (o) (/obster$/.test(o.id) ? pieces(o, 'grill') : ['tuna'].includes(o.id) ? steak(o).map((b) => ({ ...b, s: 0.7 })) : whole(o).slice(0, 2)).forEach((b, k) => put({ ...b, s: b.s * 0.8 }, 0, i + k * 1.4, k * 0.4 - 0.1, k * 0.22)); else { const b = bitBite('채소', i); for (let k = 0; k < 3; k++) put({ ...b, s: 1.3 }, 0, k * 2, 0.12 * k, 0.1 * k, side); put(bitBite('레몬', 0), 0.05, 0.3, 0.1, 0.05, side); } return out(Math.cos(i * 1.57 + 0.8) * 0.72, 0, Math.sin(i * 1.57 + 0.8) * 0.36); }
     // 빵: 아래, 채소, 속, 위
     const kind = /베이글/.test(name) ? 'bagel' : /토스트/.test(name) ? 'toast' : /롤/.test(name) ? 'roll' : /타코/.test(name) ? 'taco' : 'burger', loafs = (part: Parameters<typeof bread>[0], k = 1.1, turn = 0.4) => put(bite(shape(`bread${part}`, () => bread(part)), k), 0, turn, 0, 0, doughs), open = kind !== 'bagel' && kind !== 'burger', y = kind === 'burger' ? [0, 0.17, 0.2, 0.5][i] : kind === 'bagel' ? [0, 0.13, 0.2, 0.36][i] : kind === 'roll' ? [0, 0.32, 0.4, 0.5][i] : kind === 'toast' ? [0, 0.16, 0.2, 0.32][i] : [0, 0.3, 0.32, 0.46][i];
     if (i === 0) loafs(kind === 'bagel' ? 'bagelBottom' : kind === 'burger' ? 'bottom' : kind, open ? 1.3 : 1.1, open ? 0.15 : 0.4);
@@ -568,7 +568,7 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       main.cook(cooked);
     },
     /** 펑! 연기가 그릇을 가린 사이에 완성 사진으로 바꾼다 */
-    serve(photo: HTMLImageElement | null): void {
+    serve(photo: ImageBitmap | null): void {
       served = 0.001;
       heat = 0;
       knife.visible = ladle.visible = false;
@@ -605,7 +605,7 @@ export function createCooktop(renderer: THREE.WebGLRenderer) {
       main.state.uBrown.value = ease(main.state.uBrown.value, Math.min(1, brown + sheen), 5);
       if (sheen) for (const m of shapes.children) { const own = (m.children[0]?.userData.state ?? null) as typeof main.state | null; if (own) { own.uCook.value = ease(own.uCook.value, sheen, 5); own.uBrown.value = ease(own.uBrown.value, sheen * 1.4, 5); } } // 회는 겉만 살짝 익는다
       side.state.uBrown.value = ease(side.state.uBrown.value, brown * 0.3, 5);
-      main.state.uGrill.value = ease(main.state.uGrill.value, on === 'grill' && !/clam|mussel|scallop|oyster|abalone|conch|urchin/.test(menu.main.id) ? cookAt * 0.9 : main.state.uGrill.value, 5);
+      main.state.uGrill.value = ease(main.state.uGrill.value, on === 'grill' && !/clam|mussel|scallop|oyster|abalone|conch|urchin|nautilus/i.test(menu.main.id) ? cookAt * 0.9 : main.state.uGrill.value, 5);
       main.state.uCoat.value = ease(main.state.uCoat.value, coat, 4);
       main.state.uSoak.value = ease(main.state.uSoak.value, menu ? Math.max(sauceOf(menu)[1] * soak, on === 'pot' && red ? 0.3 * cookAt : 0) : 0, 2);
       side.state.uSoak.value = main.state.uSoak.value * 0.4;

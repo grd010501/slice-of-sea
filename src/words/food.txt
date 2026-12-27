@@ -268,3 +268,42 @@
 곰치|Moray Eel|ウツボ
 앵무조개|Nautilus|オウムガイ
 실러캔스|Coelacanth|シーラカンス
+볼락 소금구이|Salt Grilled Rockfish|メバルの塩焼き
+얼게돔 튀김|Fried Soldierfish|イットウダイの天ぷら
+매오징어 초회|Vinegared Firefly Squid|ホタルイカの酢の物
+붕장어 양념구이|Glazed Conger Eel|アナゴの蒲焼き
+한치 회|Swordtip Squid Sashimi|ケンサキイカの刺身
+금눈돔 조림|Simmered Alfonsino|キンメダイの煮付け
+닭새우 버터구이|Butter Grilled Spiny Lobster|イセエビのバター焼き
+산갈치 스테이크|Oarfish Steak|リュウグウノツカイのステーキ
+동굴새우 볶음밥|Cave Shrimp Fried Rice|ドウクツエビのチャーハン
+눈먼동굴고기 찜|Steamed Blind Cavefish|ドウクツウオの蒸し物
+손전등고기 맑은탕|Clear Flashlight Fish Soup|ヒカリキンメダイの潮汁
+진주조개 버터구이|Butter Grilled Pearl Oyster|アコヤガイのバター焼き
+곰치 직화구이|Flame Grilled Moray Eel|ウツボの直火焼き
+앵무조개 숙회|Poached Nautilus|オウムガイの湯引き
+실러캔스 찜|Steamed Coelacanth|シーラカンスの蒸し物
+오징어 튀김|Fried Squid|イカの天ぷら
+홍합 국수|Mussel Noodles|ムール貝の麺
+볼락 매운탕|Spicy Rockfish Stew|メバルの辛味鍋
+한치 버터구이|Butter Grilled Swordtip Squid|ケンサキイカのバター焼き
+연어 초밥|Salmon Sushi|サーモンの寿司
+방어 덮밥|Yellowtail Rice Bowl|ブリ丼
+붕장어 초밥|Conger Eel Sushi|アナゴの寿司
+금눈돔 솥밥|Alfonsino Pot Rice|キンメダイの釜飯
+연어 크림 파스타|Salmon Cream Pasta|サーモンのクリームパスタ
+문어 리소토|Octopus Risotto|タコのリゾット
+매오징어 파스타|Firefly Squid Pasta|ホタルイカのパスタ
+닭새우 로제 파스타|Spiny Lobster Rosé Pasta|イセエビのロゼパスタ
+새우 타코|Shrimp Tacos|エビのタコス
+참돔 세비체|Sea Bream Ceviche|マダイのセビーチェ
+손전등고기 코코넛 스튜|Flashlight Fish Coconut Stew|ヒカリキンメダイのココナッツシチュー
+닭새우 코코넛 카레|Spiny Lobster Coconut Curry|イセエビのココナッツカレー
+가리비 그라탱|Scallop Gratin|ホタテのグラタン
+능성어 부야베스|Grouper Bouillabaisse|ハタのブイヤベース
+진주조개 그라탱|Pearl Oyster Gratin|アコヤガイのグラタン
+닭새우 비스크|Spiny Lobster Bisque|イセエビのビスク
+산갈치 초밥|Oarfish Sushi|リュウグウノツカイの寿司
+앵무조개 차우더|Nautilus Chowder|オウムガイのチャウダー
+실러캔스 스테이크|Coelacanth Steak|シーラカンスのステーキ
+심해 등불 만찬|Deep Sea Lantern Feast|深海ランタンの晩餐

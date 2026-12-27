@@ -13,7 +13,7 @@ export function brothOf(name: string): { color: number; clear: number } {
 /** 양념이 배는 색. 없으면 배지 않는다 */
 export function sauceOf(m: Menu): [number, number] {
   const n = m.name;
-  return /초무침|냉채|샐러드|세비체/.test(n) ? [0xe8d8a8, 0.12] : /무침|오징어 볶음/.test(n) ? [0xc42404, 1] : /게장/.test(n) ? [0x5a2a10, 0.5] : /육포|데리야키|간장찜|장어 덮밥|해삼 볶음/.test(n) ? [0x5a2408, 0.6] : /조림/.test(n) ? [0x8a3414, 0.6] : /찜/.test(n) ? [0x8a5426, 0.18] : /물회/.test(n) ? [0xc83c1c, 0.35] : /육회/.test(n) ? [0x9a3a20, 0.25] : /로제/.test(n) ? [0xf0906a, 0.4] : /먹물/.test(n) ? [0x141214, 0.85] : /소라 구이|전복 버터/.test(n) ? [0xa8642c, 0.2] : [0x6a3418, 0];
+  return /초무침|초회|냉채|샐러드|세비체/.test(n) ? [0xe8d8a8, 0.12] : /무침|오징어 볶음/.test(n) ? [0xc42404, 1] : /양념구이/.test(n) ? [0xa03010, 0.75] : /게장/.test(n) ? [0x5a2a10, 0.5] : /육포|데리야키|간장찜|장어 덮밥|해삼 볶음/.test(n) ? [0x5a2408, 0.6] : /조림/.test(n) ? [0x8a3414, 0.6] : /찜/.test(n) ? [0x8a5426, 0.18] : /물회/.test(n) ? [0xc83c1c, 0.35] : /육회/.test(n) ? [0x9a3a20, 0.25] : /로제/.test(n) ? [0xf0906a, 0.4] : /먹물/.test(n) ? [0x141214, 0.85] : /소라 구이|전복 버터/.test(n) ? [0xa8642c, 0.2] : [0x6a3418, 0];
 }
 /** 밥의 색 */
 export const riceTint = (name: string): number | undefined => (/먹물/.test(name) ? 0x24201f : /빠에야/.test(name) ? 0xf4c23c : /볶음밥/.test(name) ? 0xf6dc9a : /솥밥/.test(name) ? 0xf0dcb0 : /리소토/.test(name) ? 0xfaeccb : undefined);

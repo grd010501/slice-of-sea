@@ -23,6 +23,7 @@ const MIXED: Record<string, string[]> = {
   '성게 미역국': ['wakame'], '해초 샐러드': ['kelp'], '꽃게탕': ['clam'], '우럭 매운탕': ['clam'], '대구탕': ['kelp'], '돌돔 맑은탕': ['kelp'], '복어 맑은탕': ['kelp'],
   '전복죽': ['kelp'], '바지락 칼국수': ['kelp'], '해삼 물회': ['wakame'], '게살 볶음밥': ['shrimp'], '랍스터 비스크': ['shrimp'], '훈제 송어 샐러드': ['wakame'],
   '바다의 왕 연회 코스': ['lobster', 'abalone', 'oyster'], '바다 거인 만찬': ['tuna', 'snowCrab', 'scallop'],
+  '능성어 부야베스': ['mussel'], '심해 등불 만찬': ['nautilus', 'pearlOyster'],
 };
 const SMALL = new Set(['sardine', 'clown', 'yellowTang', 'blueTang', 'butterfly', 'shrimp', 'scallop', 'oyster', 'mussel', 'clam', 'urchin', 'fireflySquid', 'caveShrimp', 'pearlOyster']);
 

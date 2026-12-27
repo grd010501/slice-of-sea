@@ -213,3 +213,20 @@ export function conchMeat(): THREE.BufferGeometry {
   c.limb(path, (t, a) => 0.125 * (1 - 0.8 * t) * (1 + 0.06 * Math.sin(a * 6 + t * 30)), hue, { kind: 'fiber', gloss: 0.96, thin: 0.4, mark: 0.8, sides: 20, rows: 80, cooked: (t, a) => mix(hue(t, a), 0xf0b468, 0.35) });
   return c.done();
 }
+/** 앵무조개: 한 평면에 감긴 매끈한 껍데기에 붉은 갈색 줄무늬, 입구에는 촉수가 모여 있다. 옆으로 누워 있다 */
+export function nautilus(): THREE.BufferGeometry {
+  const c = new Clay(), TURN = 2.35, last = TURN * TAU, size = (a: number) => 0.44 * 3 ** ((a - last) / TAU);
+  const mid = (a: number) => V(Math.cos(a) * 0.55 * size(a), 0, Math.sin(a) * 0.55 * size(a));
+  const stripe = (a: number, b: number) => { const old = soft(last - a, 0.7, 2.2), wave = Math.sin(a * 8.5 + 1.1 * Math.cos(b) + 1.6 * noise(a * 2, Math.cos(b) * 2)); return soft(wave, -0.05, 0.35) * soft(Math.cos(b), -0.55, 0.25) * Math.max(old, 0.12); };
+  c.sheet({ nu: 170, nv: 34, wrapV: true, kind: 'growth', mark: 0.35, gloss: 0.9, thin: 0.2,
+    at: (u, v) => { const a = lerp(last - TAU * 1.95, last, u), b = v * TAU, r = size(a), out = V(Math.cos(a), 0, Math.sin(a)); return mid(a).addScaledVector(out, Math.cos(b) * r * 0.46).add(V(0, Math.sin(b) * r * 0.4, 0)); },
+    color: (u, v) => { const a = lerp(last - TAU * 1.95, last, u), b = v * TAU; return u > 0.992 ? 0xfffaf0 : mix(mix(0xf8ead4, 0xe8cfae, 0.5 * noise(a * 3, v * 5)), 0xb4532c, stripe(a, b)); },
+    coord: (u, v) => [v, u * 6, 0] });
+  // 입구: 살과 두건, 촉수, 눈
+  const e = mid(last), out = V(Math.cos(last), 0, Math.sin(last)), go = V(-out.z, 0, out.x), R = size(last), at = (o: number, y: number, g: number): P3 => { const p = e.clone().addScaledVector(out, o * R).addScaledVector(go, g * R); return [p.x, y * R, p.z]; };
+  const skin = (t: number) => mix(0xe8b48c, 0xb8663c, 0.6 * t), done = (t: number) => mix(0xf8e0c4, 0xd88a5c, 0.6 * t);
+  c.ball(at(0.02, 0, 0), [0.4 * R, 0.35 * R, 0.4 * R], () => skin(0.2), { kind: 'fiber', gloss: 0.96, thin: 0.4, mark: 0.5, seg: 24, cooked: () => done(0.2) });
+  c.ball(at(0.0, 0.33, 0.1), [0.045, 0.03, 0.045], 0x16100c, { gloss: 1, seg: 14, cooked: 0x3a2c24 });
+  for (let i = 0; i < 13; i++) { const k = (i % 5 - 2) / 2, y = [0.12, -0.02, -0.16][Math.floor(i / 5)], l = 0.62 + 0.16 * Math.sin(i * 2.1), bend = 0.24 * Math.sin(i * 1.7); c.limb([at(k * 0.24, y, 0.26), at(k * 0.38, y + 0.03, 0.26 + l * 0.5), at(k * 0.46 + bend, y - 0.06, 0.26 + l)], (t) => R * lerp(0.062, 0.022, t), skin, { kind: 'fiber', gloss: 0.96, thin: 0.5, mark: 0.6, sides: 9, rows: 16, cooked: done }); }
+  return c.done();
+}
