@@ -132,7 +132,7 @@ export async function createTitle(saved: boolean, on: { start: () => void; press
   });
 
   const place = () => {
-    const { w, h } = stage, wide = Math.min(Math.max(h * 0.475, 196), w * 0.6), tall = wide / SHAPE;
+    const { w, h } = stage, wide = Math.min(Math.max(h * 0.36, 160), w * 0.6), tall = wide / SHAPE;
     camera.right = w; camera.top = h; camera.updateProjectionMatrix();
     const cover = Math.max(w / back.shape, h);
     back.mesh.scale.set(cover * back.shape, cover, 1);
@@ -141,7 +141,7 @@ export async function createTitle(saved: boolean, on: { start: () => void; press
     bye.mesh.scale.setScalar(Math.min(1.3, h / 560, (w - 24) / bye.w));
     ask.layout(w, h);
     const x = Math.max(w * 0.238, wide / 2 + 16); // 사용자가 그린 빨간 상자의 가운데
-    buttons.forEach((b, i) => Object.assign(b, { x, y: h * 0.504 + (i - (buttons.length - 1) / 2) * tall, w: wide, h: tall }));
+    buttons.forEach((b, i) => Object.assign(b, { x, y: h * 0.504 + (i - (buttons.length - 1) / 2) * tall * 1.14, w: wide, h: tall }));
   };
   /** 설정 창은 게임의 것을 빌려 화면 한가운데에 크게 띄운다 */
   const borrow = () => { panel!.big = true; scene.add(panel!.mesh); };
