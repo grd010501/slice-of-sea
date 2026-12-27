@@ -18,10 +18,10 @@ export const TINT = /* glsl */ `
   }`;
 /** 물을 지나온 색. 붉은빛이 먼저 사라지고, 멀리서는 물빛만 남는다 */
 const VEIL = /* glsl */ `
-  vec3 seaVeil(vec3 c, vec3 ray, vec3 horizon) {
+  vec3 seaVeil(vec3 c, vec3 ray, vec3 horizon, float thick) {
     float d = length(ray);
     c *= exp(-d * vec3(0.026, 0.006, 0.003));
-    return mix(c, seaTint(ray / max(d, 1e-4), horizon), 1.0 - exp(-pow(d * 0.029, 1.55)));
+    return mix(c, seaTint(ray / max(d, 1e-4), horizon), 1.0 - exp(-pow(d * thick, 1.55)));
   }`;
 
 // 안개가 있는 장면(바닷속)의 모든 재질에 물빛을 입힌다. 안개가 없는 섬과 로비는 그대로다
@@ -29,7 +29,7 @@ const chunk = THREE.ShaderChunk;
 chunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogRay;\n#endif';
 chunk.fog_vertex = '#ifdef USE_FOG\n vFogRay = transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif';
 chunk.fog_pars_fragment = `#ifdef USE_FOG\n uniform vec3 fogColor;\n uniform float fogDensity;\n varying vec3 vFogRay;\n${TINT}${VEIL}\n#endif`;
-chunk.opaque_fragment += '\n#ifdef USE_FOG\n gl_FragColor.rgb = seaVeil(gl_FragColor.rgb, vFogRay, sRGBTransferEOTF(vec4(fogColor, 1.0)).rgb);\n#endif';
+chunk.opaque_fragment += '\n#ifdef USE_FOG\n gl_FragColor.rgb = seaVeil(gl_FragColor.rgb, vFogRay, sRGBTransferEOTF(vec4(fogColor, 1.0)).rgb, fogDensity);\n#endif';
 chunk.fog_fragment = '';
 
 const HASH = /* glsl */ `
@@ -242,6 +242,62 @@ export function stoneMaterial(cut: boolean): THREE.MeshStandardMaterial {
           diffuseColor.rgb = c * kind.g;
           roughnessFactor = mix(0.94, 0.72, lit * (1.0 - moss));
           normal = normalize((viewMatrix * vec4(n, 0.0)).xyz);
+        }`);
+  });
+}
+
+/**
+ * 동굴의 바위 (참고 사진 둘). 정점 색은 바위와 같이 (옅은 정도, 그늘, 이끼)이고, aMix는 (둘레의 산호가 비추는 빛, 모래).
+ * 앞쪽 방은 짙은 청록, 하트 천장의 방과 깊은 방은 남보랏빛이다. 윗면은 이끼, 모서리는 옥빛으로 밝다
+ */
+export function caveStone(cut: boolean): THREE.MeshStandardMaterial {
+  return patch(seabedLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 0.05, cut), 'cavestone', (shader) => {
+    shader.uniforms.uStone = stone;
+    shader.uniforms.uSand = sand;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aMix;\nvarying vec2 vMix;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec2 vMix;\nuniform sampler2D uSand, uStone;\n${TRI}`)
+      .replace('#include <color_fragment>', 'vec3 kind = vColor.rgb;')
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        {
+          vec3 n = inverseTransformDirection(normal, viewMatrix), w = pow(abs(n), vec3(4.0));
+          w /= w.x + w.y + w.z;
+          float up = n.y;
+          vec2 s = wrapStone(uStone, vBed * 0.21, w, n, 2.1), d = wrapStone(uStone, vBed.zxy * 0.8 + 0.4, w.yzx, n, 0.0);
+          vec4 broad = texture2D(uStone, vBed.xz * 0.037 + 0.2);
+          float high = s.x * 0.7 + d.x * 0.3, lit = smoothstep(0.25, 0.85, up + (high - 0.42) * 1.1);
+          float blue = max(smoothstep(-22.0, -36.0, vBed.z) * smoothstep(26.0, 14.0, vBed.x), smoothstep(-30.0, -42.0, vBed.x)); // 남보랏빛 방
+          float band = texture2D(uStone, vec2(vBed.y * 0.12 + broad.w * 0.12, 0.37)).z;
+          vec3 dark = mix(vec3(0.05, 0.17, 0.2), mix(vec3(0.05, 0.07, 0.26), vec3(0.24, 0.09, 0.42), smoothstep(0.42, 0.58, texture2D(uStone, vBed.xy * 0.045 + vBed.z * 0.03).w)), blue);
+          vec3 pale = mix(vec3(0.24, 0.5, 0.5), vec3(0.42, 0.52, 0.9), blue);
+          vec3 c = mix(dark, pale, smoothstep(0.3, 0.75, high) * (0.45 + 0.4 * band) + 0.25 * kind.r);
+          c = mix(c, mix(vec3(0.5, 0.86, 0.8), vec3(0.62, 0.9, 0.94), blue), lit * (0.45 + 0.25 * blue)); // 빛을 받은 윗면
+          float moss = min(kind.b, 1.0) * smoothstep(0.32, 0.5, broad.w + 0.5 * (d.y - 0.5) + 0.32 * up - 0.12 * blue) * smoothstep(-0.25, 0.45, up + 0.25 * kind.b);
+          vec4 leaf = texture2D(uStone, vBed.xz * 1.9 + vBed.y), blade = texture2D(uStone, vBed.xz * 0.52 + 0.31);
+          vec3 turf = mix(vec3(0.02, 0.15, 0.12), mix(vec3(0.07, 0.42, 0.27), vec3(0.4, 0.62, 0.17), smoothstep(0.42, 0.66, blade.w)), smoothstep(0.2, 0.62, leaf.z * 0.7 + blade.z * 0.4));
+          turf += vec3(0.42, 0.62, 0.2) * smoothstep(0.62, 0.8, leaf.z) * 0.5;
+          turf = mix(turf, mix(vec3(0.05, 0.3, 0.42), vec3(0.5, 0.92, 0.86), smoothstep(0.25, 0.7, leaf.z * 0.6 + blade.z * 0.5)), blue * smoothstep(0.62, 0.44, blade.w)); // 남보랏빛 방의 윗면은 옥빛이 섞인다
+          c = mix(c, turf, moss * 0.92);
+          c *= mix(mix(0.4, 0.66, blue), 1.12, smoothstep(0.1, 0.5, high)) * mix(1.0, 0.62 + 0.75 * smoothstep(0.25, 0.6, band), 0.75 * (1.0 - abs(up)));
+          n = normalize(n + vec3(leaf.x - 0.5, 0.0, leaf.y - 0.5) * 1.6 * moss);
+          float bare = smoothstep(0.36, 0.62, vMix.y + 0.5 * (blade.w - 0.5) + 0.36 * (leaf.z - 0.45)); // 모래가 드러난 길
+          if (bare > 0.0) {
+            vec2 p = vBed.xz, q = vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8);
+            vec4 a = texture2D(uSand, q * 0.19 + broad.xy * 0.12), b = texture2D(uSand, p * 0.61);
+            vec3 grain = mix(vec3(0.41, 0.53, 0.48), vec3(0.66, 0.68, 0.59), smoothstep(0.05, 0.5, a.z)) * (0.84 + 0.3 * b.w);
+            vec3 flat1 = normalize(vec3(a.x * 2.0 - 1.0, 1.4, a.y * 2.0 - 1.0) + vec3(b.x - 0.5, 0.0, b.y - 0.5) * 0.5);
+            c = mix(c, grain, bare);
+            n = normalize(mix(n, flat1, bare));
+          }
+          diffuseColor.rgb = c * kind.g;
+          roughnessFactor = mix(0.95, 0.7, lit * (1.0 - moss));
+          normal = normalize((viewMatrix * vec4(n, 0.0)).xyz);
+          vec3 web = texture2D(uNet, vBed.xz * 0.115 + vBed.y * 0.05).rgb;
+          totalEmissiveRadiance += (diffuseColor.rgb + 0.03) * vMix.x * vec3(0.25, 0.95, 0.92) * 0.85
+            + diffuseColor.rgb * web * smoothstep(0.2, 0.8, up) * (0.3 + 0.5 * bare) * mix(vec3(0.5, 0.95, 0.9), vec3(0.16, 0.3, 0.55), uNight); // 그늘에서도 물그물 빛이 어린다
+          totalEmissiveRadiance += mix(vec3(0.02, 0.16, 0.15), vec3(0.04, 0.42, 0.52), blue) * smoothstep(0.5, 0.74, high) * lit * 0.7 * mix(1.0, 0.45, uNight);
         }`);
   });
 }

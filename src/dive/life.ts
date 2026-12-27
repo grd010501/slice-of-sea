@@ -327,8 +327,10 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
     if (walking) {
       const pace = scared ? 2.4 * u.panic : s.speed, way = scared ? Math.atan2(u.flee.x, u.flee.z) : u.yaw + sideways;
       if (scared && sideways) u.yaw = way - sideways; // 게는 옆으로 달아난다
+      const x = u.pos.x, z = u.pos.z;
       u.pos.x += Math.sin(way) * pace * dt;
       u.pos.z += Math.cos(way) * pace * dt;
+      if (here === cave && Math.abs(caveFloor(u.pos.x, u.pos.z) - caveFloor(x, z)) > 0.5) { u.pos.x = x; u.pos.z = z; u.yaw += dt * 4; } // 동굴의 길 가장자리에서는 돌아선다
       u.phase += dt * (scared ? 26 : 7);
     }
     for (const [x, z, r] of ROCKS) {
@@ -491,8 +493,10 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
         if (s.habit === 'crawl') crawl(u, time, dt);
         else if (s.habit === 'drift') {
           u.phase += dt * 2.1;
+          const y = u.pos.y;
           u.pos.set(u.shoal.center.x, 0, u.shoal.center.z).lerp(u.shoal.home, 0.6);
           u.pos.y = seabedHeight(u.pos.x, u.pos.z) + level(s, u.shoal, time) + 0.35 * Math.sin(time * 0.5 + u.seed);
+          if (here === cave && u.t > 1) u.pos.y = lerp(y, u.pos.y, 1 - Math.exp(-dt * 0.8)); // 길 위로 떠오를 때 튀지 않게
           if (here === cave) confine(u.pos, 0.6 + u.size * 0.4);
           u.yaw += dt * 0.15;
         } else if (s.habit === 'bed') {

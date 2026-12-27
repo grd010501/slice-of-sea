@@ -12,8 +12,9 @@ const shared = { uTime: seaUniforms.uTime, uNight: seaUniforms.uNight, uHorizon:
 /** 구역마다 다른 물빛. 옮겨 가면 서서히 바뀐다 */
 const WATER: Record<Open, number> = { reef: 0x3fb2dc, garden: 0x6cb4e4, kelp: 0x5cc4b4, sand: 0x74cccf, deep: 0x2a84cc };
 const NIGHT = new THREE.Color(0x0c2c5a);
-/** 동굴 안의 물빛: 어둡지만 무섭지 않은 짙은 청록 */
-const CAVE = { day: new THREE.Color(0x17586f), dusk: new THREE.Color(0x3c4672), night: new THREE.Color(0x0c2348) };
+/** 동굴 안의 물빛: 앞쪽 방은 청록, 하트 천장의 방은 파랑, 깊은 방은 남보라. 어둡지만 무섭지 않게 */
+const CAVE = { day: new THREE.Color(0x0b6070), heart: new THREE.Color(0x1c3090), deep: new THREE.Color(0x272874), dusk: new THREE.Color(0x3c4672), night: new THREE.Color(0x0c2348) };
+const THICK = 0.029; // 바다의 물빛이 짙어지는 정도. 동굴은 더 맑다
 
 /** 멀리까지 이어지는 물빛 배경 */
 function water(): THREE.Mesh {
@@ -297,7 +298,7 @@ function plain(sand: THREE.Material) {
 /** 선착장에서 배를 타고 나가면 만나는 산호초 바닷속 */
 export async function createSeabed(renderer: THREE.WebGLRenderer) {
   const scene = new THREE.Scene(), patterns = createPatterns(renderer);
-  scene.fog = new THREE.FogExp2(0x000000, 0.03); // 색만 쓴다. 짙어지는 식은 haze.ts
+  scene.fog = new THREE.FogExp2(0x000000, THICK); // 짙어지는 식은 haze.ts
   const sky = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
   const sun = new THREE.DirectionalLight(0xffffff, 3);
   sun.castShadow = true;
@@ -324,7 +325,9 @@ export async function createSeabed(renderer: THREE.WebGLRenderer) {
     inside = into;
     goInside(into);
     world.visible = !into;
+    scene.background = into ? HORIZON : null; // 틈이 있어도 검게 뚫려 보이지 않는다
     if (cave) cave.group.visible = into;
+    (scene.fog as THREE.FogExp2).density = into ? 0.0185 : THICK;
     if (into) reach(82, 230); else reach(REACH, 90);
   };
   return {
@@ -357,13 +360,13 @@ export async function createSeabed(renderer: THREE.WebGLRenderer) {
       air.material.uniforms.uCenter.value.copy(eye);
       patterns.update();
       if (inside) { // 동굴: 빛은 천장 틈으로만 든다
-        HORIZON.copy(CAVE.day).lerp(CAVE.dusk, dusk * 0.6).lerp(CAVE.night, night);
+        HORIZON.copy(CAVE.day).lerp(CAVE.heart, THREE.MathUtils.smoothstep(-eye.z, 14, 34) * THREE.MathUtils.smoothstep(34 - eye.x, 0, 12)).lerp(CAVE.deep, THREE.MathUtils.smoothstep(-eye.x, 30, 46)).lerp(CAVE.dusk, dusk * 0.6).lerp(CAVE.night, night);
         (scene.fog as THREE.FogExp2).color.copy(HORIZON);
-        sky.color.setHex(0x8cd0e4).lerp(c.setHex(0x5f86d0), night);
-        sky.groundColor.setHex(0x3f7c94).lerp(c.setHex(0x2c4a84), night);
+        sky.color.setHex(0x8cd8e4).lerp(c.setHex(0x5f86d0), night);
+        sky.groundColor.setHex(0x1d4c60).lerp(c.setHex(0x1c3264), night);
         sky.intensity = THREE.MathUtils.lerp(0.46, 0.42, night);
         scene.environmentIntensity = 0.13;
-        sun.intensity = THREE.MathUtils.lerp(4.4, 1.5, night);
+        sun.intensity = THREE.MathUtils.lerp(4.6, 1.5, night);
         sun.color.setHex(0xfff4dc).lerp(c.setHex(0xffa468), dusk * 0.75).lerp(c.setHex(0x9db8ff), night);
         sun.target.position.set(-5, 2, -13);
         sun.position.copy(SUN).multiplyScalar(115).add(sun.target.position);

@@ -49,9 +49,15 @@ export async function carve(rock: (x: number, y: number, z: number) => number, r
     if (v !== value[at(i, j + 1, k)] > 0) quad(id[at(i - 1, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], id[at(i, j, k - 1)], !v);
     if (v !== value[at(i, j, k + 1)] > 0) quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)], !v);
   }
+  // 벽에서 떨어져 떠 있는 작은 조각은 버린다
+  const root = Int32Array.from({ length: position.length / 3 }, (_, i) => i), find = (i: number): number => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; }, many = new Int32Array(root.length);
+  for (let i = 0; i < index.length; i += 3) { const a = find(index[i]); root[find(index[i + 1])] = a; root[find(index[i + 2])] = a; }
+  for (let i = 0; i < index.length; i += 3) many[find(index[i])]++;
+  const kept: number[] = [];
+  for (let i = 0; i < index.length; i += 3) if (many[find(index[i])] > 400) kept.push(index[i], index[i + 1], index[i + 2]);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geo.setIndex(index);
+  geo.setIndex(kept);
   geo.computeVertexNormals();
   return geo;
 }
