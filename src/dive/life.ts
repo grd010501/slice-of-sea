@@ -81,7 +81,7 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
   /** 급이 높을수록 드물게 나타난다. 나타나지 않은 무리는 자리만 옮겨 다니다가, 옮길 때마다 다시 정한다 */
   let dark = false; // 밤인지. 밤에만 나오는 생물은 이때만 있다
   const asleep = (s: Species) => s.when === 'night' && !dark;
-  const absent = (s: Species) => asleep(s) || rnd() > RANKS[s.rank].chance;
+  const absent = (s: Species) => asleep(s) || rnd() > RANKS[s.rank][inCave(s) ? 'cave' : 'chance'];
   const hide = (u: Unit) => { u.state = 'gone'; u.t = -Infinity; };
   /** 무리를 통째로 새 자리에 놓는다. sure면 반드시 나타난다 */
   const settle = (g: Shoal, time: number, eye: THREE.Vector3, near: number, far: number, heading?: number, sure = false) => {

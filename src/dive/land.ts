@@ -25,6 +25,11 @@ const regions = new Map<number, Region>(), special = new Map<number, Region[]>()
 const mix = (i: number, j: number, salt: number) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(seed + salt, 83492791)) | 0;
 const key = (i: number, j: number) => i * 100003 + j;
 
+/** 해저동굴은 아주 드물게 나타난다. 하루에 한 번 정하고, 나타난 날에는 그날의 바다마다 하나씩 있다(드나들며 다시 뽑지 못하게) */
+export const luck = { chance: 0.1, day: -1, cave: false };
+export function drawLuck(day: number): void { if (day !== luck.day) Object.assign(luck, { day, cave: Math.random() < luck.chance }); }
+let gateway: [number, number] | null = null; // 동굴 입구가 있는 구역. 출발점에서 한두 구역 떨어진 곳
+
 /** 새 바다를 정한다 */
 export function reseed(next: number): void {
   seed = next;
@@ -33,7 +38,8 @@ export function reseed(next: number): void {
   shiftZ = Math.floor(rnd() * 900);
   first = ['kelp', 'kelp', 'sand', 'sand', 'deep', 'deep', 'garden', 'garden']; // 출발점 둘레에는 모든 구역이 있다
   for (let i = 7; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)); [first[i], first[k]] = [first[k], first[i]]; }
-  if (![0, 2, 3].some((k) => first[k] === 'deep')) { const k = [0, 2, 3][Math.floor(rnd() * 3)], d = first.indexOf('deep'); [first[k], first[d]] = [first[d], first[k]]; } // 처음 바라보는 쪽에 동굴 입구가 하나는 있다
+  gateway = null;
+  while (luck.cave && !gateway) { const i = Math.floor(rnd() * 5) - 2, j = Math.floor(rnd() * 5) - 2; if ((i || j) && !(i === 0 && j === -1)) gateway = [i, j]; } // 고래 뼈의 자리는 비켜 간다
   regions.clear();
   special.clear();
 }
@@ -51,11 +57,11 @@ function region(i: number, j: number): Region {
   const id = key(i, j);
   let r = regions.get(id);
   if (r) return r;
-  const rnd = random(mix(i, j, 7)), near = Math.max(Math.abs(i), Math.abs(j));
+  const rnd = random(mix(i, j, 7)), near = Math.max(Math.abs(i), Math.abs(j)), den = gateway?.[0] === i && gateway[1] === j;
   const order = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].findIndex(([a, b]) => a === i && b === j);
-  const zone = near === 0 ? 'reef' : near === 1 ? first[order] : (['reef', 'kelp', 'sand', 'deep', 'garden'] as const)[Math.floor(rnd() * 5)];
+  const zone = near === 0 ? 'reef' : den ? 'deep' : near === 1 ? first[order] : (['reef', 'kelp', 'sand', 'deep', 'garden'] as const)[Math.floor(rnd() * 5)];
   r = { x: near ? (i + 0.3 * (rnd() - 0.5)) * CELL : 0, z: near ? (j + 0.3 * (rnd() - 0.5)) * CELL : 0, zone };
-  if (zone === 'deep' && (near === 1 || rnd() < 0.4)) r.den = near === 1 ? Math.atan2(-r.x, -r.z) : rnd() * 6.28; // 가까운 것은 출발점 쪽을 바라본다
+  if (den) r.den = Math.atan2(-r.x, -r.z); // 입구는 출발점 쪽을 바라본다
   if (i === 0 && j === -1) r = { x: 0.5, z: -20, zone: 'sand', whale: 0.42 }; // 들어서면 곧장 고래 뼈가 보인다
   else if (zone === 'sand' && near > 1 && rnd() < 0.7) r.whale = rnd() * 6.28;
   if (regions.size > 400) regions.clear(); // 언제든 다시 계산할 수 있다

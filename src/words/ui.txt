@@ -335,7 +335,7 @@ Esc 키를 누르고 섬으로 돌아가세요.|Press the Esc key to go back to 
 양념 트레이|Spice Tray|調味料トレイ
 화면을 누르면 메인 메뉴로 돌아가요|Press anywhere to return to the main menu|画面を押すとメインメニューに戻ります
 동굴|Cave|洞窟
-깊은 바다의 동굴에서 만날 수 있어요|Found in a cave in the deep sea|深い海の洞窟で会えます
+아주 드물게 나타나는 해저동굴에 살아요|Lives in a sea cave that rarely appears|めったに現れない海底洞窟にいます
 해저동굴로 들어가기|Enter the Sea Cave|海底洞窟へ入る
 Esc 키를 누르면 바다로 돌아가요|Press Esc to return to the sea|Escキーで海へ戻れます
 오른쪽 위 화살표를 누르면 바다로 돌아가요|Tap the arrow at the top right to return to the sea|右上の矢印を押すと海へ戻れます

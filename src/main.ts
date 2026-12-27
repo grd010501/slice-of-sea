@@ -9,7 +9,7 @@ import { surroundings } from './core/surface';
 import { createLife } from './dive/life';
 import { DOOR } from './dive/den';
 import { ENTRY } from './dive/grotto';
-import { gateNear } from './dive/land';
+import { drawLuck, gateNear } from './dive/land';
 import { createSeabed } from './dive/seabed';
 import { createCodex } from './play/codex';
 import { createCursor } from './play/cursor';
@@ -208,6 +208,7 @@ const openLobby = async () => {
 /** 나갈 때마다 바다가 새로 정해진다 */
 const newSea = async ({ seabed, life }: NonNullable<typeof sea>) => {
   reef.reset();
+  drawLuck(daylight.day);
   await seabed.renew(Math.floor(Math.random() * 1e9), reef.camera.position);
   await life.renew(reef.camera.position, daylight.label === '밤');
   if (guide.active) life.greet(reef.camera.position, reef.controls.target); // 처음에는 정어리 떼와 조개가 가까이 있다

@@ -14,11 +14,11 @@ export type Temper = 'calm' | 'fight' | 'hunt';
 
 /** 해산물의 급. chance는 바다에 나타날 확률, worth는 잡은 값에, dish는 요리 값에 곱한다 */
 export type Rank = 1 | 2 | 3 | 4;
-export const RANKS: Record<Rank, { name: string; chance: number; worth: number; dish: number; color: [string, string] }> = {
-  1: { name: '일반', chance: 1, worth: 1, dish: 1, color: ['#8a7a66', '#b9b3a8'] },
-  2: { name: '고급', chance: 0.7, worth: 1.15, dish: 1.08, color: ['#2f7fb5', '#7fbdf0'] },
-  3: { name: '희귀', chance: 0.4, worth: 1.45, dish: 1.2, color: ['#7b52b8', '#c3a2f2'] },
-  4: { name: '전설', chance: 0.18, worth: 1.9, dish: 1.5, color: ['#b87410', '#ffcf5e'] },
+export const RANKS: Record<Rank, { name: string; chance: number; /** 해저동굴 안에서 나타날 확률. 동굴이 드무니 안에서는 넉넉하다 */ cave: number; worth: number; dish: number; color: [string, string] }> = {
+  1: { name: '일반', chance: 1, cave: 1, worth: 1, dish: 1, color: ['#8a7a66', '#b9b3a8'] },
+  2: { name: '고급', chance: 0.5, cave: 0.8, worth: 1.15, dish: 1.08, color: ['#2f7fb5', '#7fbdf0'] },
+  3: { name: '희귀', chance: 0.2, cave: 0.5, worth: 1.45, dish: 1.2, color: ['#7b52b8', '#c3a2f2'] },
+  4: { name: '전설', chance: 0.06, cave: 0.25, worth: 1.9, dish: 1.5, color: ['#b87410', '#ffcf5e'] },
 };
 /** 여기에 없는 것은 모두 일반이다 */
 const RANKED: [Rank, string][] = [

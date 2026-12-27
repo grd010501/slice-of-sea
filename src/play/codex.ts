@@ -138,7 +138,7 @@ export function createCodex(album: Album, owned: Record<string, number>, seen: S
       write(c, tag, from + tw / 2, y, size, dark ? '#16203c' : '#ffffff', 'center');
       if (nw) { box(from + tw + 6, y - size - 2, nw - 6, size + 8, (size + 8) / 2, s.when ? night : grotto); write(c, mark, from + tw + 6 + (nw - 6) / 2, y, size, dark ? '#16203c' : '#ffffff', 'center'); }
       write(c, stars, from + tw + nw + 10, y, size, soft);
-      fit(known ? `보유 ${owned[s.id] ?? 0}${UNIT(s)}${cuts[s.id] ? '와 남은 조각' : ''}   한 ${UNIT(s)} ${coins(fishPrice(s))}코인` : s.when ? '밤바다에서 만날 수 있어요' : mark ? '깊은 바다의 동굴에서 만날 수 있어요' : '아직 잡지 못했어요', tx, (y += 26), 16, tall ? side - 24 : side - art - 36, known ? accent : soft, align);
+      fit(known ? `보유 ${owned[s.id] ?? 0}${UNIT(s)}${cuts[s.id] ? '와 남은 조각' : ''}   한 ${UNIT(s)} ${coins(fishPrice(s))}코인` : s.when ? '밤바다에서 만날 수 있어요' : mark ? '아주 드물게 나타나는 해저동굴에 살아요' : '아직 잡지 못했어요', tx, (y += 26), 16, tall ? side - 24 : side - art - 36, known ? accent : soft, align);
       if (known) {
         y = tall ? y + 42 : dy + art + 26;
         text('만들 수 있는 메뉴', dx + 20, y, 14, soft);
