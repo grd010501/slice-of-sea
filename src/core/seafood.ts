@@ -55,7 +55,8 @@ export function cookScan(s: Scan, like: THREE.BufferGeometry): THREE.BufferGeome
   const g = body(s);
   g.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1));
   const p = g.attributes.position, n = p.count;
-  for (let i = 0; i < n; i++) if (p.getY(i) < 0) p.setY(i, p.getY(i) * 0.6);
+  const flank = (boxOf(g).max.x - boxOf(g).min.x) * 0.112; // 옆구리의 두께. 그보다 튀어나온 가슴지느러미는 몸에 붙인다
+  for (let i = 0; i < n; i++) { let y = p.getY(i); if (Math.abs(y) > flank) y = Math.sign(y) * (flank + (Math.abs(y) - flank) * 0.12); p.setY(i, y < 0 ? y * 0.6 : y); }
   fit(g, like, 'x');
   g.translate(0, -boxOf(g).min.y, 0);
   const skin = new Float32Array(n * 4);
