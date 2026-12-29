@@ -1,3 +1,4 @@
+import { type Scan, scanMaterial } from '../core/seafood';
 import * as THREE from 'three';
 import { bytes } from '../core/dense';
 import { surroundings } from '../core/surface';
@@ -96,13 +97,16 @@ export function createAlbum(renderer: THREE.WebGLRenderer) {
     creature(c: C, i: number, x: number, y: number, size: number, known: boolean): void {
       if (!creatures) {
         const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide }), shelled = turtleMaterial(), mesh = new THREE.Mesh<THREE.BufferGeometry>(undefined, material);
+        const skins: THREE.Material[] = [], scanned = (scan: Scan) => { const m = scanMaterial(scan, false); skins.push(m); return m; };
         const photo = shoot(renderer, TOTAL, (k) => {
           const s = SPECIES[k];
           mesh.geometry = shapesOf(s)[0];
-          mesh.material = s.strokes ? shelled : material;
+          const scan = mesh.geometry.userData.scan as Scan | undefined;
+          mesh.material = scan ? scanned(scan) : s.strokes ? shelled : material;
           return { model: mesh, from: s.habit === 'crawl' || s.habit === 'bed' || FLAT.has(s.id) ? [-3, 5.5, 4.5] : [-6, 1.1, 1.8] };
         });
         material.dispose();
+        for (const m of skins) m.dispose();
         shelled.dispose();
         creatures = { photo, shadow: shadowed(photo) };
       }

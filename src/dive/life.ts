@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { breathe } from '../core/breathe';
+import { type Scan, scanMaterial } from '../core/seafood';
 import { stage } from '../core/stage';
 import { Glow } from '../props/glow';
 import { random } from '../world/noise';
@@ -125,7 +126,8 @@ export async function createLife(scene: THREE.Scene, on: LifeEvents) {
       const geo = new THREE.InstancedBufferGeometry().copy(shape as THREE.InstancedBufferGeometry);
       const total = s.groups * s.each, beat = new THREE.InstancedBufferAttribute(new Float32Array(total * 3), 3);
       geo.setAttribute('aBeat', beat);
-      const mesh = new THREE.InstancedMesh(geo, s.strokes ? shelled : s.clear ? clear : s.glow ? lit : s.lamp ? lamped : inCave(s) ? dim : solid, total);
+      const scan = shape.userData.scan as Scan | undefined;
+      const mesh = new THREE.InstancedMesh(geo, scan ? seabedLight(scanMaterial(scan, true), 0.14) : s.strokes ? shelled : s.clear ? clear : s.glow ? lit : s.lamp ? lamped : inCave(s) ? dim : solid, total);
       if (s.strokes) mesh.customDepthMaterial = turtleShadow();
       mesh.frustumCulled = false;
       mesh.castShadow = !s.clear;

@@ -11,7 +11,7 @@ export async function unpack(text: string): Promise<Uint8Array> {
   return new Uint8Array(await new Response(new Blob([bytes(text)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 }
 
-async function picture(src: string, color: boolean): Promise<THREE.Texture> {
+export async function picture(src: string, color: boolean): Promise<THREE.Texture> {
   const image = new Image();
   image.src = src;
   await image.decode();
@@ -21,6 +21,19 @@ async function picture(src: string, color: boolean): Promise<THREE.Texture> {
   if (color) map.colorSpace = THREE.SRGBColorSpace;
   map.needsUpdate = true;
   return map;
+}
+
+/** 앞 4바이트의 길이, JSON 머리말, 앞의 값과의 차이로 적힌 줄들 */
+export function planes<H>(data: Uint8Array) {
+  const long = new DataView(data.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(data.subarray(4, 4 + long))) as H;
+  let at = 4 + long;
+  const read = (out: Uint16Array | Uint8Array | Int8Array, size: number, step: number, off: number) => {
+    const wide = out instanceof Uint16Array, lo = data.subarray(at, at + size), hi = wide ? data.subarray(at + size, at + size * 2) : null;
+    at += size * (wide ? 2 : 1);
+    for (let i = 0, last = 0; i < size; i++) { const d = lo[i] | (hi ? hi[i] << 8 : 0); last += (d >> 1) ^ -(d & 1); out[i * step + off] = last; }
+  };
+  const all = <T extends Uint16Array | Uint8Array | Int8Array>(out: T, step: number) => { for (let k = 0; k < step; k++) read(out, out.length / step, step, k); return out; };
+  return { head, all };
 }
 
 /** 그림은 밝고 옅게 칠해져 있어 햇빛 아래에서 하얗게 날아간다. 흰 천은 두고 살결과 머리의 빛깔을 깊게 한다 */
@@ -33,15 +46,7 @@ const sunny = (map: THREE.Texture, normalMap: THREE.Texture): THREE.Material => 
 /** 사용자가 준 사람 모델(tools/character에서 줄여 묶은 것)을 읽는다. 뼈의 이름은 body, head, armR, elbowR, wristR, armL, elbowL, wristL */
 export async function loadPerson(body: string, skin: string, relief: string, paint = sunny): Promise<{ mesh: THREE.SkinnedMesh; bones: Record<string, THREE.Bone> }> {
   const [data, map, normalMap] = await Promise.all([unpack(body), picture(skin, true), picture(relief, false)]);
-  const long = new DataView(data.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(data.subarray(4, 4 + long))) as Head, { n, count } = head;
-  let at = 4 + long;
-  /** 앞의 값과의 차이로 적힌 줄 하나를 되돌린다 */
-  const read = (out: Uint16Array | Uint8Array | Int8Array, size: number, step: number, off: number) => {
-    const wide = out instanceof Uint16Array, lo = data.subarray(at, at + size), hi = wide ? data.subarray(at + size, at + size * 2) : null;
-    at += size * (wide ? 2 : 1);
-    for (let i = 0, last = 0; i < size; i++) { const d = lo[i] | (hi ? hi[i] << 8 : 0); last += (d >> 1) ^ -(d & 1); out[i * step + off] = last; }
-  };
-  const all = <T extends Uint16Array | Uint8Array | Int8Array>(out: T, step: number) => { for (let k = 0; k < step; k++) read(out, out.length / step, step, k); return out; };
+  const { head, all } = planes<Head>(data), { n, count } = head;
   const flat = all(new Uint16Array(n * 3), 3), place = new Float32Array(n * 3);
   for (let i = 0; i < flat.length; i++) place[i] = head.min[i % 3] + (flat[i] / 65535) * head.size;
   const geometry = new THREE.BufferGeometry();

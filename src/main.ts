@@ -1,3 +1,4 @@
+import { loadSeafood } from './core/seafood';
 import * as THREE from 'three';
 import { fitCanvas, measure, stage } from './core/stage';
 import { DIVE_VIEW, ISLAND_VIEW, createCamera } from './core/camera';
@@ -51,7 +52,7 @@ import { createTerrain, terrainHeight } from './world/terrain';
 import { seaUniforms } from './world/underwater';
 import { Water } from './world/water';
 
-await loadFont();
+await Promise.all([loadFont(), loadSeafood()]);
 const renderer = createRenderer();
 const scene = new THREE.Scene();
 const lights = createLights();

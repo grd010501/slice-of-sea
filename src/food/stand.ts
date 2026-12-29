@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { type Scan, scanMaps } from '../core/seafood';
 import type { Bite, Spot } from './cast';
 import { bit, hasBit } from './bits';
 import { foodMaterial, foodState } from './material';
@@ -7,18 +8,20 @@ import { foodMaterial, foodState } from './material';
 export function batch() {
   const state = foodState(), material = foodMaterial(state), meshes: THREE.Mesh[] = [];
   let glass: THREE.MeshPhysicalMaterial | null = null, cooked = 0;
+  const skins = new Map<Scan, THREE.MeshPhysicalMaterial>(); // 그림을 입힌 해산물은 익는 정도를 함께 쓰는 제 재질을 갖는다
+  const skinOf = (s: Scan) => skins.get(s) ?? skins.set(s, foodMaterial(state, scanMaps(s))).get(s)!;
   return {
     state, meshes,
     add(geo: THREE.BufferGeometry, see = false): THREE.Mesh {
       if (see && !glass) { glass = foodMaterial({ ...state, uGlass: { value: 1 } }, { transparent: true }); }
-      const m = new THREE.Mesh(geo, see ? glass! : material);
+      const m = new THREE.Mesh(geo, geo.userData.scan ? skinOf(geo.userData.scan as Scan) : see ? glass! : material);
       m.castShadow = m.receiveShadow = true;
       if (m.morphTargetInfluences) m.morphTargetInfluences[0] = cooked;
       meshes.push(m);
       return m;
     },
     cook(k: number): void { cooked = k; state.uCook.value = k; for (const m of meshes) if (m.morphTargetInfluences) m.morphTargetInfluences[0] = k; },
-    dispose(): void { material.dispose(); glass?.dispose(); },
+    dispose(): void { material.dispose(); glass?.dispose(); for (const m of skins.values()) m.dispose(); },
   };
 }
 export type Batch = ReturnType<typeof batch>;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cookScan, scanOf } from '../core/seafood';
 import { SPECS } from '../dive/fishes';
 import type { Species } from '../dive/species';
 import type { Menu } from '../play/menus';
@@ -76,7 +77,7 @@ export function whole(s: Species, few = false): Bite[] {
   }
   if (big(s) || !isFish(s)) return [bite(shape(`side${s.id}`, () => loaf(meatOf(s.id), { long: 1, wide: 0.46, high: 0.2 })), 1.7)];
   const small = s.size < 0.72;
-  return many(few ? 1 : small ? 3 : 1, (i) => bite(shape(`fish${s.id}`, () => wholeFish(s.id as FishName)), small ? 0.92 - 0.05 * i : few ? 1 : 1.75));
+  return many(few ? 1 : small ? 3 : 1, (i) => bite(shape(`fish${s.id}`, () => { const made = wholeFish(s.id as FishName), scan = scanOf(s.id); return scan ? cookScan(scan, made) : made; }), small ? 0.92 - 0.05 * i : few ? 1 : 1.75));
 }
 /** 도톰한 스테이크 */
 export const steak = (s: Species): Bite[] => many(s.size < 1.4 && isFish(s) ? 2 : 1, (i) => bite(shape(`steak${s.id}${i}`, () => loaf(meatOf(s.id), { long: 0.92, wide: 0.52, high: 0.23, seed: i * 1.7 + 0.4 })), s.size < 1.4 && isFish(s) ? 1.02 : 1.45));

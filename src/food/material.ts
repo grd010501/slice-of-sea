@@ -107,6 +107,12 @@ const KINDS = /* glsl */ `
     float n = sNoise(q * 8.0), d = sNoise(q * 40.0), e = sNoise(q * 95.0);
     h = m * (0.006 * n + 0.004 * d + 0.002 * e);
     shade = 0.84 + 0.24 * n + 0.14 * m * (d - 0.5);
+  } else if (kind == 11) { // 그림을 입힌 생선: 익으면 노릇해지고 눈은 하얘진다
+    float n = sNoise(vRest * 9.0) * 0.65 + sNoise(vRest * 31.0) * 0.35;
+    vec3 done = diffuseColor.rgb * vec3(0.86, 0.56, 0.3) + vec3(0.045, 0.012, 0.0);
+    done = mix(done, vec3(0.2, 0.062, 0.01), smoothstep(0.45, 0.85, n) * 0.8);
+    diffuseColor.rgb = mix(diffuseColor.rgb, m > 0.5 ? vec3(0.66, 0.62, 0.54) : done, uCook * (m > 0.5 ? 0.85 : 1.0));
+    fGloss = mix(fGloss, 0.62, uCook);
   } else if (kind == 10) { // 진주층: 보는 각도마다 빛깔이 달라진다
     float n = sNoise(q * 6.0), a = dot(normal, normalize(vViewPosition)) * 2.4 + n * 1.9 + q.x * 2.0;
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (0.72 + 0.42 * cos(6.283 * (a * 0.5 + vec3(0.0, 0.33, 0.62)))), 0.62 * m);

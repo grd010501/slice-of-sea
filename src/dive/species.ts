@@ -1,3 +1,4 @@
+import { scanOf, seaScan } from '../core/seafood';
 import type * as THREE from 'three';
 import * as A from './animals';
 import { turtle } from './turtle';
@@ -152,6 +153,11 @@ const cache = new Map<string, THREE.BufferGeometry[]>();
 /** 모양은 한 번만 만들어 바닷속과 도감에서 함께 쓴다 */
 export function shapesOf(s: Species): THREE.BufferGeometry[] {
   let g = cache.get(s.id);
-  if (!g) cache.set(s.id, (g = s.make()));
+  if (!g) {
+    g = s.make();
+    const scan = scanOf(s.id);
+    if (scan) g = [seaScan(scan, g[0])];
+    cache.set(s.id, g);
+  }
   return g;
 }
